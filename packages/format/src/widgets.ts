@@ -137,6 +137,9 @@ export const LAYOUTS: Record<number, Layout> = {
   },
 };
 
+/** A little-endian-ready DataView over exactly `b`'s bytes. */
+export const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+
 const COMP_PARTS = [0x24, 0x30, 0x3c, 0x48] as const;
 
 function get(v: DataView, off: number, kind: Kind): number {
@@ -159,8 +162,6 @@ function set(v: DataView, off: number, kind: Kind, value: number): void {
   else if (kind === 'u16' || kind === 'i16') v.setUint16(off, value & 0xffff, true);
   else v.setUint32(off, value >>> 0, true);
 }
-
-const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
 /** Parse one record. `toIndex` maps an image-section byte offset to an image index. */
 export function readWidget(rec: Uint8Array, toIndex: (ptr: number) => number): Widget {

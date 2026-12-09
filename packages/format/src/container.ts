@@ -10,13 +10,15 @@ import type {
   SettingEntry,
   StyleEntry,
 } from './model.ts';
-import { readWidget, writeWidget } from './widgets.ts';
+import { readWidget, view, writeWidget } from './widgets.ts';
 
-const HEADER = 32;
-const DIR_RECORD = 74;
+/** Container header bytes (§2.1). */
+export const HEADER = 32;
+/** Bytes per directory record: 64-byte path, offset, size, CRC-16 (§2.2). */
+export const DIR_RECORD = 74;
 const STRUCT_MAGIC = 0x12345678;
 
-const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+export { view };
 
 /** NUL-terminated string from a fixed-size slot. */
 function cString(b: Uint8Array): string {

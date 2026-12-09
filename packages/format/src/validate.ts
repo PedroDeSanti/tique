@@ -1,5 +1,5 @@
 // Pre-flight checks (§10–§12). Errors block install; warnings are worth showing.
-import { entryName, parse, pixelBytes, serialize } from './container.ts';
+import { DIR_RECORD, entryName, HEADER, parse, pixelBytes, serialize, view } from './container.ts';
 import { crc16 } from './crc16.ts';
 import { preview } from './edit.ts';
 import { errorMessage } from './errors.ts';
@@ -83,12 +83,13 @@ function checkBytes(b: Uint8Array, issues: Issue[]): void {
   const err = (code: string, message: string) => {
     issues.push({ severity: 'error', code, message });
   };
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length < 32) return err('too_small', `file is ${b.length} bytes`);
-  if (v.getUint32(8, true) !== b.length - 32)
-    err('bad_payload_size', 'header payload size ≠ file size − 32');
-  if (v.getUint16(0x10, true) !== crc16(b, 32)) err('bad_container_crc', 'header CRC-16 mismatch');
-  for (let i = 0x12; i < 0x20; i++) {
+  const v = view(b);
+  if (b.length < HEADER) return err('too_small', `file is ${b.length} bytes`);
+  if (v.getUint32(8, true) !== b.length - HEADER)
+    err('bad_payload_size', `header payload size ≠ file size − ${HEADER}`);
+  if (v.getUint16(0x10, true) !== crc16(b, HEADER))
+    err('bad_container_crc', 'header CRC-16 mismatch');
+  for (let i = 0x12; i < HEADER; i++) {
     if (b[i]) {
       issues.push({
         severity: 'warning',
@@ -99,9 +100,9 @@ function checkBytes(b: Uint8Array, issues: Issue[]): void {
     }
   }
   const count = v.getUint32(0x0c, true);
-  let expected = 32 + 74 * count;
-  for (let i = 0; i < count && 32 + 74 * (i + 1) <= b.length; i++) {
-    const d = 32 + 74 * i;
+  let expected = HEADER + DIR_RECORD * count;
+  for (let i = 0; i < count && HEADER + DIR_RECORD * (i + 1) <= b.length; i++) {
+    const d = HEADER + DIR_RECORD * i;
     const off = v.getUint32(d + 64, true);
     const size = v.getUint32(d + 68, true);
     const path = new TextDecoder().decode(b.subarray(d, d + 64)).split('\0')[0];
@@ -195,7 +196,7 @@ function checkFace(face: Face, size: number | undefined, issues: Issue[]): void 
   if (setting) {
     const p = setting.path;
     const marker = new TextDecoder().decode(setting.raw.subarray(0, 5));
-    const magic = new DataView(setting.raw.buffer, setting.raw.byteOffset).getUint32(0x0c, true);
+    const magic = view(setting.raw).getUint32(0x0c, true);
     if (marker !== 'LQ_WF' || magic !== 0x12345678)
       err('setting_marker', 'setting.bin lacks LQ_WF / 0x12345678', p);
     if (!/^\d{5}$/.test(setting.faceId))
