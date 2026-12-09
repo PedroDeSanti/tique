@@ -18,8 +18,14 @@ import {
 } from '../../format/src/index.ts';
 import { approxFont, packFont, type FontPack } from './font.ts';
 import { drawArc } from './arc.ts';
-import { div, newCtx, withMasks, type Area, type Ctx } from './core.ts';
-import { drawImg, type LvImage } from './img.ts';
+import { box, div, newCtx, withMasks, type Area, type Ctx } from './core.ts';
+import {
+  CF_INDEXED_8BIT,
+  CF_TRUE_COLOR,
+  CF_TRUE_COLOR_ALPHA,
+  drawImg,
+  type LvImage,
+} from './img.ts';
 import { drawLine } from './line.ts';
 import { radiusMask } from './mask-radius.ts';
 import { drawRect } from './rect.ts';
@@ -125,9 +131,9 @@ function lvImage(r: Raster): LvImage {
   const color = new Uint16Array(n);
   const alpha = new Uint8Array(n).fill(255);
   const d = r.data;
-  let cf: LvImage['cf'] = 4;
+  let cf: LvImage['cf'] = CF_TRUE_COLOR;
   if (r.format === ImageFormat.Indexed8) {
-    cf = 10;
+    cf = CF_INDEXED_8BIT;
     for (let i = 0; i < n; i++) {
       const p = d[1024 + i]! * 4; // B, G, R, A; lv_color_make truncates
       color[i] = ((d[p + 2]! >> 3) << 11) | ((d[p + 1]! >> 2) << 5) | (d[p]! >> 3);
@@ -135,7 +141,7 @@ function lvImage(r: Raster): LvImage {
     }
   } else {
     const stride = r.format === ImageFormat.RGB565A ? 3 : 2;
-    if (stride === 3) cf = 5;
+    if (stride === 3) cf = CF_TRUE_COLOR_ALPHA;
     for (let i = 0; i < n; i++) {
       color[i] = d[i * stride]! | (d[i * stride + 1]! << 8);
       if (stride === 3) alpha[i] = d[i * 3 + 2]!;
@@ -232,7 +238,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   const dictIndex = (src: number) => (src === S.Month ? t.month - 1 : (value(src) ?? 0));
 
   const boxes: (Area | null)[] = [];
-  const panel: Area = { x1: 0, y1: 0, x2: PANEL_WIDTH - 1, y2: PANEL_HEIGHT - 1 };
+  const panel = box(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
   /** Top-left of a box placed by alignCode against the alignTarget record (2 = top-mid, 3 = top-right). */
   const place = (
     code: number,
@@ -249,7 +255,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   };
   const image = (r: Raster | undefined, x: number, y: number, dsc = {}): Area | null => {
     if (!r) return null;
-    const coords = { x1: x, y1: y, x2: x + r.width - 1, y2: y + r.height - 1 };
+    const coords = box(x, y, r.width, r.height);
     drawImg(ctx, lvImage(r), coords, dsc);
     return coords;
   };
@@ -273,7 +279,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       bgStart + rot,
       end + rot
     );
-    return { x1: wd.x, y1: wd.y, x2: wd.x + wd.width - 1, y2: wd.y + wd.height - 1 };
+    return box(wd.x, wd.y, wd.width, wd.height);
   };
 
   const fontFor = (n: number, what: string): LvFont => {
@@ -291,16 +297,16 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
 
   const label = (wd: PairWidget | CompWidget, i: number, text: string): Area => {
     const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
-    const box = { x1: x, y1: y, x2: x + wd.width - 1, y2: y + wd.height - 1 };
+    const area = box(x, y, wd.width, wd.height);
     const align = wd.alignCode === 1 ? 1 : wd.alignCode === 3 ? 3 : 2;
     const letterSpace = wd.type === WidgetType.Comp ? wd.letterSpacing : 0;
     drawLabel(
       ctx,
       { font: fontFor(wd.font, `widget ${i}`), color: to565(wd.color), letterSpace, align },
-      box,
+      area,
       text
     );
-    return box;
+    return area;
   };
 
   type Draw<K extends WidgetType> = (wd: Extract<Widget, { type: K }>, i: number) => Area | null;
@@ -404,7 +410,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       return null;
     },
     [WidgetType.LineBar]: (wd) => {
-      const bar = { x1: wd.x, y1: wd.y, x2: wd.x + wd.width - 1, y2: wd.y + wd.height - 1 };
+      const bar = box(wd.x, wd.y, wd.width, wd.height);
       const r = style.images[wd.image];
       const range = wd.max - wd.min;
       if (!r || range <= 0) return bar;

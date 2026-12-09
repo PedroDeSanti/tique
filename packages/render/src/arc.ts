@@ -1,6 +1,7 @@
 // Arcs: lv_draw_sw_arc.c.
 import {
   OPA_MIN,
+  box,
   div,
   h,
   intersect,
@@ -69,7 +70,7 @@ export function drawArc(
   const cir: RectDsc = dsc.img
     ? { bgOpa: 0, bgImg: dsc.img, bgImgOpa: opa }
     : { bgOpa: opa, bgColor: dsc.color ?? 0 };
-  const out = { x1: cx - radius, y1: cy - radius, x2: cx + radius - 1, y2: cy + radius - 1 };
+  const out = box(cx - radius, cy - radius, 2 * radius, 2 * radius);
   const inn = {
     x1: out.x1 + dsc.width,
     y1: out.y1 + dsc.width,

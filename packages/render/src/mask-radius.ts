@@ -123,9 +123,7 @@ export function radiusMask(rect: Area, radius: number, outer: boolean): Mask {
       return CHANGED;
     }
     const k = rect.x1 - absX;
-    const x = absX - rect.x1;
     const y = absY - rect.y1;
-    void x;
     const cirY = y < radius ? radius - y - 1 : y - (rh - radius);
     const c = cir!;
     const s = c.start[cirY]!;

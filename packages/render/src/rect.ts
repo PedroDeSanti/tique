@@ -5,6 +5,7 @@ import {
   OPA_MAX,
   OPA_MIN,
   blend,
+  box,
   div,
   h,
   intersect,
@@ -88,11 +89,11 @@ function drawBgImg(ctx: Ctx, dsc: RectDsc, coords: Area): void {
     if (!dsc.bgImgTiled) {
       const x1 = coords.x1 + div(w(coords), 2) - div(img.w, 2);
       const y1 = coords.y1 + div(h(coords), 2) - div(img.h, 2);
-      drawImg(ctx, img, { x1, y1, x2: x1 + img.w - 1, y2: y1 + img.h - 1 }, { opa });
+      drawImg(ctx, img, box(x1, y1, img.w, img.h), { opa });
       return;
     }
     for (let y1 = coords.y1; y1 <= coords.y2; y1 += img.h)
       for (let x1 = coords.x1; x1 <= coords.x2; x1 += img.w)
-        drawImg(ctx, img, { x1, y1, x2: x1 + img.w - 1, y2: y1 + img.h - 1 }, { opa });
+        drawImg(ctx, img, box(x1, y1, img.w, img.h), { opa });
   });
 }

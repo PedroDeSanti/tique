@@ -164,19 +164,25 @@ function lineSteep(
     if (p.inv) v = 255 - v;
     buf[off + k] = mixMask(buf[off + k]!, v);
   };
-  if (xsi === xei) {
-    if (k >= 0 && k < len) put((xsf + xef) >> 1);
-    k++;
+  /** Clear past the edge pixels: left of them when inverted (TRANSP from `k >= last`), else right of them. */
+  const tail = (last: number): Res => {
     if (p.inv) {
       k = xsi - absX;
-      if (k >= len) return TRANSP;
+      if (k >= last) return TRANSP;
       if (k >= 0) buf.fill(0, off, off + k);
     } else {
       if (k > len) k = len;
       if (k === 0) return TRANSP;
       if (k > 0) buf.fill(0, off + k, off + len);
     }
-  } else if (p.xySteep < 0) {
+    return CHANGED;
+  };
+  if (xsi === xei) {
+    if (k >= 0 && k < len) put((xsf + xef) >> 1);
+    k++;
+    return tail(len);
+  }
+  if (p.xySteep < 0) {
     const yInters = (xsf * -p.yxSteep) >> 10;
     if (k >= 0 && k < len) put((yInters * xsf) >> 9);
     k--;
@@ -198,15 +204,7 @@ function lineSteep(
     const xInters = ((255 - yInters) * p.xySteep) >> 10;
     if (k >= 0 && k < len) put(((255 - yInters) * xInters) >> 9);
     k++;
-    if (p.inv) {
-      k = xsi - absX;
-      if (k > len) return TRANSP;
-      if (k >= 0) buf.fill(0, off, off + k);
-    } else {
-      if (k > len) k = len;
-      if (k === 0) return TRANSP;
-      if (k > 0) buf.fill(0, off + k, off + len);
-    }
+    return tail(len + 1);
   }
   return CHANGED;
 }

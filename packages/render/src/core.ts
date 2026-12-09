@@ -23,6 +23,13 @@ export const div = (a: number, b: number) => Math.trunc(a / b);
 const udiv255 = (x: number) => (x * 0x8081) >>> 23;
 export const w = (a: Area) => a.x2 - a.x1 + 1;
 export const h = (a: Area) => a.y2 - a.y1 + 1;
+/** The width × height area whose top-left is (x, y). */
+export const box = (x: number, y: number, width: number, height: number): Area => ({
+  x1: x,
+  y1: y,
+  x2: x + width - 1,
+  y2: y + height - 1,
+});
 export const intersect = (a: Area, b: Area): Area | null => {
   const r = {
     x1: Math.max(a.x1, b.x1),
@@ -79,7 +86,7 @@ export function newCtx(width: number, height: number): Ctx {
   return {
     buf: new Uint16Array(width * height),
     width,
-    clip: { x1: 0, y1: 0, x2: width - 1, y2: height - 1 },
+    clip: box(0, 0, width, height),
     masks: [],
   };
 }

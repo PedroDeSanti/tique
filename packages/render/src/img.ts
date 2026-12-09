@@ -6,6 +6,7 @@ import {
   blend,
   div,
   h,
+  box,
   intersect,
   maskRow,
   mix,
@@ -17,11 +18,18 @@ import {
   type Res,
 } from './core.ts';
 
-/** An image as the LVGL decoder sees it. cf: 4 TRUE_COLOR, 5 TRUE_COLOR_ALPHA, 10 INDEXED_8BIT. */
+/** lv_img_cf_t values the firmware's images use. */
+export const CF_TRUE_COLOR = 4;
+export const CF_TRUE_COLOR_ALPHA = 5;
+export const CF_INDEXED_8BIT = 10;
+/** LV_IMG_ZOOM_NONE. */
+const ZOOM_NONE = 256;
+
+/** An image as the LVGL decoder sees it. */
 export interface LvImage {
   w: number;
   h: number;
-  cf: 4 | 5 | 10;
+  cf: typeof CF_TRUE_COLOR | typeof CF_TRUE_COLOR_ALPHA | typeof CF_INDEXED_8BIT;
   /** RGB565 per pixel (Indexed8: already looked up through the palette). */
   color: Uint16Array;
   /** Alpha per pixel (255 for TRUE_COLOR). */
@@ -40,12 +48,22 @@ export interface ImgDsc {
 
 const IMG_DEFAULT: ImgDsc = {
   angle: 0,
-  zoom: 256,
+  zoom: ZOOM_NONE,
   pivotX: 0,
   pivotY: 0,
   opa: 255,
   antialias: true,
 };
+
+/** sin and cos of `a` tenths of a degree, interpolated between whole degrees, as ±1024. */
+function sinCos10(a: number): [number, number] {
+  const lo = div(a, 10);
+  const rem = a - lo * 10;
+  return [
+    div(sin(lo) * (10 - rem) + sin(lo + 1) * rem, 10) >> 5,
+    div(sin(lo + 90) * (10 - rem) + sin(lo + 91) * rem, 10) >> 5,
+  ];
+}
 
 /** lv_point_transform (static sin/cos cache aside). */
 function pointTransform(
@@ -56,18 +74,15 @@ function pointTransform(
   px: number,
   py: number
 ): [number, number] {
-  if (angle === 0 && zoom === 256) return [x, y];
+  if (angle === 0 && zoom === ZOOM_NONE) return [x, y];
   x -= px;
   y -= py;
   if (angle === 0) return [((x * zoom) >> 8) + px, ((y * zoom) >> 8) + py];
   let a = angle;
   if (a > 3600) a -= 3600;
   if (a < 0) a += 3600;
-  const lo = div(a, 10);
-  const rem = a - lo * 10;
-  const sinma = div(sin(lo) * (10 - rem) + sin(lo + 1) * rem, 10) >> 5;
-  const cosma = div(sin(lo + 90) * (10 - rem) + sin(lo + 91) * rem, 10) >> 5;
-  if (zoom === 256)
+  const [sinma, cosma] = sinCos10(a);
+  if (zoom === ZOOM_NONE)
     return [((cosma * x - sinma * y) >> 10) + px, ((sinma * x + cosma * y) >> 10) + py];
   return [
     (((cosma * x - sinma * y) * zoom) >> 18) + px,
@@ -77,7 +92,7 @@ function pointTransform(
 
 /** _lv_img_buf_get_transformed_area, relative to the image origin. */
 function transformedArea(iw: number, ih: number, d: ImgDsc): Area {
-  if (d.angle === 0 && d.zoom === 256) return { x1: 0, y1: 0, x2: iw - 1, y2: ih - 1 };
+  if (d.angle === 0 && d.zoom === ZOOM_NONE) return box(0, 0, iw, ih);
   const p = [
     [0, 0],
     [iw, 0],
@@ -105,17 +120,14 @@ function transformRow(
   abuf: Uint8Array
 ): void {
   const angle = -d.angle;
-  const zoom = div(256 * 256, d.zoom);
-  const lo = div(angle, 10);
-  const rem = angle - lo * 10;
-  const sinma = div(sin(lo) * (10 - rem) + sin(lo + 1) * rem, 10) >> 5;
-  const cosma = div(sin(lo + 90) * (10 - rem) + sin(lo + 91) * rem, 10) >> 5;
+  const zoom = div(256 * ZOOM_NONE, d.zoom);
+  const [sinma, cosma] = sinCos10(angle);
   const tp = (xin: number, yin: number): [number, number] => {
-    if (angle === 0 && zoom === 256) return [xin * 256, yin * 256];
+    if (angle === 0 && zoom === ZOOM_NONE) return [xin * 256, yin * 256];
     xin -= d.pivotX;
     yin -= d.pivotY;
     if (angle === 0) return [xin * zoom + d.pivotX * 256, yin * zoom + d.pivotY * 256];
-    if (zoom === 256)
+    if (zoom === ZOOM_NONE)
       return [
         ((cosma * xin - sinma * yin) >> 2) + d.pivotX * 256,
         ((sinma * xin + cosma * yin) >> 2) + d.pivotY * 256,
@@ -133,7 +145,7 @@ function transformRow(
   const xs0 = xs1 + 0x80;
   const ys0 = ys1 + 0x80;
   const { w: sw, h: sh, color, alpha } = img;
-  const hasAlpha = img.cf !== 4;
+  const hasAlpha = img.cf !== CF_TRUE_COLOR;
   for (let x = 0; x < dw; x++) {
     const xu = xs0 + ((xStep * x) >> 8);
     const yu = ys0 + ((yStep * x) >> 8);
@@ -195,10 +207,10 @@ function transformRow(
 
 /** lv_draw_sw_img_decoded: draw `img` whose top-left is at `coords` (x1, y1), clipped to ctx.clip. */
 function imgDecoded(ctx: Ctx, d: ImgDsc, coords: Area, img: LvImage): void {
-  const transform = d.angle !== 0 || d.zoom !== 256;
+  const transform = d.angle !== 0 || d.zoom !== ZOOM_NONE;
   const ba = ctx.clip;
   const bw = w(ba);
-  if (!ctx.masks.length && !transform && img.cf === 4) {
+  if (!ctx.masks.length && !transform && img.cf === CF_TRUE_COLOR) {
     blend(ctx, { area: coords, opa: d.opa, src: img.color, srcArea: coords });
     return;
   }
@@ -216,7 +228,7 @@ function imgDecoded(ctx: Ctx, d: ImgDsc, coords: Area, img: LvImage): void {
     let res: Res = CHANGED;
     if (ctx.masks.length) maskRow(ctx, abuf, 0, ba.x1, y, bw);
     rowArea.y1 = rowArea.y2 = y;
-    if (!transform && img.cf === 4 && !ctx.masks.length) res = FULL;
+    if (!transform && img.cf === CF_TRUE_COLOR && !ctx.masks.length) res = FULL;
     blend(ctx, {
       area: rowArea,
       opa: d.opa,
@@ -233,7 +245,7 @@ function imgDecoded(ctx: Ctx, d: ImgDsc, coords: Area, img: LvImage): void {
 export function drawImg(ctx: Ctx, img: LvImage, coords: Area, dsc: Partial<ImgDsc> = {}): void {
   const d = { ...IMG_DEFAULT, ...dsc };
   if (d.opa <= OPA_MIN) return;
-  if (img.cf === 10) {
+  if (img.cf === CF_INDEXED_8BIT) {
     // Indexed images are decoded line by line as TRUE_COLOR_ALPHA rows, never transformed.
     const com = intersect(ctx.clip, coords);
     if (!com) return;
@@ -241,7 +253,7 @@ export function drawImg(ctx: Ctx, img: LvImage, coords: Area, dsc: Partial<ImgDs
     const row: LvImage = {
       w: lw,
       h: 1,
-      cf: 5,
+      cf: CF_TRUE_COLOR_ALPHA,
       color: new Uint16Array(lw),
       alpha: new Uint8Array(lw),
     };
@@ -258,7 +270,7 @@ export function drawImg(ctx: Ctx, img: LvImage, coords: Area, dsc: Partial<ImgDs
     return;
   }
   let rot = coords;
-  if (d.angle || d.zoom !== 256) {
+  if (d.angle || d.zoom !== ZOOM_NONE) {
     const t = transformedArea(w(coords), h(coords), d);
     rot = {
       x1: t.x1 + coords.x1,

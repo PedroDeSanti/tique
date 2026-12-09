@@ -4,6 +4,7 @@ import {
   OPA_MAX,
   OPA_MIN,
   blend,
+  box,
   div,
   intersect,
   maskRow,
@@ -45,11 +46,14 @@ const BREAK = ' ,.;:-_';
 
 const isBreak = (cp: number) => BREAK.includes(String.fromCodePoint(cp));
 
+/** Code points LVGL draws nothing for, not even the missing-glyph placeholder. */
+const isZeroWidth = (cp: number) => cp < 0x20 || cp === 0xf8ff || cp === 0x200c;
+
 /** lv_font_get_glyph_width, with LVGL's placeholder width for a missing glyph. */
 function glyphWidth(f: LvFont, cp: number, next: number): number {
   const g = f.glyph(cp);
   if (g) return g.adv + (next ? f.kern(cp, next) : 0);
-  if (cp < 0x20 || cp === 0xf8ff || cp === 0x200c) return 0;
+  if (isZeroWidth(cp)) return 0;
   return (f.lineHeight >> 1) + 2;
 }
 
@@ -172,7 +176,7 @@ function drawLetter(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number, 
   const f = d.font;
   const g = f.glyph(cp);
   if (!g) {
-    if (cp < 0x20 || cp === 0xf8ff || cp === 0x200c) return;
+    if (isZeroWidth(cp)) return;
     // LV_USE_FONT_PLACEHOLDER: a 1 px border box, line_height/2 wide
     const bw = f.lineHeight >> 1;
     const a = { x1: px, y1: py, x2: px + bw, y2: py + f.lineHeight };
@@ -194,7 +198,7 @@ function drawLetter(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number, 
   let table = OPA_TABLES[bpp];
   if (!table) return;
   if (opa < OPA_MAX) table = table.map((v) => (v === 255 ? opa : (v * opa) >> 8));
-  const area = { x1: gx, x2: gx + g.boxW - 1, y1: gy, y2: gy + g.boxH - 1 };
+  const area = box(gx, gy, g.boxW, g.boxH);
   const mask = new Uint8Array(g.boxW * g.boxH);
   for (let r = 0; r < g.boxH; r++)
     for (let col = 0; col < g.boxW; col++) {
