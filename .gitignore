@@ -1,0 +1,7 @@
+node_modules
+dist
+*.log
+coverage
+.omc/
+# Samsung's stock faces: never commit
+corpus/

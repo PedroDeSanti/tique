@@ -1,0 +1,31 @@
+{
+  "name": "fit3-studio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "fetch-stock": "bun scripts/fetch-stock.ts",
+    "census": "bun scripts/census.ts",
+    "typecheck": "tsc -b",
+    "lint": "oxlint packages scripts",
+    "format": "oxfmt packages scripts",
+    "format:check": "oxfmt --check packages scripts",
+    "test": "vitest run",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.0",
+    "oxfmt": "0.71.0",
+    "oxlint": "1.86.0",
+    "oxlint-tsgolint": "7.0.2003",
+    "typescript": "7.0.2",
+    "vitest": "4.1.11"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "bun@1.4.2"
+}

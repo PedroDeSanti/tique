@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "warn"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true
+  },
+  "env": {
+    "builtin": true,
+    "es2024": true
+  },
+  "ignorePatterns": ["dist/**", "node_modules/**", "corpus/**", ".omc/**"],
+  "rules": {
+    "import/no-cycle": "error",
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*"] }]
+  },
+  "overrides": [
+    {
+      "files": ["packages/format/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^node:",
+                "message": "@fit3/format runs in the browser; it never imports Node's modules."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**", "packages/*/test/**", "*.config.ts"],
+      "env": { "node": true },
+      "rules": { "no-await-in-loop": "off" }
+    }
+  ]
+}
