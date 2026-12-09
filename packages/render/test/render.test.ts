@@ -232,6 +232,7 @@ describe('render() on a synthetic face', () => {
     expect(animationFrame(slow, { elapsedMs: 120 })).toBe(0);
     expect(animationFrame(fast, { animFrame: 3 })).toBe(1);
     expect(animationFrame(fast, { animFrame: 3, elapsedMs: 0 })).toBe(0);
+    expect(animationFrame(animation(0, 0), { elapsedMs: 120 })).toBe(0);
     const out = render(redThenGreen, { elapsedMs: 120 });
     expect([px(out, 0, 0), px(out, 10, 0)]).toEqual([GREEN, RED]);
   });

@@ -478,16 +478,17 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   };
 }
 
-/** The frame Animation `wd` shows: `elapsedMs` in its own periods when given, else `animFrame`. */
+/**
+ * The frame Animation `wd` shows: `elapsedMs` in its own periods when given, else `animFrame`. An
+ * animation without a period holds its first frame.
+ */
 export function animationFrame(
   wd: AnimationWidget,
   opts: Pick<RenderOptions, 'animFrame' | 'elapsedMs'>
 ): number {
-  const periods =
-    opts.elapsedMs === undefined
-      ? (opts.animFrame ?? 0)
-      : Math.floor(opts.elapsedMs / Math.max(1, wd.periodMs));
-  return periods % wd.frames.length;
+  if (opts.elapsedMs === undefined) return (opts.animFrame ?? 0) % wd.frames.length;
+  if (wd.periodMs <= 0) return 0;
+  return Math.floor(opts.elapsedMs / wd.periodMs) % wd.frames.length;
 }
 
 function toRgba(ctx: Ctx): Uint8ClampedArray<ArrayBuffer> {
