@@ -18,7 +18,7 @@ reached, and the measurements of the day, are in the git history of this file.
   does. No `cmdk`: the viewer has no command palette yet.
 - **The app imports the packages by name** (`@fit3/format`, `workspace:*`), since it is a workspace member with its own
   `node_modules`; the packages keep their relative imports.
-- **Packages import each other by relative path** (`../../format/src/index.ts`), as `faces/` already did. Workspace
+- **Packages import each other by relative path** (`../../format/src/index.ts`). Workspace
   links would need a `bun install` and project references with emitted declarations; neither buys anything yet.
 
 ## The project model
@@ -55,9 +55,14 @@ reached, and the measurements of the day, are in the git history of this file.
 ## PHOSPHOR
 
 - **Ported, not regenerated.** `projects/phosphor-status` (201) and `projects/phosphor-linhas` (202) hold the
-  outputs of `faces/phosphor/render.mjs` plus the composed background, AOD digits and shipped preview. `bun fit3
+  outputs of the old `faces/phosphor/render.mjs` plus the composed background, AOD digits and shipped preview. `bun fit3
   build` reproduces `design/dl/PHOSPHOR-{bitmap,linhas}.bin` byte for byte; the tests pin their SHA-256.
-  `faces/phosphor/build.ts` stays as the history of how they were made.
+- **The other PHOSPHOR builds are decompiled.** `projects/phosphor-v3-{a,b,c}`, `phosphor-bloco-{1..5}` and the
+  STATUS command-line candidates `phosphor-cmd{1,2,3,4,6}` were decompiled from their `.bin` and rebased on stock
+  00069 (no Samsung skeleton is committed). Indexed8 patches that a PNG cannot carry exactly (more than 255 colours
+  before quantisation) are stored as their art with `matte`, or as the exact pre-quantisation pixels. Each rebuilds
+  its reference byte for byte; the tests pin the SHA-256. `faces/` was deleted after the port; git history keeps the
+  scripts (last at 6a6cc74).
 
 ## The studio (apps/studio)
 

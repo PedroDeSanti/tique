@@ -8,7 +8,6 @@
   },
   "include": [
     "scripts",
-    "faces",
     "packages/format/test",
     "packages/format/src",
     "packages/project/src",

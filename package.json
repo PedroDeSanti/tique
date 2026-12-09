@@ -12,9 +12,9 @@
     "census": "bun scripts/census.ts",
     "fit3": "bun scripts/fit3.ts",
     "typecheck": "tsc -b",
-    "lint": "oxlint packages scripts faces",
-    "format": "oxfmt packages scripts faces",
-    "format:check": "oxfmt --check packages scripts faces",
+    "lint": "oxlint packages scripts",
+    "format": "oxfmt packages scripts",
+    "format:check": "oxfmt --check packages scripts",
     "test": "vitest run",
     "check": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run --cwd apps/studio check",
     "dev": "bun run --cwd apps/studio dev"

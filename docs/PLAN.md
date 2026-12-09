@@ -36,7 +36,7 @@ The goal is a static web editor and viewer for Galaxy Fit3 (SM-R390) watch faces
 | Path | Role |
 | --- | --- |
 | `packages/format` | `.bin` parse/serialize/validate/codecs (done) |
-| `packages/project` | `face.json` schema; compiler project→`.bin` on a stock skeleton (generalises `faces/lib/skeleton69.ts` and the PHOSPHOR builds); decompiler `.bin`→project; FitFace ZIP export |
+| `packages/project` | `face.json` schema; compiler project→`.bin` on a stock skeleton; decompiler `.bin`→project; FitFace ZIP export |
 | `packages/render` | TS renderer `(face, style, time, values, frame)`→RGBA in RGB565, with ROM-font text; golden-tested against `tools/emu` |
 | `apps/studio` | the web app |
 | `scripts/fit3.ts` | the CLI for Claude Code and humans: `new`, `build`, `render`, `emu`, `validate`, `export` |
