@@ -18,6 +18,8 @@ export interface Sample {
 }
 
 const PROGRESS = new Set([29, 37, 41, 48, 70, 71, 115]);
+const LEFT = new Set([1, 4, 7, 10, 13, 16, 17, 18, 0xffff]);
+const RIGHT = new Set([3, 6, 8, 12, 15, 19, 20, 21]);
 
 const DIGITS = [
   '01110 10001 10011 10101 11001 10001 01110',
@@ -124,7 +126,15 @@ export function renderStyle(
         const [ox, oy] = origin(w.alignCode, w.alignTarget, w.width);
         const digits = w.numberFormat >= 2 && w.numberFormat <= 8 ? w.numberFormat : 1;
         const text = String(sample.value(w.source)).padStart(digits, '0');
-        drawText(base, text, ox + w.x, oy + w.y, fonts[w.font]!.pixelSize, w.color);
+        const px = fonts[w.font]!.pixelSize;
+        // §8.2: the align code also justifies the text in its box (code 0 centres: v1's steps bug).
+        const slack = w.width - text.length * Math.round(px * 0.5625);
+        const dx = LEFT.has(w.alignCode)
+          ? 0
+          : RIGHT.has(w.alignCode)
+            ? slack
+            : Math.trunc(slack / 2);
+        drawText(base, text, ox + w.x + dx, oy + w.y, px, w.color);
         rect = [ox + w.x, oy + w.y, w.width, w.height];
         break;
       }

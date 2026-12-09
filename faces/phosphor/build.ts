@@ -46,6 +46,45 @@ const GREEN = 0xff46ff7a;
 /** Roboto Medium 16 (selector 3): font_2.bin, which 00069 already binds for its numeric Pairs. */
 const VALUE_FONT = 2;
 const VALUE_PX = 16;
+/** render.mjs VX (132) minus Roboto's ~1 px left bearing: the one value column, after "] ". */
+const VALUE_X = 131;
+/** Donut pixels fainter than this are left see-through rather than pre-blended. */
+const DONUT_CLEAR = 24;
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
+/**
+ * The gallery's bg (#010701 + tubeGlow + scanlines + vignette, CRT "sutil") computed in float
+ * and ordered-dithered (4×4 Bayer) onto RGB565 levels: a smooth gradient in RGB565 bands into
+ * visible rings on the panel (v1 on the watch), a dithered one cannot.
+ */
+function tubeGlow(): RgbaImage {
+  const out = blank();
+  const [W, H] = [256, 402];
+  const bgc = [1, 7, 1];
+  const on = [0x46, 0xff, 0x7a];
+  const levels = [31, 63, 31];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const r = Math.hypot(x + 0.5 - W / 2, y + 0.5 - H * 0.46);
+      const a = lerp(0.035, 0.035 * 0.25, (r - 10) / (H * 0.6 - 10));
+      const d = Math.hypot(x + 0.5 - W / 2, ((y + 0.5 - H / 2) * W) / H);
+      const t = (d - W * 0.28) / (W * 0.46);
+      const vig = t < 0.55 ? lerp(0, 0.12, t / 0.55) : lerp(0.12, 0.4, (t - 0.55) / 0.45);
+      const k = (1 - vig) * (y % 3 === 2 ? 1 - 0.16 : 1);
+      const threshold = (BAYER[(y % 4) * 4 + (x % 4)]! + 0.5) / 16;
+      const px = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const v = (bgc[c]! * (1 - a) + on[c]! * a) * k;
+        const f = (v * levels[c]!) / 255;
+        const level = Math.floor(f) + (f - Math.floor(f) > threshold ? 1 : 0);
+        // The exact value RGB565 decodes to, so encoding it again is lossless.
+        out.data[px + c] = Math.trunc((level * 255 + levels[c]! / 2) / levels[c]!);
+      }
+    }
+  }
+  return out;
+}
 
 const VARIANTS = [
   { name: 'bitmap', id: 201 },
@@ -143,18 +182,13 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
   const rowMid = (litRows[0]! + litRows.at(-1)!) / 2;
   const rowCentre = (bar: Item) => bar.y + rowMid;
 
-  // Background: the design's bg with everything static baked in (colon, cursor, HR track, '%').
-  const bg = png('bg.png');
+  // Background: dithered tube glow, then the design's text layer and everything static (colon, cursor, HR track).
+  const bg = tubeGlow();
   const put = (f: string, x: number, y: number) => blit(bg, png(f), x, y);
+  put('bg.png', at('bg').x, at('bg').y);
   put('colon.png', at('colon').x, at('colon').y);
   put('cursor_on.png', at('cursor').x, at('cursor').y);
   put('bar_00.png', at('bar_hr').x, at('bar_hr').y); // the Rule draws over this empty track
-  const valueX = at('hr_value').x; // Roboto, like the mono stand-in, inks 1 px in: a gap after ']'
-  const pct = png('num_pct.png');
-  const pctLit = [...Array(pct.width).keys()].find((x) =>
-    [...Array(pct.height).keys()].some((y) => pct.data[(y * pct.width + x) * 4 + 3]! > 160)
-  )!;
-  blit(bg, pct, valueX + 3 * Math.round(VALUE_PX * 0.5625) + 1 - pctLit, at('batt_value').y);
   style.images[0] = encodeRaster(bg, ImageFormat.RGB565);
 
   // Time: the shipped digit pool (images 1-10, shared by all four Sprites) resized in place.
@@ -170,9 +204,13 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
   const [steps, hr, batt] = style.widgets
     .slice(5, 8)
     .map((w) => (w.type === WidgetType.Pair ? w : fail('expected a Pair')));
+  // Align code 1 → origin at record 0 (the full-panel bg, so panel coordinates) and
+  // left-justified text (§8.2). v1 kept 00069's code 0, which centres: steps drifted right.
   const place = (p: PairWidget, bar: string, width: number, numberFormat: number) =>
     Object.assign(p, {
-      x: valueX,
+      alignCode: 1,
+      alignTarget: 0,
+      x: VALUE_X,
       y: Math.round(rowCentre(at(bar)) - VALUE_PX * (0.22 + 0.71 / 2)),
       width,
       height: 21,
@@ -180,9 +218,9 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
       font: VALUE_FONT,
       numberFormat,
     });
-  place(steps!, 'bar_steps', 60, 0);
-  place(hr!, 'bar_hr', 32, 3); // "074", fixed width before the baked " bpm"
-  place(batt!, 'bar_batt', 32, 3); // "087", fixed width before the baked '%'
+  place(steps!, 'bar_steps', 60, 0); // up to "12345" (45 px), no suffix
+  place(hr!, 'bar_hr', 32, 3); // "074", then the baked "bpm" at render.mjs SX
+  place(batt!, 'bar_batt', 32, 3); // "087", then the baked '%' at render.mjs SX
   hr!.source = 41;
 
   // New widgets on top, each with its own appended rasters.
@@ -231,13 +269,18 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
     thickness: 5,
     rounded: 0,
   });
-  // The donut, composited onto its patch of background so every frame is opaque Indexed8
-  // (partial palette alpha is untested on the watch; opaque frames also repaint cleanly).
+  // The donut: faint pixels (alpha < DONUT_CLEAR) are see-through (palette entry 0), so the
+  // watch shows its own bg there and no rectangle can appear; the rest is pre-blended onto the
+  // exact RGB565 bg beneath and opaque. No partial palette alpha (untested on the watch).
   const donut = at('donut');
+  const under = decodeRaster(style.images[0]);
   const donutFrames = [...Array(36).keys()].map((i) => {
+    const art = png(`donut_${String(i).padStart(3, '0')}.png`);
     const patch = blank(donut.w, donut.h);
-    blit(patch, decodePng(readFileSync(join(dir, 'bg.png'))), -donut.x, -donut.y);
-    blit(patch, png(`donut_${String(i).padStart(3, '0')}.png`), 0, 0);
+    blit(patch, under, -donut.x, -donut.y);
+    blit(patch, art, 0, 0);
+    for (let p = 3; p < art.data.length; p += 4)
+      if (art.data[p]! < DONUT_CLEAR) patch.data.fill(0, p - 3, p + 1);
     return encodeRaster(patch, ImageFormat.Indexed8);
   });
   const firstDonut = appendImages(style, donutFrames);

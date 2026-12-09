@@ -16,6 +16,8 @@ const script = html.slice(
   html.indexOf('<script>') + 8,
   html.indexOf('// ================= 2 CHUVA')
 );
+// v2 rows: 18 px pitch so the watch's 16 px ROM numbers fit; values at VX, suffixes at SX (clear of 3 ROM digits)
+const ROW0 = 322, PITCH = 18, VX = 132, SX = 164;
 const SAMPLE = { y: 2026, mo: 11, d: 9, h: 21, mi: 47 }; // Wed 09 DEZ 2026 21:47; hr 74, steps 6412, batt 87 (gallery defaults)
 
 function chrome(file, query, budget = 30000) {
@@ -57,23 +59,24 @@ const glow=d=>layer(d,0);
 const DIG=[..."0123456789"];
 const cellsAt=(c,s,x,y,off,col)=>{for(const q of cells57(s).cells){if(!q.on&&!off)continue;c.fillStyle=q.on?col:P.off;c.fillRect(x+q.x*8,y+q.y*8,7,7)}};
 let CX=0;
-set("bg",[["",c=>{c.fillStyle=P.bg;c.fillRect(0,0,W,H);tubeGlow(c,P.on,L);scan(c,L);
-  prompt(c,18,24,"date");prompt(c,18,132,"./donut");CX=prompt(c,18,376,"");
-  ["hr   ","steps","batt "].forEach((k,i)=>{const y=332+i*13;T(c,k+" [",18,y,P.dim);T(c,"] ",120,y,P.on)});
-  T(c," bpm",150,332,P.on)}]],glow);
+// bg is text only: build.ts lays it over a Bayer-dithered tube glow + scanlines (a smooth gradient bands in RGB565)
+set("bg",[["",c=>{
+  prompt(c,18,24,"date");prompt(c,18,128,"./donut");CX=prompt(c,18,${ROW0+3*PITCH+2},"");
+  ["hr   ","steps","batt "].forEach((k,i)=>{const y=${ROW0}+i*${PITCH};T(c,k+" [",18,y,P.dim);T(c,"] ",120,y,P.on)});
+  T(c,"bpm",${SX},${ROW0},P.on);T(c,"%",${SX},${ROW0+2*PITCH},P.on)}]],glow);
 set("hour_d",DIG.map(d=>[d,c=>cellsAt(c,d,18,42,1,P.on)]),glow);
 set("min_d",DIG.map(d=>[d,c=>cellsAt(c,d,130,42,1,P.on)]),glow);
 set("colon",[["",c=>cellsAt(c,":",114,42,1,P.on)]],glow);
 set("weekday_",DAYS.map((s,i)=>[i,c=>T(c,s,18,108,P.on,{ls:1})]),glow);
 set("day_d",DIG.map(d=>[d,c=>T(c,d,46,108,P.on,{ls:1})]),glow);
 set("month_",MON.map((s,i)=>[i,c=>T(c,s,67,108,P.on,{ls:1})]),glow);
-set("bar_",[...Array(11)].map((_,n)=>[String(n).padStart(2,"0"),c=>{let x=60;if(n)x+=T(c,"#".repeat(n),x,332,P.on);if(n<10)T(c,".".repeat(10-n),x,332,P.faint)}]),glow);
-set("num_",[...DIG.map(d=>["d"+d,d]),["dot","."],["k","k"],["pct","%"]].map(([k,ch])=>[k,c=>T(c,ch,132,332,P.on)]),glow);
-set("donut_",[...Array(DONUT.N)].map((_,f)=>[String(f).padStart(3,"0"),c=>{const o=donutFrame(f),ox=Math.round((W-DONUT.W*DONUT.cw)/2),oy=150;
+set("bar_",[...Array(11)].map((_,n)=>[String(n).padStart(2,"0"),c=>{let x=60;if(n)x+=T(c,"#".repeat(n),x,${ROW0},P.on);if(n<10)T(c,".".repeat(10-n),x,${ROW0},P.faint)}]),glow);
+set("num_",[...DIG.map(d=>["d"+d,d]),["dot","."],["k","k"],["pct","%"]].map(([k,ch])=>[k,c=>T(c,ch,${VX},${ROW0},P.on)]),glow);
+set("donut_",[...Array(DONUT.N)].map((_,f)=>[String(f).padStart(3,"0"),c=>{const o=donutFrame(f),ox=Math.round((W-DONUT.W*DONUT.cw)/2),oy=140;
   if(r1){c.font="7.5px JBM";c.textBaseline="top"}
   for(let y=0;y<DONUT.H;y++)for(let x=0;x<DONUT.W;x++){const v=o[x+DONUT.W*y];if(v<0)continue;const col=ramp(P.ramp,v/11);
     if(r1){c.fillStyle=col;c.fillText(DCH[v],ox+x*DONUT.cw,oy+y*DONUT.ch-1)}else glyph(c,"f4x6",DCH[v],col,1,ox+x*DONUT.cw,oy+y*DONUT.ch)}}]),d=>layer(d,1));
-set("cursor_",[["on",c=>{c.fillStyle=P.on;c.fillRect(CX+2,375,6,11)}],["off",c=>{}]],glow);
+set("cursor_",[["on",c=>{c.fillStyle=P.on;c.fillRect(CX+2,${ROW0+3*PITCH+1},6,11)}],["off",c=>{}]],glow);
 // AOD: on-dots only, dim phosphor, no glow, centred; one digit set for all four slots
 const AX=Math.round((W-199)/2),AY=Math.round((H-55)/2),plain=d=>{const c=newC();d(c);return c};
 set("aod_colon",[["",c=>cellsAt(c,":",AX+96,AY,0,P.dim)]],plain);
@@ -125,7 +128,7 @@ function layout(B) {
       `bar_${['hr', 'steps', 'batt'][i]}`,
       B.bar_,
       0,
-      13 * i,
+      PITCH * i,
       'bar_{00..10}.png',
       fr(
         'bar_{}.png',
@@ -137,7 +140,7 @@ function layout(B) {
         note: `11 states; gallery fills round(10*${rule}) '#'. Firmware picks the frame for progress sources itself (spec 8.3: unknown, app approximates fraction*(n-1)).`,
         alt: {
           widget: 'LineBar',
-          box: [B.bar_.x, B.bar_.y + 13 * i, B.bar_.w, B.bar_.h],
+          box: [B.bar_.x, B.bar_.y + PITCH * i, B.bar_.w, B.bar_.h],
           texture: 'bar_10.png',
           note: 'untested: LineBar texture semantics unknown; would lose the faint dot track',
         },
@@ -169,14 +172,14 @@ function layout(B) {
       {
         id: 'bg',
         widget: 'Static',
-        x: 0,
-        y: 0,
-        w: 256,
-        h: 402,
+        x: B.bg.x,
+        y: B.bg.y,
+        w: B.bg.w,
+        h: B.bg.h,
         asset: 'bg.png',
         source: 0,
         sourceName: 'constant 0 (labels)',
-        note: "tube glow, scanlines, vignette, prompts, bar labels/brackets, ' bpm' baked in; draw first",
+        note: "text only on transparent (prompts, bar labels/brackets, 'bpm', '%'); build.ts puts it over a Bayer-dithered tube glow + scanlines; draw first",
       },
       {
         id: 'donut',
@@ -252,10 +255,10 @@ function layout(B) {
       bar(2, 37, 'battery %', 'batt/100'),
       num('hr_value', 0, 41, 'heart rate', '%03d', 3),
       {
-        ...num('steps_value', 13, 29, 'steps', 'x.xk (steps/1000, 1 decimal)', 5),
+        ...num('steps_value', PITCH, 29, 'steps', 'x.xk (steps/1000, 1 decimal)', 5),
         note: "Gallery shows '6.4k'; no source or Comp format can divide by 1000. Fallback: Comp '%d' steps.",
       },
-      num('batt_value', 26, 37, 'battery %', '%d%', 4),
+      num('batt_value', 2 * PITCH, 37, 'battery %', '%d%', 4),
       {
         id: 'cursor',
         widget: 'Animation',
@@ -350,7 +353,7 @@ const S={2:2,3:1,10:4,11:7,17:2,19:0,20:9,21:11,25:2,26:0,27:2,28:6,41:74,29:641
 const img=n=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=A[n]});
 const text={41:String(74).padStart(3,"0"),29:(6412/1000).toFixed(1)+"k",37:"87%"};
 const barN={41:Math.round((74-40)/120*10),29:Math.round(6412/10000*10),37:Math.round(87/100*10)};
-(async()=>{const k=document.createElement("canvas");k.width=256;k.height=402;const c=k.getContext("2d");c.fillStyle="#000";c.fillRect(0,0,256,402);
+(async()=>{const k=document.createElement("canvas");k.width=256;k.height=402;const c=k.getContext("2d");c.fillStyle="#010701";c.fillRect(0,0,256,402);
   for(const e of LAYOUT.style){let names;
     if(e.widget==="Comp"){let x=e.x;for(const ch of text[e.source]){const n=ch==="."?"num_dot.png":ch==="k"?"num_k.png":ch==="%"?"num_pct.png":"num_d"+ch+".png";c.drawImage(await img(n),x,e.y);x+=e.advance}continue}
     if(e.widget==="Static")names=[e.asset];

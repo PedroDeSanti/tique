@@ -71,7 +71,10 @@ export function encodeRaster(img: RgbaImage, format: ImageFormat): Raster {
 /** Channel c (0 = R … 3 = A) of a packed RGBA key. */
 const ch = (k: number, c: number) => (k >>> (24 - 8 * c)) & 0xff;
 
-/** Median-cut to ≤256 RGBA colours. Returns 1024-byte BGRA palette + one index per pixel. */
+/**
+ * Median-cut to ≤256 RGBA colours. Returns 1024-byte BGRA palette + one index per pixel.
+ * Fully transparent pixels get palette entry 0 to themselves, so they never average into partial alpha.
+ */
 function quantize(px: Uint8ClampedArray): Uint8Array {
   const n = px.length / 4;
   // Count unique colours; every fully transparent pixel is one colour.
@@ -84,11 +87,12 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
     keys[i] = k;
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
-  const colors = [...counts.keys()];
+  const clear = counts.has(0) ? 1 : 0;
+  const colors = [...counts.keys()].filter((k) => k !== 0);
 
   // shortcut: rescans every box per split (~0.9 s for 100k colours), cache box ranges if it gets slow.
-  let boxes: number[][] = [colors];
-  while (boxes.length < 256) {
+  let boxes: number[][] = colors.length ? [colors] : [];
+  while (boxes.length && boxes.length < 256 - clear) {
     // Split the box with the widest weighted channel range.
     let best = -1;
     let bestScore = 0;
@@ -132,11 +136,12 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
       w += cnt;
     }
     const rgba = sum.map((s) => Math.round(s / w));
-    out.set([rgba[2]!, rgba[1]!, rgba[0]!, rgba[3]!], i * 4);
+    out.set([rgba[2]!, rgba[1]!, rgba[0]!, rgba[3]!], (i + clear) * 4);
     return rgba;
   });
   const lookup = new Map<number, number>();
-  if (palette.length === colors.length) boxes.forEach((box, i) => lookup.set(box[0]!, i));
+  if (clear) lookup.set(0, 0);
+  if (palette.length === colors.length) boxes.forEach((box, i) => lookup.set(box[0]!, i + clear));
   for (let i = 0; i < n; i++) {
     const k = keys[i]!;
     let idx = lookup.get(k);
@@ -146,7 +151,7 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
       for (let p = 0; p < palette.length; p++) {
         let d = 0;
         for (let c = 0; c < 4; c++) d += (ch(k, c) - palette[p]![c]!) ** 2;
-        if (d < bestD) [bestD, idx] = [d, p];
+        if (d < bestD) [bestD, idx] = [d, p + clear];
       }
       lookup.set(k, idx);
     }

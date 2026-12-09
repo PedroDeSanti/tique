@@ -76,6 +76,21 @@ describe('codecs', () => {
     expect(err / src.data.length).toBeLessThan(4);
   });
 
+  it('Indexed8 keeps palette entry 0 clear for transparent pixels in a many-colour image', () => {
+    const src = gradient(256, 200);
+    // A transparent band plus near-black opaque pixels that median cut could merge with it.
+    for (let i = 0; i < src.data.length; i += 4) {
+      const y = Math.floor(i / 4 / 256);
+      if (y < 20) src.data.fill(0, i, i + 4);
+      else if (y < 40) src.data.set([1, 2, 1, 255], i);
+    }
+    const r = encodeRaster(src, ImageFormat.Indexed8);
+    expect([...r.data.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+    expect(r.data.subarray(1024, 1024 + 256 * 20).every((p) => p === 0)).toBe(true);
+    const out = decodeRaster(r).data;
+    for (let i = 3; i < out.length; i += 4) expect(out[i]).toBe(i < 256 * 20 * 4 ? 0 : 255);
+  });
+
   it('re-encodes every stock raster of one face to the identical bytes or pixels', () => {
     const [first] = corpusFiles();
     expect(first).toBeDefined();
