@@ -81,7 +81,7 @@ export function ViewToggles() {
           <FrameCorners />
         </IslandToggle>
       </Hint>
-      <Hint label="Pixel grid at 3×" shortcut="G">
+      <Hint label="Pixel grid from 600%" shortcut="G">
         <IslandToggle
           aria-label="Pixel grid"
           pressed={view.grid}

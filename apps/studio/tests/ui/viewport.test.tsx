@@ -48,6 +48,10 @@ function wheel(at: ScreenPoint, init: WheelEventInit) {
 
 const RIGHT_BUTTON = 2;
 
+const grid = () => document.querySelector('[data-testid="pixel-grid"]');
+
+const gridOpacityNow = () => Number(grid()?.getAttribute('stroke-opacity'));
+
 function mouse(type: string, button: number, at: ScreenPoint) {
   stage().dispatchEvent(
     new PointerEvent(type, {
@@ -143,5 +147,20 @@ describe('the viewport', () => {
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     stage().dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);
+  });
+
+  test('shows the pixel grid only from 600%, fainter just above it', async () => {
+    const screen = await render(<App />);
+    await openPhosphor('phosphor-grid');
+
+    await userEvent.keyboard('4');
+    await expect.element(screen.getByTestId('zoom')).toHaveTextContent('400%');
+    expect(grid()).toBeNull();
+
+    await userEvent.keyboard('8');
+    await expect.poll(grid).not.toBeNull();
+    const at800 = gridOpacityNow();
+    await userEvent.keyboard('+');
+    await expect.poll(gridOpacityNow).toBeGreaterThan(at800);
   });
 });

@@ -17,17 +17,18 @@ const CORNER_MASK_PATH = CORNER.flatMap((width, row) =>
   ])
 ).join('');
 
-/** Mid grey, so the grid shows over both the black panel and lit pixels. */
-const GRID_STROKE = 'rgb(128 128 128 / 0.4)';
+/** A faint neutral grey, so the grid shows over the black panel and lit pixels without weighing on them. */
+const GRID_STROKE = 'rgb(128 128 128)';
 
 const HAIRLINE = { vectorEffect: 'non-scaling-stroke', strokeWidth: 1, fill: 'none' } as const;
 
-/** One device pixel wide: a CSS-pixel line covers a third of each panel pixel on a 3× phone at 3× zoom. */
+/** One device pixel wide: a CSS-pixel line would cover a sixth of each panel pixel on a 3× phone at 6× zoom. */
 const devicePixelLine = () => ({ ...HAIRLINE, strokeWidth: 1 / window.devicePixelRatio });
 
 /** What the overlay draws over the panel. */
 export interface PanelOverlayProps {
-  readonly grid: boolean;
+  /** The pixel grid's opacity, 0 to leave it out. */
+  readonly gridOpacity: number;
   readonly mask: boolean;
   readonly activeArea: boolean;
   readonly outline: Area | null;
@@ -37,7 +38,7 @@ export interface PanelOverlayProps {
  * Vector marks over the panel in its own pixels, sharp at any zoom: the pixel grid, the rounded
  * corner mask, the active area's edge and the outline of the hovered layer.
  */
-export function PanelOverlay({ grid, mask, activeArea, outline }: PanelOverlayProps) {
+export function PanelOverlay({ gridOpacity, mask, activeArea, outline }: PanelOverlayProps) {
   const outlineSize = outline && boxSize(outline);
   return (
     <svg
@@ -46,7 +47,15 @@ export function PanelOverlay({ grid, mask, activeArea, outline }: PanelOverlayPr
       className="pointer-events-none absolute inset-0 size-full overflow-visible"
       shapeRendering="crispEdges"
     >
-      {grid ? <path d={GRID_PATH} stroke={GRID_STROKE} {...devicePixelLine()} /> : null}
+      {gridOpacity > 0 ? (
+        <path
+          d={GRID_PATH}
+          stroke={GRID_STROKE}
+          strokeOpacity={gridOpacity}
+          data-testid="pixel-grid"
+          {...devicePixelLine()}
+        />
+      ) : null}
       {mask ? <path d={CORNER_MASK_PATH} fill="#000" /> : null}
       {activeArea ? (
         <rect

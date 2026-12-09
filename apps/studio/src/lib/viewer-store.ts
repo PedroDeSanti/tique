@@ -51,7 +51,7 @@ export interface Preview {
 export interface View {
   /** Black out the panel's rounded corners. */
   readonly mask: boolean;
-  /** Draw the pixel grid (at 3×). */
+  /** Draw the pixel grid (from 600%). */
   readonly grid: boolean;
   /** Outline the panel's active area, which is otherwise as black as the glass around it. */
   readonly activeArea: boolean;

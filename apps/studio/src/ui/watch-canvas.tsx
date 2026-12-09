@@ -3,15 +3,13 @@ import type { Area, RenderResult } from '@fit3/render';
 import { useEffect, useRef, type PointerEvent } from 'react';
 
 import { BODY, FRAME_WIDTH, GLASS, PANEL_INSET } from '@/lib/device';
+import { gridOpacity } from '@/lib/pixel-grid';
 
 import { PanelOverlay } from './panel-overlay';
 import { viewer, useViewer } from './viewer';
 
 /** The id of the canvas that holds the face at panel resolution, for tests and screenshots. */
 export const FACE_CANVAS_ID = 'face-canvas';
-
-/** The zoom from which the pixel grid is drawn. */
-export const GRID_MIN_SCALE = 3;
 
 const METAL_FRAME = 'linear-gradient(160deg, oklch(0.42 0 0), oklch(0.2 0 0) 45%, oklch(0.3 0 0))';
 
@@ -39,7 +37,7 @@ export function WatchCanvas({
 }: {
   readonly result: RenderResult;
   readonly outline: Area | null;
-  /** How many screen pixels a panel pixel takes, which decides whether the grid shows. */
+  /** How many screen pixels a panel pixel takes, which decides how strong the grid is. */
   readonly scale: number;
 }) {
   const mask = useViewer((s) => s.view.mask);
@@ -87,7 +85,7 @@ export function WatchCanvas({
             className="absolute inset-0 size-full [image-rendering:pixelated]"
           />
           <PanelOverlay
-            grid={grid && scale >= GRID_MIN_SCALE}
+            gridOpacity={grid ? gridOpacity(scale) : 0}
             mask={mask}
             activeArea={activeArea}
             outline={outline}
