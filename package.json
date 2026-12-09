@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "fetch-stock": "bun scripts/fetch-stock.ts",
@@ -15,7 +16,8 @@
     "format": "oxfmt packages scripts faces",
     "format:check": "oxfmt --check packages scripts faces",
     "test": "vitest run",
-    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run --cwd apps/studio check",
+    "dev": "bun run --cwd apps/studio dev"
   },
   "devDependencies": {
     "@types/node": "24.19.0",

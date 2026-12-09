@@ -1,0 +1,54 @@
+import { join } from 'node:path';
+
+import babel from '@rolldown/plugin-babel';
+import tailwindcss from '@tailwindcss/vite';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import { playwright } from '@vitest/browser-playwright';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+import { repoDevApi } from './server/dev-api.ts';
+
+const REPO_ROOT = join(import.meta.dirname, '../..');
+
+/** The browser tests' viewport, as large as the page that holds their iframe so it is not scaled. */
+const BROWSER_VIEWPORT = { width: 1440, height: 900 } as const;
+
+export default defineConfig({
+  plugins: [
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+    tailwindcss(),
+    repoDevApi(REPO_ROOT),
+  ],
+  resolve: { tsconfigPaths: true },
+  server: { port: 5317 },
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['tests/**/*.test.ts'],
+          exclude: [...configDefaults.exclude],
+          environment: 'node',
+          testTimeout: 30_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'browser',
+          include: ['tests/**/*.test.tsx'],
+          testTimeout: 60_000,
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({ contextOptions: { viewport: BROWSER_VIEWPORT } }),
+            viewport: BROWSER_VIEWPORT,
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
+  },
+});

@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "../../node_modules/.tmp/studio-node.tsbuildinfo",
+    "lib": ["ES2023", "DOM", "DOM.AsyncIterable"],
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts", "server", "scripts", "src/fs-access.d.ts"]
+}

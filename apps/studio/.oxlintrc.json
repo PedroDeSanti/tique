@@ -1,0 +1,78 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "warn"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true
+  },
+  "env": {
+    "builtin": true,
+    "es2024": true
+  },
+  "ignorePatterns": ["dist/**", "node_modules/**", ".cache/**"],
+  "rules": {
+    "import/no-cycle": "error",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*"] }],
+    "react/react-in-jsx-scope": "off",
+    "react/only-export-components": [
+      "error",
+      {
+        "allowConstantExport": true,
+        "allowExportNames": ["buttonVariants", "badgeVariants", "toggleVariants"]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/**", "tests/**"],
+      "env": { "browser": true }
+    },
+    {
+      "files": ["src/lib/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^react(-dom)?(/.*)?$",
+                "message": "src/lib is framework free; only src/ui draws with React."
+              },
+              {
+                "regex": "^node:",
+                "message": "src/lib runs in the browser; Node code lives in server/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@phosphor-icons/",
+                "message": "Icons come from @/ui/icons, which scripts/icons.ts writes from @phosphor-icons/core."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["server/**", "scripts/**", "*.config.ts", "tests/**"],
+      "env": { "node": true },
+      "rules": { "no-await-in-loop": "off" }
+    }
+  ]
+}

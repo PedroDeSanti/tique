@@ -1,0 +1,5 @@
+dist
+# Stock faces the dev proxy downloads from Samsung: never commit
+.cache/
+__screenshots__
+.vitest-attachments

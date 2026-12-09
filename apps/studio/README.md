@@ -1,0 +1,22 @@
+# Fit3 Studio
+
+The web app: a faithful viewer of Galaxy Fit3 faces (Slice 3 of [`docs/PLAN.md`](../../docs/PLAN.md)). Editing comes
+next.
+
+```sh
+bun run dev            # http://localhost:5317 (from the repo root: bun run dev)
+bun run dev:tailnet    # the same, on 100.112.153.75 only
+bun run check          # lint, format, typecheck, unit + browser tests, build
+bun scripts/screenshots.ts <dir>   # screenshots of the running dev server
+```
+
+- **Open** a project folder (Chrome/Edge; compiled in the browser with `@fit3/project` and reloaded when a file
+  changes), a `.bin` (picker or drop), or a stock face by id or name through the dev server's catalogue proxy.
+- **Preview** at 1×, 2× or 3× in a bezel, with the corner mask, the pixel grid at 3× and a pixel readout; time and
+  date or the live clock; HR, steps, steps goal, battery and calories; the animation at the face's fps; the AOD.
+- **Fonts**: the dev server serves `packages/render/data/fontpack.json` when it was extracted; otherwise load a pack
+  from a file. Without one, text is drawn approximately and the status says so.
+- Keys: Space play/pause, ←/→ step, 1–3 zoom, A AOD, M mask, G grid.
+
+`src/lib` is framework free (loaders, the zustand store); `src/ui` is React; `server/` is the dev API. Tests that need
+the local corpus skip without it.

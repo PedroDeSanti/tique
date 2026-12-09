@@ -9,6 +9,15 @@ reached, and the measurements of the day, are in the git history of this file.
   - The `face.json` validator is hand-written (`validateProject`): it returns every problem with a JSON path, which
     a schema library would also do, for a dozen element fields.
   - The ZIP writer computes its own CRC-32 so it runs in the browser too.
+- **`apps/studio` takes maze-studio's stack at its exact versions**, because that is the look and tooling the owner
+  wants: Vite 8 with the React Compiler (`@rolldown/plugin-babel`, `babel-plugin-react-compiler`), React 19,
+  Tailwind 4 (`@tailwindcss/vite`, `tw-animate-css`), shadcn new-york primitives over `radix-ui` (with
+  `class-variance-authority`, `clsx`, `tailwind-merge`), Geist through `@fontsource-variable`, zustand for state, and
+  Vitest browser tests on Playwright (`@vitest/browser-playwright`, `playwright`, `vitest-browser-react`). Icons are
+  written from `@phosphor-icons/core` (a devDependency) into `src/ui/icons.tsx` by `bun run icons`, as maze-studio
+  does. No `cmdk`: the viewer has no command palette yet.
+- **The app imports the packages by name** (`@fit3/format`, `workspace:*`), since it is a workspace member with its own
+  `node_modules`; the packages keep their relative imports.
 - **Packages import each other by relative path** (`../../format/src/index.ts`), as `faces/` already did. Workspace
   links would need a `bun install` and project references with emitted declarations; neither buys anything yet.
 
@@ -49,3 +58,17 @@ reached, and the measurements of the day, are in the git history of this file.
   outputs of `faces/phosphor/render.mjs` plus the composed background, AOD digits and shipped preview. `bun fit3
   build` reproduces `design/dl/PHOSPHOR-{bitmap,linhas}.bin` byte for byte; the tests pin their SHA-256.
   `faces/phosphor/build.ts` stays as the history of how they were made.
+
+## The studio (apps/studio)
+
+- **The browser decodes PNGs itself** (`src/lib/png.ts`, `DecompressionStream`), not through a canvas: a canvas
+  premultiplies alpha and rounds translucent colours, so the compiled `.bin` would differ from the CLI's. A test pins
+  it to `@fit3/project/node`'s decoder, and another pins the browser compile of PHOSPHOR to the CLI's bytes.
+- **A project folder is watched by polling** every file's size and mtime (700 ms). The File System Access API has no
+  change events in Chromium yet; a PHOSPHOR-sized folder takes a few milliseconds to list.
+- **Samsung data stays on the dev server.** `server/dev-api.ts` exists only under `vite dev` (and the browser tests):
+  `/api/fontpack` serves `packages/render/data/fontpack.json` from disk, `/api/stock[/:id]` serves the catalogue and
+  containers from `corpus/stock`, then `apps/studio/.cache/stock` (gitignored), then Samsung's store, with the requests
+  of `scripts/fetch-stock.ts`. A production build has neither; it asks for a font pack file instead.
+- **Layer bounds are recomputed in the app** (`src/lib/layers.ts`) with `@fit3/render`'s placement rules for alignment
+  codes 1–3; the renderer does not report the boxes it draws.
