@@ -18,7 +18,10 @@ import {
 export interface ViewportOptions {
   /** The content's size in its own pixels. */
   readonly content: Size;
-  /** The stage's edges that panels cover, which the fit and the zoom buttons centre away from. */
+  /**
+   * The stage's edges that panels cover, which the fit and the zoom buttons centre away from. New
+   * insets, as when the layout changes, return the view to the fit.
+   */
   readonly insets: Insets;
 }
 
@@ -60,7 +63,10 @@ const isTyping = (event: KeyboardEvent) =>
 export function useViewport({ content, insets }: ViewportOptions): ViewportControls {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [stage, setStage] = useState<Size | undefined>(undefined);
-  const [placed, setPlaced] = useState<Viewport | undefined>(undefined);
+  const [userView, setUserView] = useState<{ view: Viewport; insets: Insets } | undefined>(
+    undefined
+  );
+  const placed = userView?.insets === insets ? userView.view : undefined;
   const spaceHeld = useRef(false);
   const draggedWithSpace = useRef(false);
 
@@ -77,7 +83,7 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     if (!from || !size) return;
     const next = keepOnStage(step(from, size), size, latest.current.content);
     latest.current = { ...latest.current, view: next };
-    setPlaced(next);
+    setUserView({ view: next, insets: latest.current.insets });
   }, []);
 
   useEffect(() => {
@@ -125,7 +131,7 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     const onDown = (event: PointerEvent) => {
       if (!pans(event)) return;
       event.preventDefault();
-      element.setPointerCapture(event.pointerId);
+      if (event.isTrusted) element.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
       if (spaceHeld.current) draggedWithSpace.current = true;
       beginPinch();
@@ -193,7 +199,7 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     attach: setElement,
     zoomTo,
     zoomBy,
-    fit: () => setPlaced(undefined),
+    fit: () => setUserView(undefined),
     spaceDragged: () => draggedWithSpace.current,
   };
 }

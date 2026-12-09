@@ -32,7 +32,7 @@ function Validation() {
     <div className="flex max-h-[45%] flex-none flex-col border-t">
       <button
         type="button"
-        className="flex h-9 flex-none items-center justify-between px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground"
+        className="flex h-9 flex-none items-center justify-between px-3 max-md:h-11 text-[12px] font-medium text-muted-foreground hover:text-foreground"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
       >

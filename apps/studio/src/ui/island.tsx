@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 
 import { Button } from '@/ui/primitives/button';
+import { Toggle } from '@/ui/primitives/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/primitives/tooltip';
 import { cn } from '@/ui/primitives/utils';
 
@@ -52,10 +53,23 @@ export function IslandButton({
   return (
     <Button
       className={cn(
-        'h-9 min-w-9 gap-1.5 rounded-[10px] px-2.5 text-[13px] font-medium transition-[background-color,transform] duration-100 ease-(--ease) active:scale-[0.97] has-[>svg]:px-2.5',
+        'h-9 min-w-9 gap-1.5 rounded-[10px] max-md:h-11 max-md:min-w-11 px-2.5 text-[13px] font-medium transition-[background-color,transform] duration-100 ease-(--ease) active:scale-[0.97] has-[>svg]:px-2.5',
         className
       )}
       variant={variant}
+      {...props}
+    />
+  );
+}
+
+/** A toggle sized like an island's buttons. */
+export function IslandToggle({ className, ...props }: ComponentProps<typeof Toggle>) {
+  return (
+    <Toggle
+      className={cn(
+        'h-9 min-w-9 rounded-[10px] data-[state=on]:bg-accent max-md:h-11 max-md:min-w-11',
+        className
+      )}
       {...props}
     />
   );

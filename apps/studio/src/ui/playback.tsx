@@ -13,22 +13,17 @@ import {
   SkipBack,
   SkipForward,
 } from './icons';
-import { Hint, Island, IslandButton, IslandSeparator } from './island';
-import { Toggle } from './primitives/toggle';
+import { Hint, Island, IslandButton, IslandSeparator, IslandToggle } from './island';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
 import { ZoomControls } from './zoom-controls';
 
-const TOGGLE = 'h-9 min-w-9 rounded-[10px] data-[state=on]:bg-accent';
-
-/** The bottom island: animation transport, zoom, corner mask, active area, pixel grid and AOD. */
-export function Playback({ viewport }: { readonly viewport: ViewportControls }) {
+/** The animation transport: previous frame, play or pause, next frame and the frame count. */
+export function Transport() {
   const preview = useViewer((s) => s.preview);
-  const view = useViewer((s) => s.view);
   const lead = leadAnimation(useShownStyle());
-  const s = viewer.getState();
   return (
-    <Island>
+    <>
       <Hint label="Previous frame" shortcut="←">
         <IslandButton aria-label="Previous frame" disabled={!lead} onClick={() => stepFrames(-1)}>
           <SkipBack />
@@ -38,7 +33,7 @@ export function Playback({ viewport }: { readonly viewport: ViewportControls }) 
         <IslandButton
           aria-label={preview.playing ? 'Pause' : 'Play'}
           disabled={!lead}
-          onClick={() => s.setPreview({ playing: !preview.playing })}
+          onClick={() => viewer.getState().setPreview({ playing: !preview.playing })}
         >
           {preview.playing ? <Pause /> : <Play />}
         </IslandButton>
@@ -49,56 +44,74 @@ export function Playback({ viewport }: { readonly viewport: ViewportControls }) 
         </IslandButton>
       </Hint>
       <span
-        className="w-32 px-1 text-center whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums"
+        className="w-32 px-1 text-center whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums max-md:w-auto"
         data-testid="frame"
       >
-        {lead
-          ? `${animationFrame(lead, preview) + 1}/${lead.frames.length} · ${Math.round(1000 / lead.periodMs)} fps`
-          : 'no animation'}
+        {lead ? `${animationFrame(lead, preview) + 1}/${lead.frames.length}` : 'no animation'}
+        {lead ? (
+          <span className="max-md:hidden"> · {Math.round(1000 / lead.periodMs)} fps</span>
+        ) : null}
       </span>
-      <IslandSeparator />
-      <ZoomControls controls={viewport} />
-      <IslandSeparator />
+    </>
+  );
+}
+
+/** The corner mask, active area, pixel grid and AOD toggles. */
+export function ViewToggles() {
+  const view = useViewer((s) => s.view);
+  const aod = useViewer((s) => s.preview.aod);
+  const s = viewer.getState();
+  return (
+    <>
       <Hint label="Rounded-corner mask" shortcut="M">
-        <Toggle
-          className={TOGGLE}
+        <IslandToggle
           aria-label="Corner mask"
           pressed={view.mask}
           onPressedChange={(mask) => s.setView({ mask })}
         >
           <Selection />
-        </Toggle>
+        </IslandToggle>
       </Hint>
       <Hint label="Active-area outline" shortcut="O">
-        <Toggle
-          className={TOGGLE}
+        <IslandToggle
           aria-label="Active area"
           pressed={view.activeArea}
           onPressedChange={(activeArea) => s.setView({ activeArea })}
         >
           <FrameCorners />
-        </Toggle>
+        </IslandToggle>
       </Hint>
       <Hint label="Pixel grid at 3×" shortcut="G">
-        <Toggle
-          className={TOGGLE}
+        <IslandToggle
           aria-label="Pixel grid"
           pressed={view.grid}
           onPressedChange={(grid) => s.setView({ grid })}
         >
           <GridFour />
-        </Toggle>
+        </IslandToggle>
       </Hint>
       <Hint label="Always-on display" shortcut="A">
-        <Toggle
-          className={TOGGLE}
+        <IslandToggle
           aria-label="AOD"
-          pressed={preview.aod}
-          onPressedChange={(aod) => s.setPreview({ aod })}
+          pressed={aod}
+          onPressedChange={(on) => s.setPreview({ aod: on })}
         >
           <Moon />
-        </Toggle>
+        </IslandToggle>
       </Hint>
+    </>
+  );
+}
+
+/** The desktop's bottom island: the transport, the zoom and the view toggles. */
+export function Playback({ viewport }: { readonly viewport: ViewportControls }) {
+  return (
+    <Island>
+      <Transport />
+      <IslandSeparator />
+      <ZoomControls controls={viewport} />
+      <IslandSeparator />
+      <ViewToggles />
     </Island>
   );
 }

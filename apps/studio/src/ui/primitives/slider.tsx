@@ -9,7 +9,7 @@ function Slider({ className, ...props }: React.ComponentProps<typeof SliderPrimi
     <SliderPrimitive.Root
       data-slot="slider"
       className={cn(
-        'relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50',
+        'relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 max-md:min-h-11',
         className
       )}
       {...props}
