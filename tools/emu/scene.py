@@ -34,6 +34,12 @@ def img_src(e, src):
     return {"cf": cf, "w": w, "h": h, "size": size, "crc": zlib.crc32(e.read(data, size)) if size else 0}
 
 
+def line_points(e, o):
+    """the points of an lv_line_t: point_array at +44, point_num at +48"""
+    pts, n = e.u32(o + 0x2C), e.u16(o + 0x30)
+    return [list(struct.unpack("<2i", e.read(pts + 8 * i, 8))) for i in range(n)]
+
+
 def obj(e, o):
     cls = e.u32(o); x1, y1, x2, y2 = struct.unpack("<4i", e.read(o + 20, 16)); isz = (e.u32(cls + 28) >> 4) & 0xFFFF
     d = {"cls": KIND.get(isz, "%#x/%d" % (cls, isz)), "area": [x1, y1, x2, y2], "flags": e.u32(o + 36), "styles": []}
@@ -48,9 +54,8 @@ def obj(e, o):
         d["text"] = e.read(e.u32(o + 0x2C), 256).split(b"\0")[0].decode("utf-8", "replace"); d["longMode"] = e.u8(o + 0x54) & 7
     elif isz == 80:
         d["arc"] = list(struct.unpack("<6H", e.read(o + 0x2C, 12))) + list(struct.unpack("<3i", e.read(o + 0x38, 12)))
-    elif isz == 52:                                                # lv_line_t: point_array +44, point_num +48
-        pts, n = e.u32(o + 0x2C), e.u16(o + 0x30)
-        d["points"] = [list(struct.unpack("<2i", e.read(pts + 8 * i, 8))) for i in range(n)]
+    elif isz == 52:
+        d["points"] = line_points(e, o)
     else:
         d["tail"] = e.read(o + 0x2C, 0x40).hex()
     for k in ("arcImgSrc", "bgImgSrc"):

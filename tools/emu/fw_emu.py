@@ -10,6 +10,9 @@ Model: Cortex-M4 (Thumb-2), flash image mapped at 0x2c080000 and, as a copy, at 
 address (MMIO, unmapped) is mapped on first touch as a zero page, never fatal. Functions can be replaced
 by Python (hook). The firmware heap (0x2c14a7e4 alloc, 0x2c14a7ec realloc, 0x2c14a7fe free)
 is replaced by a bump allocator that fills memory with a poison byte, so fields a constructor does not write stay recognisable.
+The bump heap runs from HEAP_BASE to HEAP_END, above the firmware's own statics (below 0x20140000) and below the heap
+fit3emu.Watch bumps from 0x20600000. A call runs with lr = RET_ADDR, a trap in RAM the firmware never uses, and ends when
+pc reaches it. Code fetched from an unmapped page runs as a function returning 0.
 Not emulated: interrupts, RTOS scheduling, peripherals, timing. A call that runs too long raises EmuTimeout.
 Python must be run with -I; the unicorn package lives in .venv (see README.md)."""
 import struct
@@ -19,12 +22,18 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_PC, UC_CPU_ARM_CORTEX_M4)
 
 FLASH, ALIAS, RAM, RAM_SIZE = 0x2c080000, 0x0c080000, 0x20000000, 0x800000
-STACK_TOP = RAM + RAM_SIZE - 0x1000           # stack grows down from here
-# bump allocator area (the firmware's own statics live below 0x20140000); fit3emu.Watch bumps its own heap from 0x20600000
+STACK_TOP = RAM + RAM_SIZE - 0x1000
 HEAP_BASE, HEAP_END = RAM + 0x400000, RAM + 0x600000
-RET_ADDR = 0x20000100                          # return trap: calls end when pc reaches it (inside RAM, never used by firmware)
+RET_ADDR = 0x20000100
+THUMB_BX_LR = b"\x70\x47"
+THUMB_RETURN_0 = b"\x00\x20" + THUMB_BX_LR
 FW_ALLOC, FW_REALLOC, FW_FREE = 0x2c14a7e4, 0x2c14a7ec, 0x2c14a7fe
 ARGS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+
+
+def code_addresses(a):
+    """where the code at a can run: flash code also runs through its copy at the 0x0c...... alias"""
+    return (a, a - (FLASH - ALIAS)) if FLASH <= a < FLASH + 0x400000 else (a,)
 
 
 class EmuTimeout(Exception): pass
@@ -32,6 +41,7 @@ class EmuFault(Exception): pass
 
 
 class FwEmu:
+    """One emulated image. `allocs` lists the firmware's own allocations as (ptr, size), in order."""
     def __init__(self, image, poison=0xA5, max_insns=3_000_000):
         self.img = open(image, "rb").read()
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS); self.uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
@@ -41,9 +51,9 @@ class FwEmu:
         self.uc.mem_map(RAM, RAM_SIZE)
         self.poison, self.max_insns = poison, max_insns
         self.hooks = {}
-        self.heap = HEAP_BASE; self.allocs = []         # [(ptr, size)] in order
+        self.heap = HEAP_BASE; self.allocs = []
         self.uc.hook_add(UC_HOOK_MEM_UNMAPPED, self._unmapped)
-        self.uc.mem_write(RET_ADDR & ~1, b"\x70\x47")    # bx lr, never executed (we stop on arrival)
+        self.uc.mem_write(RET_ADDR & ~1, THUMB_BX_LR)
         self.hook(FW_ALLOC, lambda e: e._malloc(e.arg(0)))
         self.hook(FW_REALLOC, lambda e: e._realloc(e.arg(0), e.arg(1)))
         self.hook(FW_FREE, lambda e: 0)
@@ -64,12 +74,12 @@ class FwEmu:
 
     def reg(self, r): return self.uc.reg_read(r)
     def arg(self, i):
+        """argument i of the current call: r0-r3, then the stack (valid inside a hook at function entry)"""
         if i < 4: return self.reg(ARGS[i])
-        return self.u32(self.reg(UC_ARM_REG_SP) + 4 * (i - 4))   # stack args, valid inside a hook at function entry
+        return self.u32(self.reg(UC_ARM_REG_SP) + 4 * (i - 4))
     def hook(self, addr, fn):
         """replace the function at addr by fn(emu) -> r0 (or None); the call returns to its caller"""
-        a = addr & ~1
-        for x in ((a, a - 0x20000000) if FLASH <= a < FLASH + 0x400000 else (a,)):    # code also runs through the 0x0c...... alias
+        for x in code_addresses(addr & ~1):
             if x not in self.hooks: self.uc.hook_add(UC_HOOK_CODE, self._code, begin=x, end=x)
             self.hooks[x] = fn
     def _malloc(self, n):
@@ -87,8 +97,7 @@ class FwEmu:
         uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
     def _unmapped(self, uc, access, addr, size, value, _):
         page = addr & ~0xfff; uc.mem_map(page, 0x1000)
-        if access == UC_MEM_FETCH_UNMAPPED:    # code in an unmapped page: pretend it is a function returning 0
-            uc.mem_write(page, b"\x00\x20\x70\x47" * 0x400)   # movs r0,#0; bx lr
+        if access == UC_MEM_FETCH_UNMAPPED: uc.mem_write(page, THUMB_RETURN_0 * 0x400)
         return True
 
     def trace(self, n=64):

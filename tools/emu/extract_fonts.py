@@ -19,6 +19,36 @@ SELECTORS = range(16)
 SIZES = range(1, 129)
 CHARS = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2103]
 KERN_CHARS = range(0x21, 0x7F)
+LV_FONT_FALLBACK = 24
+"""offset of lv_font_t.fallback"""
+
+
+def install_probe_binding(e):
+    """make the style font table hold one binding, font_0, whose record we rewrite per query; returns the record"""
+    rec = e.alloc(92, 0); table = A["style_fonts"]
+    e.write(table, bytes([1])); e.w32(table + 4, rec)
+    return rec
+
+
+def with_fallbacks(e, fonts):
+    """the fonts plus every font on their lv_font_t.fallback chains, sorted"""
+    seen, todo = set(), list(fonts)
+    while todo:
+        f = todo.pop()
+        if f in seen: continue
+        seen.add(f)
+        if e.u32(f + LV_FONT_FALLBACK): todo.append(e.u32(f + LV_FONT_FALLBACK))
+    return sorted(seen)
+
+
+def is_cmap_hole(adv, bw, bh, bpp):
+    """a code point the cmap does not really cover: its descriptor decodes to garbage"""
+    return max(adv, bw, bh) > 255 or bpp not in (1, 2, 3, 4, 8)
+
+
+def has_kerning(e, f):
+    """whether the font's lv_font_fmt_txt_dsc_t has a kern_dsc"""
+    return bool(e.u32(e.u32(f + 20) + 12))
 
 
 def main(argv=None):
@@ -28,21 +58,18 @@ def main(argv=None):
     a = p.parse_args(argv)
     t0 = time.time()
     w = Watch(); w.boot(a.lang); e = w.e
-    rec = e.alloc(92, 0); table = A["style_fonts"]
-    e.write(table, bytes([1])); e.w32(table + 4, rec)              # one binding, font_0, that we rewrite per query
+    rec = install_probe_binding(e)
     ptr_of = {}
     for sel in SELECTORS:
         for size in SIZES:
             r = bytearray(92); r[1] = sel; struct.pack_into("<I", r, 0x58, size); e.write(rec, r)
             ptr_of[(sel, size)] = e.call(A["font_for_style"], 0, max_insns=50_000_000)
-    ptrs, todo = set(), [p_ for p_ in ptr_of.values() if p_]
-    while todo:                                                    # plus each font's lv_font_t.fallback chain (+24)
-        f = todo.pop()
-        if f in ptrs: continue
-        ptrs.add(f)
-        if e.u32(f + 24): todo.append(e.u32(f + 24))
-    ptrs = sorted(ptrs)
+    ptrs = with_fallbacks(e, [p_ for p_ in ptr_of.values() if p_])
     index = {p_: i for i, p_ in enumerate(ptrs)}
+
+    def pack_index(ptr):
+        """index into the pack's fonts; -1 for a NAND font that is not here (the firmware returns NULL)"""
+        return index[ptr] if ptr else -1
     dsc = e.alloc(0x20, 0)
 
     def glyph(font, cp, nxt=0):
@@ -58,14 +85,14 @@ def main(argv=None):
             g = glyph(f, cp)
             if g is None: continue
             adv, bw, bh, ox, oy, bpp = g
-            if max(adv, bw, bh) > 255 or bpp not in (1, 2, 3, 4, 8): continue   # a cmap hole that decodes to garbage
+            if is_cmap_hole(adv, bw, bh, bpp): continue
             bits = b""
             if bw and bh:
                 bm = e.call(e.u32(f + 4) & ~1, f, cp)
                 if bm: bits = e.read(bm, (bw * bh * bpp + 7) // 8)
             glyphs[str(cp)] = [adv, bw, bh, ox, oy, bpp, base64.b64encode(bits).decode()]
         kern = {}
-        if e.u32(e.u32(f + 20) + 12):                              # lv_font_fmt_txt_dsc_t.kern_dsc
+        if has_kerning(e, f):
             have = [c for c in KERN_CHARS if str(c) in glyphs]
             for c in have:
                 base = glyphs[str(c)][0]
@@ -73,12 +100,11 @@ def main(argv=None):
                     g = glyph(f, c, n)
                     if g and g[0] != base: kern["%d,%d" % (c, n)] = g[0] - base
         fonts.append({"lineHeight": e.i32(f + 8), "baseLine": e.i32(f + 12), "glyphs": glyphs, "kern": kern,
-                      "fallback": index.get(e.u32(f + 24), -1)})
+                      "fallback": index.get(e.u32(f + LV_FONT_FALLBACK), -1)})
     pack = {
         "format": "fit3-fontpack", "version": 1, "firmware": "R390XXU0AZA3", "lang": a.lang,
         "nandFonts": os.path.isdir(os.path.join(FW_DIR, "nand-fonts")),
-        # "selector/size" -> index into fonts; -1 = a NAND font that is not here (the firmware returns NULL)
-        "map": {"%d/%d" % k: (index[v] if v else -1) for k, v in ptr_of.items()},
+        "map": {"%d/%d" % binding: pack_index(ptr) for binding, ptr in ptr_of.items()},
         "fonts": fonts,
     }
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
