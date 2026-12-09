@@ -30,8 +30,8 @@ interface PreparedPanel {
   readonly shades: Uint8Array;
 }
 
-/** About one CSS pixel, and never thinner than a device pixel. */
-const lineWidth = (ratio: number) => Math.max(1, Math.round(ratio));
+/** The whole device pixels that fit in one CSS pixel, and never thinner than one. */
+const lineWidth = (ratio: number) => Math.max(1, Math.floor(ratio));
 
 function isMasked(column: number, row: number): boolean {
   const cornerRow = Math.min(row, PANEL_HEIGHT - 1 - row);
@@ -149,9 +149,17 @@ function eachRun(
   }
 }
 
+const onPanel = (column: number, row: number) =>
+  column >= 0 && column < PANEL_WIDTH && row >= 0 && row < PANEL_HEIGHT;
+
+/** The line on an edge: its owner's, or its neighbour's when the owner is masked or off the panel. */
+const lineBetween = (owner: number, neighbour: number) => (owner === NO_LINE ? neighbour : owner);
+
 /**
- * The grid between the panel's pixels: each pixel owns its left and top edge and shades them to
- * contrast with itself, and runs of one shade are filled together, one fill per shade.
+ * The grid around the panel's visible pixels: each pixel owns its left and top edge and shades
+ * them to contrast with itself, an edge next to a masked or off-panel pixel takes its visible
+ * neighbour's shade, so the border pixels are outlined too, and runs of one shade are filled
+ * together, one fill per shade.
  */
 function drawGrid(
   context: CanvasRenderingContext2D,
@@ -161,27 +169,27 @@ function drawGrid(
 ) {
   const { columns, rows } = edges;
   const shadeOf = (column: number, row: number) =>
-    panel.shades[row * PANEL_WIDTH + column] ?? NO_LINE;
+    onPanel(column, row) ? (panel.shades[row * PANEL_WIDTH + column] ?? NO_LINE) : NO_LINE;
   const centredOn = (edge: number) => edge - Math.floor(width / 2);
   const lines = GRID_LINE_COLOURS.map((colour) => ({ colour, path: new Path2D() }));
 
-  for (let column = Math.max(1, columns.first); column < columns.end; column++) {
+  for (let column = columns.first; column <= columns.end; column++) {
     const x = centredOn(edges.x(column));
     eachRun(
       rows.first,
       rows.end,
-      (row) => shadeOf(column, row),
+      (row) => lineBetween(shadeOf(column, row), shadeOf(column - 1, row)),
       (from, to, shade) => {
         lines[shade]?.path.rect(x, edges.y(from), width, edges.y(to) - edges.y(from));
       }
     );
   }
-  for (let row = Math.max(1, rows.first); row < rows.end; row++) {
+  for (let row = rows.first; row <= rows.end; row++) {
     const y = centredOn(edges.y(row));
     eachRun(
       columns.first,
       columns.end,
-      (column) => shadeOf(column, row),
+      (column) => lineBetween(shadeOf(column, row), shadeOf(column, row - 1)),
       (from, to, shade) => {
         lines[shade]?.path.rect(edges.x(from), y, edges.x(to) - edges.x(from), width);
       }
