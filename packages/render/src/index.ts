@@ -91,7 +91,7 @@ export interface RenderResult {
   width: number;
   height: number;
   /** width × height × 4, straight alpha (always opaque). Same layout as ImageData.data. */
-  rgba: Uint8ClampedArray;
+  rgba: Uint8ClampedArray<ArrayBuffer>;
   /** The frame buffer as the panel gets it. */
   rgb565: Uint16Array;
   /** Why the output is not firmware-exact, if it is not (missing fonts, unsupported features). Empty = exact path. */
@@ -490,7 +490,7 @@ export function animationFrame(
   return periods % wd.frames.length;
 }
 
-function toRgba(ctx: Ctx): Uint8ClampedArray {
+function toRgba(ctx: Ctx): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(ctx.buf.length * 4);
   ctx.buf.forEach((c, i) => {
     out[i * 4] = (((c >> 11) & 31) * 255 + 15) / 31;
