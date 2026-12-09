@@ -12,11 +12,13 @@ bun scripts/screenshots.ts <dir>   # screenshots of the running dev server
 
 - **Open** a project folder (Chrome/Edge; compiled in the browser with `@fit3/project` and reloaded when a file
   changes), a `.bin` (picker or drop), or, on the dev server, a stock face by id or name through its catalogue proxy.
-- **Preview** at 1×, 2× or 3× in a bezel, with the corner mask, the pixel grid at 3× and a pixel readout; time and
-  date or the live clock; HR, steps, steps goal, battery and calories; each animation at its own fps; the AOD.
+- **Preview** in a bezel, zoomed and panned freely (zoom menu, wheel, pinch; right-, middle- or Space-drag pans),
+  with the corner mask, a pixel grid from 600%, a pixel readout and per-layer hide and solo (Alt-click or long-press
+  an eye); time and date or the live clock; HR, steps, steps goal, battery and calories; each animation at its own fps; the AOD.
 - **Fonts**: the dev server serves `packages/render/data/fontpack.json` when it was extracted; otherwise load a pack
   from a file. Without one, text is drawn approximately and the status says so.
-- Keys: Space play/pause, ←/→ step, 1–3 zoom, A AOD, M mask, G grid.
+- Keys: Space play/pause, ←/→ step, 0 fit, 1/2/3/4/8 zoom to 100–800%, +/− zoom, A AOD, M mask, O active area,
+  G grid.
 
 `src/lib` is framework free (loaders, the zustand store); `src/ui` is React; `server/` is the dev API. Unit tests that
 need the local corpus skip without it. The browser tests compile PHOSPHOR STATUS onto stock face 69, which the dev
