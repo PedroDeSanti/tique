@@ -1,0 +1,374 @@
+// The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
+// Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
+import { DataSource } from '../../format/src/index.ts';
+
+/** Current face.json schema version. */
+export const SCHEMA_VERSION = 1;
+
+/** Raster encodings (§7.1): RGB565 opaque, RGB565 + 8-bit alpha, or a 256-colour palette. */
+export type Format = 'rgb565' | 'rgb565a' | 'indexed8';
+
+/**
+ * Where an image or text box is anchored (§8.2). The shorthands are relative to record 0 (a full-panel
+ * background), the form PHOSPHOR's Pairs use on the watch: `left` = code 1, `center` = 2, `right` = 3.
+ * For text the code also justifies the text in its box. The object form writes the raw words.
+ */
+export type Align = 'left' | 'center' | 'right' | { code: number; target: number };
+
+/** A live-data source (§9): its id or its `DataSource` name, e.g. `29` or `"Steps"`. */
+export type Source = number | string;
+
+interface Base {
+  /** Unique within its list; used in messages and asset names. */
+  id: string;
+  /** Free text for humans and agents: why the element is the way it is. */
+  notes?: string;
+  /**
+   * Write this element over the skeleton's widget at this index (in the skeleton's style0 or AOD
+   * table), keeping its record bytes and raster slots: the device-proven edit (§13.1/§13.2). A reused
+   * element keeps its image count. Without `reuse`, the element is appended on top (§13.3).
+   */
+  reuse?: number;
+}
+
+interface Placed {
+  x: number;
+  y: number;
+}
+
+interface Pictures {
+  /**
+   * Encoding for the element's images. Omitted: a reused slot keeps the skeleton raster's format,
+   * a new image is `rgb565a` (`rgb565` for an `image`).
+   */
+  format?: Format;
+  /**
+   * Pre-blend every image onto the background beneath it (the list's first element, a full-panel
+   * image) and make pixels with alpha < 24 fully transparent, then encode as `indexed8`: the
+   * opaque-patch recipe proven on the watch for PHOSPHOR's donut and battery.
+   */
+  matte?: boolean;
+}
+
+/** A still picture (Static, type 1): a background or a label. */
+export interface ImageElement extends Base, Placed, Pictures {
+  kind: 'image';
+  /** PNG path relative to `assets/`. */
+  image: string;
+  /** Default: panel coordinates for a new element (code 0, target 0xFFFF). */
+  align?: Align;
+  /** Static registers a source (low u16) but draws nothing from it. Default 0. */
+  source?: Source;
+  /** 1 = tappable on a fixed firmware route (§8.3 type 1). Default 0. */
+  interaction?: number;
+}
+
+/**
+ * A digit Sprite (type 3): frame i is drawn when the source's digit is i. Sources are the digit
+ * sources (2/3 hour, 10/11 minute, 14/15 second, 19/20 day, 25–28 year…). Up to 10 images; an hour
+ * tens digit needs 3.
+ */
+export interface DigitElement extends Base, Placed, Pictures {
+  kind: 'digit';
+  source: Source;
+  images: string[];
+}
+
+/**
+ * A value-indexed Sprite (type 3), N images. Index sources pick frame = value (weekday 0 = Monday,
+ * month zero-based, AM/PM). Progress sources (steps 29, battery 37, HR 41, kcal 48…) pick
+ * frame = floor(value·(N−1)/100) of their percentage, firmware-bucketed (emulator; N = 101 gives
+ * frame = battery %).
+ */
+export interface SpriteElement extends Base, Placed, Pictures {
+  kind: 'sprite';
+  source: Source;
+  images: string[];
+}
+
+/** ROM text (Pair, type 5): the number, or dictionary item `dictionary + value`, in a ROM font. */
+export interface TextElement extends Base, Placed {
+  kind: 'text';
+  source: Source;
+  width: number;
+  height: number;
+  /**
+   * A font binding of the skeleton (font_N.bin, §4.2), by ROM selector and pixel size: 0 MiSans,
+   * 1/2/3 Roboto Regular/Bold/Medium. `binding` picks font_N.bin when several match. Bindings are
+   * fixed by the skeleton; a size it does not bind cannot be used.
+   */
+  font: { selector: number; size: number; binding?: number };
+  /** `#RRGGBB` or `#AARRGGBB`. */
+  color: string;
+  align: Align;
+  /** 0/1 = %d, 2..8 = zero-padded to that many digits (%02d…%08d). */
+  numberFormat: number;
+  /** Dictionary base (§4.3). Omitted: numeric. */
+  dictionary?: number;
+}
+
+/** A progress line (Rule, type 7): drawn from (x, y) towards (x2, y2) by the source's percentage. */
+export interface RuleElement extends Base, Placed {
+  kind: 'rule';
+  source: Source;
+  x2: number;
+  y2: number;
+  thickness: number;
+  color: string;
+  rounded: boolean;
+}
+
+/** A looping animation (type 4). One per face: several drift apart on the watch. */
+export interface AnimationElement extends Base, Placed, Pictures {
+  kind: 'animation';
+  images: string[];
+  /** Frames per second; the record stores round(1000 / fps) ms per frame. */
+  fps: number;
+}
+
+/**
+ * A skeleton widget kept byte for byte (Hand, Arc, Comp, ImageArc, LineBar, …): what the semantic
+ * kinds do not model yet. Requires `reuse`.
+ */
+export interface KeepElement extends Base {
+  kind: 'keep';
+  reuse: number;
+  /** The widget type's name, for readers; checked against the skeleton. */
+  type: string;
+}
+
+export type Element =
+  | ImageElement
+  | DigitElement
+  | SpriteElement
+  | TextElement
+  | RuleElement
+  | AnimationElement
+  | KeepElement;
+
+/** A face project: the contents of face.json. */
+export interface Project {
+  format: 'fit3-face';
+  version: typeof SCHEMA_VERSION;
+  name: string;
+  /** Custom faces install beside stock ones from 201–250 (§11). */
+  faceId: number;
+  /**
+   * The stock face compiled onto: its catalogue id (resolved from corpus/stock) or a `.bin` path
+   * relative to the project folder. 69 ("Bold digital") is proven on the watch.
+   */
+  skeleton: number | string;
+  /** Picker thumbnail, 178×280 or 256×402 PNG relative to `assets/`. Omitted: rendered by the caller. */
+  preview?: string;
+  notes?: string;
+  /** The one selectable style (FitFace's custom template keeps one), in draw order. */
+  style: Element[];
+  /** The always-on display. Every skeleton AOD widget must be reused; it cannot gain or lose any. */
+  aod: Element[];
+}
+
+/** A schema problem, with the JSON path it is about. */
+export interface ProjectIssue {
+  path: string;
+  message: string;
+}
+
+const KINDS: readonly unknown[] = ['image', 'digit', 'sprite', 'text', 'rule', 'animation', 'keep'];
+const FORMATS: readonly unknown[] = ['rgb565', 'rgb565a', 'indexed8'];
+const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/** Resolve a source to its numeric id, or undefined if the name is unknown. */
+export function sourceId(s: Source): number | undefined {
+  if (typeof s === 'number') return s;
+  const v: unknown = Object.entries(DataSource).find(([k]) => k === s)?.[1];
+  return typeof v === 'number' ? v : undefined;
+}
+
+/** `#RRGGBB` / `#AARRGGBB` → 0xAARRGGBB. */
+export const parseColor = (c: string): number =>
+  Number.parseInt(c.length === 7 ? `ff${c.slice(1)}` : c.slice(1), 16) >>> 0;
+
+/** 0xAARRGGBB → `#rrggbb` when opaque, else `#aarrggbb`. */
+export const formatColor = (argb: number): string =>
+  argb >>> 24 === 0xff
+    ? `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`
+    : `#${(argb >>> 0).toString(16).padStart(8, '0')}`;
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+const int = (v: unknown, lo = -32768, hi = 32767): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+
+/**
+ * Check a parsed face.json against the schema. Returns every problem found (empty = valid). Checks
+ * what the file alone can tell; the compiler checks the rest against the skeleton and the assets.
+ */
+export function validateProject(json: unknown): ProjectIssue[] {
+  const issues: ProjectIssue[] = [];
+  const bad = (path: string, message: string) => issues.push({ path, message });
+  if (!obj(json)) return [{ path: '$', message: 'face.json must be an object' }];
+  const p = json;
+  if (p.format !== 'fit3-face') bad('$.format', 'must be "fit3-face"');
+  if (p.version !== SCHEMA_VERSION) bad('$.version', `must be ${SCHEMA_VERSION}`);
+  if (typeof p.name !== 'string' || !p.name) bad('$.name', 'must be a non-empty string');
+  if (!int(p.faceId, 201, 250))
+    bad('$.faceId', 'must be an integer in 201–250 (custom range, §11)');
+  if (!(int(p.skeleton, 1, 255) || (typeof p.skeleton === 'string' && p.skeleton.endsWith('.bin'))))
+    bad('$.skeleton', 'must be a stock face id (1–255) or a .bin path');
+  if (p.preview !== undefined && typeof p.preview !== 'string') bad('$.preview', 'must be a path');
+  if (p.notes !== undefined && typeof p.notes !== 'string') bad('$.notes', 'must be a string');
+
+  for (const list of ['style', 'aod'] as const) {
+    const els = p[list];
+    if (!Array.isArray(els) || !els.length) {
+      bad(`$.${list}`, 'must be a non-empty array of elements');
+      continue;
+    }
+    const ids = new Set<string>();
+    let lastReuse = -1;
+    let appended = false;
+    let animations = 0;
+    els.forEach((e: unknown, i) => {
+      const at = `$.${list}[${i}]`;
+      if (!obj(e)) return bad(at, 'must be an object');
+      const need = (k: string, ok: boolean, what: string) => {
+        if (!ok) bad(`${at}.${k}`, what);
+      };
+      if (!KINDS.includes(e.kind)) return bad(`${at}.kind`, `must be one of ${KINDS.join(', ')}`);
+      if (typeof e.id === 'string' && e.id && !ids.has(e.id)) ids.add(e.id);
+      else bad(`${at}.id`, 'must be a unique string');
+      if (e.notes !== undefined) need('notes', typeof e.notes === 'string', 'must be a string');
+      if (e.reuse !== undefined || e.kind === 'keep') {
+        const r = e.reuse;
+        if (!int(r, 0, 0xfffe)) bad(`${at}.reuse`, 'must be a skeleton widget index');
+        else if (appended)
+          bad(`${at}.reuse`, 'reused elements come before appended ones (draw order)');
+        else if (r <= lastReuse)
+          bad(`${at}.reuse`, 'reused elements keep the skeleton order (increasing reuse)');
+        else lastReuse = r;
+      } else {
+        appended = true;
+        if (list === 'aod') bad(`${at}.reuse`, 'AOD elements must reuse a skeleton AOD widget');
+      }
+      if (e.kind === 'keep')
+        return need('type', typeof e.type === 'string', 'must name the widget type');
+      need('x', int(e.x), 'must be an i16');
+      need('y', int(e.y), 'must be an i16');
+      if (e.format !== undefined)
+        need('format', FORMATS.includes(e.format), `must be one of ${FORMATS.join(', ')}`);
+      if (e.matte !== undefined) need('matte', typeof e.matte === 'boolean', 'must be a boolean');
+      if (e.kind !== 'animation' && (e.kind !== 'image' || e.source !== undefined)) {
+        const s =
+          typeof e.source === 'number' || typeof e.source === 'string'
+            ? sourceId(e.source)
+            : undefined;
+        need('source', int(s, 0, 0xffff), 'must be a source id or DataSource name');
+      }
+      const images = (min: number, max: number) =>
+        need(
+          'images',
+          Array.isArray(e.images) &&
+            e.images.length >= min &&
+            e.images.length <= max &&
+            e.images.every((s) => typeof s === 'string' && !!s),
+          `must be ${min}–${max} asset paths`
+        );
+      const align = (k: string) => {
+        const a = e[k];
+        need(
+          k,
+          a === 'left' ||
+            a === 'center' ||
+            a === 'right' ||
+            (obj(a) && int(a.code, 0, 0xffff) && int(a.target, 0, 0xffff)),
+          'must be left, center, right or { code, target }'
+        );
+      };
+      switch (e.kind) {
+        case 'image':
+          need('image', typeof e.image === 'string' && !!e.image, 'must be an asset path');
+          if (e.align !== undefined) align('align');
+          if (e.interaction !== undefined)
+            need('interaction', int(e.interaction, 0, 0xffffffff), 'must be 0 or 1');
+          break;
+        case 'digit':
+          images(1, 10);
+          break;
+        case 'sprite':
+          images(1, 255); // §10: 1..255 frames
+          break;
+        case 'animation':
+          images(1, 255);
+          need(
+            'fps',
+            typeof e.fps === 'number' &&
+              e.fps > 0 &&
+              Math.round(1000 / e.fps) >= 1 &&
+              Math.round(1000 / e.fps) <= 65535,
+            'must give 1–65535 ms per frame'
+          );
+          if (++animations > 1)
+            bad(at, 'one Animation per face: several drift apart on the watch (§8.3)');
+          break;
+        case 'text':
+          need('width', int(e.width), 'must be an i16');
+          need('height', int(e.height), 'must be an i16');
+          need(
+            'font',
+            obj(e.font) &&
+              int(e.font.selector, 0, 255) &&
+              int(e.font.size, 1, 255) &&
+              (e.font.binding === undefined || int(e.font.binding, 0, 9)),
+            'must be { selector, size, binding? }'
+          );
+          need(
+            'color',
+            typeof e.color === 'string' && COLOR.test(e.color),
+            'must be #RRGGBB or #AARRGGBB'
+          );
+          align('align');
+          need('numberFormat', int(e.numberFormat, 0, 255), 'must be 0–255 (2..8 zero-pads)');
+          if (e.dictionary !== undefined)
+            need('dictionary', int(e.dictionary, 0, 0xfffe), 'must be a dictionary index');
+          break;
+        case 'rule':
+          need('x2', int(e.x2), 'must be an i16');
+          need('y2', int(e.y2), 'must be an i16');
+          need('thickness', int(e.thickness, 1, 255), 'must be 1–255');
+          need(
+            'color',
+            typeof e.color === 'string' && COLOR.test(e.color),
+            'must be #RRGGBB or #AARRGGBB'
+          );
+          need('rounded', typeof e.rounded === 'boolean', 'must be a boolean');
+          if (e.y === e.y2 && int(e.y) && int(e.thickness, 1, 255)) {
+            const [t, y] = [e.thickness, e.y];
+            // §8.3 type 7: a flat stroke crossing the top/bottom edge boot-looped a watch.
+            if (y - (t >> 1) < 0 || y + ((t - 1) >> 1) >= 402)
+              bad(`${at}.y`, 'a flat Rule stroke must stay inside rows 0–401 (boot loop, §8.3)');
+          }
+          break;
+      }
+    });
+  }
+  return issues;
+}
+
+/** Thrown by `parseProject` with every schema problem. */
+export class ProjectError extends Error {
+  constructor(readonly issues: ProjectIssue[]) {
+    super(issues.map((i) => `${i.path}: ${i.message}`).join('\n'));
+  }
+}
+
+function assertProject(json: unknown): asserts json is Project {
+  const issues = validateProject(json);
+  if (issues.length) throw new ProjectError(issues);
+}
+
+/** Parse face.json text into a checked `Project`. Throws `ProjectError` (or a JSON SyntaxError). */
+export function parseProject(text: string): Project {
+  const json: unknown = JSON.parse(text);
+  assertProject(json);
+  return json;
+}

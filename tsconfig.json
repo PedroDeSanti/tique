@@ -1,5 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
   "files": [],
-  "references": [{ "path": "./packages/format" }, { "path": "./tsconfig.scripts.json" }]
+  "references": [
+    { "path": "./packages/format" },
+    { "path": "./packages/project" },
+    { "path": "./tsconfig.scripts.json" }
+  ]
 }

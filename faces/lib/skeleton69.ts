@@ -1,16 +1,13 @@
 // Shared by the faces built on stock face 00069 "Bold digital" (PHOSPHOR v2 and v3): the dithered CRT
-// background, the structure check against the skeleton, and the bin/zip/check output with its report.
+// background and the bin/zip/check output with its report (structure check: @fit3/project structureDiff).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   aod,
   decodeRaster,
-  entryName,
   parse,
   pictureMemory,
   serialize,
-  serializeEntry,
-  setting,
   styles,
   validate,
   WidgetType,
@@ -20,8 +17,8 @@ import {
   type StyleEntry,
 } from '../../packages/format/src/index.ts';
 import { encodePng } from './png.ts';
+import { fitfaceZip, structureDiff } from '../../packages/project/src/index.ts';
 import { blank, renderStyle, sideBySide, type Sample } from './render.ts';
-import { zip } from './zip.ts';
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
@@ -76,44 +73,12 @@ export const SHIPPED = [
   [WidgetType.Pair, 5],
 ];
 
-const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
-const names = (f: Face) => f.entries.map((e) => entryName(e.path));
 export const shape = (s: StyleEntry) => s.widgets.map((w) => [w.type, w.source]);
 export const fail = (msg: string): never => {
   throw new Error(msg);
 };
 export const fonts = (face: Face) =>
   face.entries.filter((e): e is FontBindingEntry => e.kind === 'fontBinding');
-
-/** What must not change against the skeleton: header, directory order, bindings, tables, setting. */
-function structureDiff(face: Face, skeleton: Face): string[] {
-  const out: string[] = [];
-  if (face.version !== skeleton.version || !eq(face.headerReserved, skeleton.headerReserved))
-    out.push('header constants changed');
-  const expected = names(skeleton).filter((n) => !/^style[1-9]\.bin$/.test(n));
-  if (JSON.stringify(names(face)) !== JSON.stringify(expected))
-    out.push(`directory order ${names(face).join(',')} ≠ ${expected.join(',')}`);
-  for (const e of face.entries) {
-    if (e.kind !== 'fontBinding' && e.kind !== 'localeTable') continue;
-    const s = skeleton.entries.find((x) => entryName(x.path) === entryName(e.path))!;
-    if (!eq(serializeEntry(e), serializeEntry(s))) out.push(`${entryName(e.path)} changed`);
-  }
-  const a = serializeEntry(setting(face)!);
-  const b = serializeEntry(setting(skeleton)!);
-  const diff = [...a.keys()].filter((i) => a[i] !== b[i]);
-  // Allowed: face ID digits (0x10..0x14) and the style count (0x34).
-  if (diff.some((i) => !(i >= 0x10 && i < 0x15) && i !== 0x34))
-    out.push(`setting.bin differs at ${diff.map((i) => `0x${i.toString(16)}`).join(',')}`);
-  for (const [s, k] of [[aod(face)!, aod(skeleton)!]] as const) {
-    if (s.widgets.length !== k.widgets.length || s.images.length !== k.images.length)
-      out.push('aod widget/image count changed');
-    if (s.images.some((r, i) => r.format !== k.images[i]!.format)) out.push('aod formats changed');
-    if (s.fontCount !== k.fontCount) out.push('aod font count changed');
-  }
-  if (styles(face)[0]!.fontCount !== styles(skeleton)[0]!.fontCount)
-    out.push('style0 font count changed');
-  return out;
-}
 
 const describe = (s: StyleEntry) =>
   s.widgets
@@ -147,24 +112,7 @@ export function emit(
   const five = String(id).padStart(5, '0');
 
   writeFileSync(join(dist, `${label}.bin`), bytes);
-  const project = {
-    schema: 1,
-    projectName: label.replace('-', ' '),
-    faceId: five,
-    displayName: label.replace('-', ' '),
-    faceName: label.replace('-', ' '),
-    styleId: 0,
-    selectedStyle: 'style0.bin',
-    exportedAtEpochMillis: 0,
-    exportedByVersion: `fit3-studio ${tool}`,
-  };
-  writeFileSync(
-    join(dist, `${label}.zip`),
-    zip([
-      [`assets/SM-R390_${five}_256x402.bin`, bytes],
-      ['fitface/project.json', new TextEncoder().encode(JSON.stringify(project, null, 2))],
-    ])
-  );
+  writeFileSync(join(dist, `${label}.zip`), fitfaceZip(bytes, id, label.replace('-', ' '), tool));
 
   const s0 = styles(back)[0]!;
   const a = aod(back)!;

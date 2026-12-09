@@ -9,6 +9,7 @@
   "scripts": {
     "fetch-stock": "bun scripts/fetch-stock.ts",
     "census": "bun scripts/census.ts",
+    "fit3": "bun scripts/fit3.ts",
     "typecheck": "tsc -b",
     "lint": "oxlint packages scripts faces",
     "format": "oxfmt packages scripts faces",

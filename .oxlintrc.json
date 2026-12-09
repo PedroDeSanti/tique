@@ -21,7 +21,7 @@
   },
   "overrides": [
     {
-      "files": ["packages/format/src/**"],
+      "files": ["packages/format/src/**", "packages/project/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -29,7 +29,7 @@
             "patterns": [
               {
                 "regex": "^node:",
-                "message": "@fit3/format runs in the browser; it never imports Node's modules."
+                "message": "Package sources run in the browser; they never import Node's modules (Node I/O lives in packages/project/node)."
               }
             ]
           }
