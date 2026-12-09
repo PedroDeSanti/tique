@@ -46,6 +46,21 @@ function wheel(at: ScreenPoint, init: WheelEventInit) {
   );
 }
 
+const RIGHT_BUTTON = 2;
+
+function mouse(type: string, button: number, at: ScreenPoint) {
+  stage().dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'mouse',
+      button,
+      clientX: at.x,
+      clientY: at.y,
+    })
+  );
+}
+
 function hover(at: ScreenPoint) {
   faceCanvas().dispatchEvent(
     new PointerEvent('pointermove', { bubbles: true, clientX: at.x, clientY: at.y })
@@ -111,5 +126,22 @@ describe('the viewport', () => {
     await expect
       .element(screen.getByRole('button', { name: 'Fit' }))
       .toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('pans on a right-drag, and offers no context menu on the stage', async () => {
+    const screen = await render(<App />);
+    await openPhosphor('phosphor-right-drag');
+    await expect.element(screen.getByLabelText('Watch face preview')).toBeVisible();
+    const before = panelRect();
+
+    mouse('pointerdown', RIGHT_BUTTON, { x: 700, y: 400 });
+    mouse('pointermove', RIGHT_BUTTON, { x: 660, y: 430 });
+    mouse('pointerup', RIGHT_BUTTON, { x: 660, y: 430 });
+    await expect.poll(() => panelRect().left).toBeCloseTo(before.left - 40, 3);
+    expect(panelRect().top).toBeCloseTo(before.top + 30, 3);
+
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    stage().dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
   });
 });

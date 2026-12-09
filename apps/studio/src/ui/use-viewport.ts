@@ -43,8 +43,9 @@ export interface ViewportControls {
   readonly spaceDragged: () => boolean;
 }
 
-const MIDDLE_BUTTON = 1;
 const PRIMARY_BUTTON = 0;
+const MIDDLE_BUTTON = 1;
+const SECONDARY_BUTTON = 2;
 
 const pointOf = (event: PointerEvent | WheelEvent, stage: DOMRect): Point => ({
   x: event.clientX - stage.left,
@@ -57,8 +58,8 @@ const isTyping = (event: KeyboardEvent) =>
 
 /**
  * Free zoom and pan of fixed-size content on a measured stage: Ctrl or Cmd with the wheel and
- * trackpad pinches zoom at the pointer, the wheel pans, and so do Space-drag, middle-drag and one
- * finger; two fingers pinch. Until the user moves it, the view follows the fit.
+ * trackpad pinches zoom at the pointer, the wheel pans, and so do Space-drag, middle- and
+ * right-drag and one finger; two fingers pinch. The stage offers no context menu. Until the user moves it, the view follows the fit.
  */
 export function useViewport({ content, insets }: ViewportOptions): ViewportControls {
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -127,6 +128,7 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     const pans = (event: PointerEvent) =>
       event.pointerType === 'touch' ||
       event.button === MIDDLE_BUTTON ||
+      event.button === SECONDARY_BUTTON ||
       (event.button === PRIMARY_BUTTON && spaceHeld.current);
     const onDown = (event: PointerEvent) => {
       if (!pans(event)) return;
@@ -151,12 +153,15 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       if (!pointers.delete(event.pointerId)) return;
       beginPinch();
     };
+    const holdBackMenu = (event: MouseEvent) => event.preventDefault();
     element.addEventListener('pointerdown', onDown);
+    element.addEventListener('contextmenu', holdBackMenu);
     element.addEventListener('pointermove', onMove);
     element.addEventListener('pointerup', onUp);
     element.addEventListener('pointercancel', onUp);
     return () => {
       element.removeEventListener('pointerdown', onDown);
+      element.removeEventListener('contextmenu', holdBackMenu);
       element.removeEventListener('pointermove', onMove);
       element.removeEventListener('pointerup', onUp);
       element.removeEventListener('pointercancel', onUp);
