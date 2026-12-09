@@ -211,7 +211,7 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
       alignCode: 1,
       alignTarget: 0,
       x: VALUE_X,
-      y: Math.round(rowCentre(at(bar)) - VALUE_PX * (0.22 + 0.71 / 2)),
+      y: Math.round(rowCentre(at(bar)) - VALUE_PX * (0.22 + 0.71 / 2)) + 1, // +1: emulator showed the ROM-font baseline 1 px above the labels
       width,
       height: 21,
       color: GREEN,
