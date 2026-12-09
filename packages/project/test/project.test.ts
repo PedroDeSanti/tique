@@ -31,6 +31,22 @@ const SHIPPED = {
   'phosphor-status': 'ae868bab5c248aec4b435bbb5991436ed9b159a814535d8c37fae7ddda9a466d',
   'phosphor-linhas': '5a904795fe8f51c2470932cb0cf3463946a229a10ad2d76009835841995b9b47',
 };
+/** sha256 of the .bin each ported project reproduces (design/dl zips; cmd* from the old faces/phosphor --cmdline). */
+const PORTED = {
+  'phosphor-v3-a': 'ba60c866c4ac933e06377b6d3539761b61985a8b5cb92d793bdd2dfa59e7c23f',
+  'phosphor-v3-b': '2dac85df662bef582e0fc7fba553a07295a5916017ad8635f461a880094ea4b5',
+  'phosphor-v3-c': '89d818345025d9493c6d30692836915ffb7257a20b57e1bbc18d82cde6861f37',
+  'phosphor-bloco-1': '2819a514d2fc981f0a1a3d64a1018f20c64153b9ef29104a37b06bed522728eb',
+  'phosphor-bloco-2': 'ae0967de48f840e36eb03597c8c8cb00ff16023c14318196258528c4a95b7a5e',
+  'phosphor-bloco-3': 'd0cea650bb1956bcec21ba64acfbc2600f9690e50779e44cf38da71fcad67eea',
+  'phosphor-bloco-4': 'dd463959287dbda656b6626a3d062cd4f96c331496f54dd6a0bd449a21f96204',
+  'phosphor-bloco-5': 'df72662d25022bc6724384b7731648aa59d864b3e01a01ff2d209219b821ac96',
+  'phosphor-cmd1': '793b4aac31670cb112ca7422eafaaf60cbdcfc029917d83b9c7fff255c9f51b9',
+  'phosphor-cmd2': '2356cf4f8e5ef306d938c9e3076f118227bd1f69238f43b5f70402141c741590',
+  'phosphor-cmd3': 'dcf6306e2de90e808455463439b1d929405d3fa8e0f5f8b796a37997ba62e2f5',
+  'phosphor-cmd4': '1264a3ead71d9a17e105e300e76602377f0dda5b60eb12a53e1076ebc2411d56',
+  'phosphor-cmd6': 'bdfae3c9e2a2b866f85767d9cbb795acbef889f7faf9de9ffb6d5c6455482c9b',
+};
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 const clone = (p: Project): Project => structuredClone(p);
@@ -139,6 +155,11 @@ describe('compile', () => {
     expect(styles(face)).toHaveLength(1);
     expect(styles(face)[0]!.widgets).toHaveLength(p.project.style.length);
     expect(aod(face)!.widgets).toHaveLength(4);
+  });
+
+  it.each(Object.entries(PORTED))('%s compiles to its reference bytes', (name, hash) => {
+    const p = loadProject(join(PROJECTS, name));
+    expect(sha(compile(p.project, p.assets, p.skeleton).bytes)).toBe(hash);
   });
 
   const refuses: [string, (p: Project) => void, RegExp][] = [
