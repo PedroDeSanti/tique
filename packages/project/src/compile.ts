@@ -232,9 +232,14 @@ export function compile(
         const bg = decodeRaster(style.images[widgetImages(widget)[0]!]!);
         if (bg.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) background = bg;
       }
-      for (const p of new Set(pics))
-        if (litCorner(assets(p), e.kind === 'image' ? originX(e, assets(p).width) : e.x, e.y))
-          warnings.push(`${at(e)}: ${p} lights the panel's rounded corner (CORNER mask)`);
+      const cornerLighting = [...new Set(pics)].filter((p) =>
+        litCorner(assets(p), e.kind === 'image' ? originX(e, assets(p).width) : e.x, e.y)
+      );
+      const [onlyPicture] = cornerLighting;
+      if (cornerLighting.length > 0)
+        warnings.push(
+          `${at(e)}: ${cornerLighting.length === 1 ? `${onlyPicture} lights` : `${cornerLighting.length} images light`} the panel's rounded corner, which the watch hides`
+        );
     }
   };
 
