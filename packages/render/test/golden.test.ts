@@ -4,8 +4,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { aod, DataSource, parse, styles, type Widget } from '../../format/src/index.ts';
-import { render, type FontPack } from '../src/index.ts';
+import {
+  aod,
+  DataSource,
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  parse,
+  styles,
+  type Face,
+  type Widget,
+} from '../../format/src/index.ts';
+import { render, type FontPack, type RenderOptions } from '../src/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = join(HERE, '..', 'data');
@@ -55,6 +64,41 @@ export function compare(
   return { exact: (100 * exact) / a.length, loose: (100 * loose) / a.length };
 }
 
+/**
+ * Pixels the emulator cannot reproduce for `widgets` (text widgets), set to 1.
+ *
+ * The emulator lacks the NAND fonts, so the firmware drew text bound to them with LVGL's default font, laid out
+ * differently; and text after a failed wf_render shows the emulator's leftover health values, not ours. Mask everywhere
+ * such a label's box can be: find its text by re-rendering it in another colour, then take every w×h box that contains
+ * that text, grown by 4 px (line_height / 4 overflow, AA). The rest is matched tightly.
+ */
+function nullFontMask(
+  face: Face,
+  opts: RenderOptions,
+  frame: Uint16Array,
+  widgets: Widget[]
+): Uint8Array {
+  const mask = new Uint8Array(frame.length);
+  for (const w of widgets) {
+    if (!('font' in w)) continue;
+    w.color ^= 0xffffff;
+    const alt = render(face, opts).rgb565;
+    w.color ^= 0xffffff;
+    let [x1, y1, x2, y2] = [PANEL_WIDTH, PANEL_HEIGHT, -1, -1];
+    for (let i = 0; i < alt.length; i++) {
+      if (alt[i] === frame[i]) continue;
+      const x = i % PANEL_WIDTH;
+      const y = (i - x) / PANEL_WIDTH;
+      [x1, y1, x2, y2] = [Math.min(x1, x), Math.min(y1, y), Math.max(x2, x), Math.max(y2, y)];
+    }
+    if (x2 < 0) continue;
+    const [l, r] = [Math.max(0, x2 - w.width - 3), Math.min(PANEL_WIDTH, x1 + w.width + 4)];
+    for (let y = Math.max(0, y2 - w.height - 3); y < Math.min(PANEL_HEIGHT, y1 + w.height + 4); y++)
+      mask.fill(1, y * PANEL_WIDTH + l, y * PANEL_WIDTH + r);
+  }
+  return mask;
+}
+
 function run(c: Case) {
   const face = parse(readFileSync(join(HERE, c.face)));
   const meta: { missingFonts: number[]; status: number } = JSON.parse(
@@ -62,7 +106,7 @@ function run(c: Case) {
   );
   const raw = readFileSync(join(GOLDENS, `${c.name}.rgb565`));
   const golden = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
-  const opts = {
+  const opts: RenderOptions = {
     style: c.style,
     aod: c.aod,
     time: c.time ?? '10:08:00',
@@ -79,28 +123,10 @@ function run(c: Case) {
   if (failed >= 0)
     for (const w of style!.widgets.slice(failed)) if (w.source >= HEALTH) w.source = 0xffff;
   const out = render(face, opts);
-  // The emulator lacks the NAND fonts, so the firmware drew text bound to them with LVGL's default font, laid out
-  // differently. Mask everywhere such a label's box can be: find its text by re-rendering it in another colour, then
-  // take every w×h box that contains that text, grown by 4 px (line_height / 4 overflow, AA). Match the rest tightly.
-  const mask = new Uint8Array(golden.length);
-  // text after a failure is masked too: its health values are the emulator's leftovers, not ours
-  for (const [k, w] of (style?.widgets ?? []).entries()) {
-    if (!('font' in w) || !(nullFont(w) || (failed >= 0 && k >= failed))) continue;
-    w.color ^= 0xffffff;
-    const alt = render(face, opts).rgb565;
-    w.color ^= 0xffffff;
-    let [x1, y1, x2, y2] = [256, 402, -1, -1];
-    for (let i = 0; i < alt.length; i++) {
-      if (alt[i] === out.rgb565[i]) continue;
-      const x = i % 256;
-      const y = (i - x) / 256;
-      [x1, y1, x2, y2] = [Math.min(x1, x), Math.min(y1, y), Math.max(x2, x), Math.max(y2, y)];
-    }
-    if (x2 < 0) continue;
-    const [l, r] = [Math.max(0, x2 - w.width - 3), Math.min(256, x1 + w.width + 4)];
-    for (let y = Math.max(0, y2 - w.height - 3); y < Math.min(402, y1 + w.height + 4); y++)
-      mask.fill(1, y * 256 + l, y * 256 + r);
-  }
+  const masked = (style?.widgets ?? []).filter(
+    (w, k) => nullFont(w) || (failed >= 0 && k >= failed)
+  );
+  const mask = nullFontMask(face, opts, out.rgb565, masked);
   return { ...compare(out.rgb565, golden, mask), missing: meta.missingFonts.length > 0 };
 }
 
