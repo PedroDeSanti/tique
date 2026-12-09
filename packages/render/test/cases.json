@@ -1,0 +1,322 @@
+[
+  {
+    "name": "phosphor-bitmap-default",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin"
+  },
+  {
+    "name": "phosphor-bitmap-2359",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "time": "23:59:59",
+    "date": "2024-02-29",
+    "hr": 0,
+    "steps": 0,
+    "battery": 5
+  },
+  {
+    "name": "phosphor-bitmap-1234",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "time": "12:34:56",
+    "date": "2025-07-06",
+    "hr": 142,
+    "steps": 98765,
+    "battery": 100
+  },
+  {
+    "name": "phosphor-bitmap-0001",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "time": "00:01:02",
+    "date": "2026-01-01",
+    "hr": 57,
+    "steps": 12,
+    "battery": 0
+  },
+  {
+    "name": "phosphor-bitmap-anim1",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "animFrame": 1
+  },
+  {
+    "name": "phosphor-bitmap-anim5",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "animFrame": 5
+  },
+  {
+    "name": "phosphor-bitmap-aod",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "aod": true
+  },
+  {
+    "name": "phosphor-bitmap-aod-2359",
+    "face": "../../../../design/dl/PHOSPHOR-bitmap.bin",
+    "aod": true,
+    "time": "23:59",
+    "date": "2024-02-29"
+  },
+  {
+    "name": "phosphor-linhas-default",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin"
+  },
+  {
+    "name": "phosphor-linhas-2359",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "time": "23:59:59",
+    "date": "2024-02-29",
+    "hr": 0,
+    "steps": 0,
+    "battery": 5
+  },
+  {
+    "name": "phosphor-linhas-1234",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "time": "12:34:56",
+    "date": "2025-07-06",
+    "hr": 142,
+    "steps": 98765,
+    "battery": 100
+  },
+  {
+    "name": "phosphor-linhas-0001",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "time": "00:01:02",
+    "date": "2026-01-01",
+    "hr": 57,
+    "steps": 12,
+    "battery": 0
+  },
+  {
+    "name": "phosphor-linhas-anim1",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "animFrame": 1
+  },
+  {
+    "name": "phosphor-linhas-anim5",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "animFrame": 5
+  },
+  {
+    "name": "phosphor-linhas-aod",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "aod": true
+  },
+  {
+    "name": "phosphor-linhas-aod-2359",
+    "face": "../../../../design/dl/PHOSPHOR-linhas.bin",
+    "aod": true,
+    "time": "23:59",
+    "date": "2024-02-29"
+  },
+  {
+    "name": "stock-00076",
+    "face": "../../../corpus/stock/SM-R390_00076_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00108",
+    "face": "../../../corpus/stock/SM-R390_00108_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00015",
+    "face": "../../../corpus/stock/SM-R390_00015_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00046",
+    "face": "../../../corpus/stock/SM-R390_00046_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00001",
+    "face": "../../../corpus/stock/SM-R390_00001_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00066",
+    "face": "../../../corpus/stock/SM-R390_00066_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00089",
+    "face": "../../../corpus/stock/SM-R390_00089_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00051",
+    "face": "../../../corpus/stock/SM-R390_00051_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00069",
+    "face": "../../../corpus/stock/SM-R390_00069_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00002",
+    "face": "../../../corpus/stock/SM-R390_00002_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00058",
+    "face": "../../../corpus/stock/SM-R390_00058_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00117",
+    "face": "../../../corpus/stock/SM-R390_00117_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00030",
+    "face": "../../../corpus/stock/SM-R390_00030_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00047",
+    "face": "../../../corpus/stock/SM-R390_00047_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00023",
+    "face": "../../../corpus/stock/SM-R390_00023_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00011",
+    "face": "../../../corpus/stock/SM-R390_00011_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00043",
+    "face": "../../../corpus/stock/SM-R390_00043_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00004",
+    "face": "../../../corpus/stock/SM-R390_00004_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00049",
+    "face": "../../../corpus/stock/SM-R390_00049_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00106",
+    "face": "../../../corpus/stock/SM-R390_00106_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00094",
+    "face": "../../../corpus/stock/SM-R390_00094_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00024",
+    "face": "../../../corpus/stock/SM-R390_00024_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00124",
+    "face": "../../../corpus/stock/SM-R390_00124_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00105",
+    "face": "../../../corpus/stock/SM-R390_00105_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00028",
+    "face": "../../../corpus/stock/SM-R390_00028_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00120",
+    "face": "../../../corpus/stock/SM-R390_00120_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00107",
+    "face": "../../../corpus/stock/SM-R390_00107_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00010",
+    "face": "../../../corpus/stock/SM-R390_00010_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00122",
+    "face": "../../../corpus/stock/SM-R390_00122_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00048",
+    "face": "../../../corpus/stock/SM-R390_00048_256x402.bin",
+    "kcal": 420
+  },
+  {
+    "name": "stock-00076-alt",
+    "face": "../../../corpus/stock/SM-R390_00076_256x402.bin",
+    "style": 1,
+    "time": "18:47:31",
+    "date": "2025-03-15",
+    "hr": 121,
+    "steps": 10234,
+    "battery": 33,
+    "kcal": 1234
+  },
+  {
+    "name": "stock-00046-alt",
+    "face": "../../../corpus/stock/SM-R390_00046_256x402.bin",
+    "style": 1,
+    "time": "18:47:31",
+    "date": "2025-03-15",
+    "hr": 121,
+    "steps": 10234,
+    "battery": 33,
+    "kcal": 1234
+  },
+  {
+    "name": "stock-00066-alt",
+    "face": "../../../corpus/stock/SM-R390_00066_256x402.bin",
+    "style": 1,
+    "time": "18:47:31",
+    "date": "2025-03-15",
+    "hr": 121,
+    "steps": 10234,
+    "battery": 33,
+    "kcal": 1234
+  },
+  {
+    "name": "stock-00051-alt",
+    "face": "../../../corpus/stock/SM-R390_00051_256x402.bin",
+    "style": 1,
+    "time": "18:47:31",
+    "date": "2025-03-15",
+    "hr": 121,
+    "steps": 10234,
+    "battery": 33,
+    "kcal": 1234
+  },
+  {
+    "name": "stock-00046-aod",
+    "face": "../../../corpus/stock/SM-R390_00046_256x402.bin",
+    "aod": true
+  },
+  {
+    "name": "stock-00001-aod",
+    "face": "../../../corpus/stock/SM-R390_00001_256x402.bin",
+    "aod": true
+  },
+  {
+    "name": "stock-00066-aod",
+    "face": "../../../corpus/stock/SM-R390_00066_256x402.bin",
+    "aod": true
+  },
+  {
+    "name": "stock-00050-aod",
+    "face": "../../../corpus/stock/SM-R390_00050_256x402.bin",
+    "aod": true
+  }
+]

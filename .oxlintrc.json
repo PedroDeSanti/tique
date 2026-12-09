@@ -21,7 +21,7 @@
   },
   "overrides": [
     {
-      "files": ["packages/format/src/**", "packages/project/src/**"],
+      "files": ["packages/format/src/**", "packages/project/src/**", "packages/render/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

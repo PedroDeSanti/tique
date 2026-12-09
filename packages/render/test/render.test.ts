@@ -1,0 +1,113 @@
+// Self-checks on a synthetic face: they need no Samsung data, so they always run.
+import { describe, expect, it } from 'vitest';
+import {
+  ImageFormat,
+  WidgetType,
+  type Face,
+  type StyleEntry,
+  type Widget,
+} from '../../format/src/index.ts';
+import { render } from '../src/index.ts';
+
+const RED = 0xf800;
+const raster = (w: number, h: number, c: number) => ({
+  width: w,
+  height: h,
+  format: ImageFormat.RGB565,
+  reserved: 0,
+  data: Uint8Array.from({ length: w * h * 2 }, (_, i) => (i & 1 ? c >> 8 : c & 0xff)),
+  trailer: new Uint8Array(4),
+});
+const base = { source: 0, globalIndex: 0 };
+
+function face(widgets: Widget[]): Face {
+  const style: StyleEntry = {
+    kind: 'style',
+    path: './x/style0.bin',
+    fontCount: 0,
+    fontWordRest: 0,
+    widgets,
+    images: [raster(4, 4, RED)],
+  };
+  return { version: 4, headerReserved: new Uint8Array(14), entries: [style] };
+}
+
+const px = (o: { rgb565: Uint16Array }, x: number, y: number) => o.rgb565[y * 256 + x];
+
+describe('render() on a synthetic face', () => {
+  it('blits an image, draws a rule and a full ring', () => {
+    const out = render(
+      face([
+        {
+          ...base,
+          type: WidgetType.Static,
+          x: 10,
+          y: 10,
+          alignCode: 0,
+          alignTarget: 0,
+          image: 0,
+          interaction: 0,
+        },
+        {
+          ...base,
+          type: WidgetType.Rule,
+          x1: 20,
+          y1: 50,
+          x2: 120,
+          y2: 50,
+          color: 0xff00ff00,
+          thickness: 4,
+          rounded: 0,
+        },
+        // battery 100 %: a whole ring of radius 30 around (128, 230)
+        {
+          ...base,
+          source: 37,
+          type: WidgetType.Arc,
+          x: 98,
+          y: 200,
+          width: 60,
+          height: 60,
+          startAngle: 270,
+          endAngle: 630,
+          color: 0xffffffff,
+          thickness: 6,
+          rounded: 1,
+        },
+      ]),
+      { values: { battery: 100 } }
+    );
+    expect([px(out, 10, 10), px(out, 13, 13), px(out, 14, 14)]).toEqual([RED, RED, 0]);
+    expect([px(out, 20, 50), px(out, 119, 48), px(out, 120, 50), px(out, 60, 52)]).toEqual([
+      0x07e0, 0x07e0, 0, 0,
+    ]);
+    // the ring is symmetric: left/right and top/bottom edges are covered the same way
+    expect([px(out, 99, 230), px(out, 156, 229)]).toEqual([0xffff, 0xffff]);
+    expect([px(out, 128, 230), px(out, 128, 215)]).toEqual([0, 0]);
+    expect(out.approximate).toEqual([]);
+  });
+
+  it('flags text drawn without a font pack as approximate', () => {
+    const out = render(
+      face([
+        {
+          ...base,
+          source: 41,
+          type: WidgetType.Pair,
+          x: 0,
+          y: 0,
+          width: 80,
+          height: 20,
+          alignCode: 1,
+          alignTarget: 0,
+          color: 0xffffffff,
+          font: 0,
+          numberFormat: 0,
+          dictionaryBase: 0xffff,
+        },
+      ])
+    );
+    expect(out.approximate).toEqual(['widget 0: no font pack']);
+    expect(out.rgb565.some((c) => c !== 0)).toBe(true);
+  });
+});

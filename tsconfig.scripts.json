@@ -14,6 +14,8 @@
     "packages/project/src",
     "packages/project/node",
     "packages/project/test",
+    "packages/render/src",
+    "packages/render/test",
     "vitest.config.ts"
   ]
 }

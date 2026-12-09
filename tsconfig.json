@@ -4,6 +4,7 @@
   "references": [
     { "path": "./packages/format" },
     { "path": "./packages/project" },
+    { "path": "./packages/render" },
     { "path": "./tsconfig.scripts.json" }
   ]
 }
