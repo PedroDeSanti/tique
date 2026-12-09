@@ -117,7 +117,7 @@ export function keepOnStage(view: Viewport, stage: Size, content: Size): Viewpor
   };
 }
 
-const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+export const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const distance = (a: Point, b: Point) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 
 /**
@@ -166,16 +166,20 @@ export function openCentre(stage: Size, insets: Insets): Point {
   return { x: open.x + open.width / 2, y: open.y + open.height / 2 };
 }
 
-/** The zoom from which panel pixels are drawn a whole number of device pixels wide. */
+/** The zoom from which a zoom settles on a whole number of device pixels per content pixel. */
 export const CRISP_MIN_SCALE = 6;
 
 /**
- * The view as drawn on a screen of `ratio` device pixels per CSS pixel: its corner on a device
- * pixel and, from {@link CRISP_MIN_SCALE}, each content pixel a whole number of device pixels,
- * so that pixel edges, and a pixel grid drawn on them, fall exactly between device pixels.
+ * `scale` on a screen of `ratio` device pixels per CSS pixel, rounded from
+ * {@link CRISP_MIN_SCALE} to a whole number of device pixels per content pixel, so that every
+ * content pixel is drawn the same width and a pixel grid falls exactly on their edges.
  */
-export function crispView(view: Viewport, ratio: number): Viewport {
+export function crispScale(scale: number, ratio: number): number {
+  return scale >= CRISP_MIN_SCALE ? Math.round(scale * ratio) / ratio : scale;
+}
+
+/** `view` with its corner on a device pixel. */
+export function onDevicePixels(view: Viewport, ratio: number): Viewport {
   const onDevicePixel = (cssPixels: number) => Math.round(cssPixels * ratio) / ratio;
-  const scale = view.scale >= CRISP_MIN_SCALE ? onDevicePixel(view.scale) : view.scale;
-  return { scale, x: onDevicePixel(view.x), y: onDevicePixel(view.y) };
+  return { scale: view.scale, x: onDevicePixel(view.x), y: onDevicePixel(view.y) };
 }

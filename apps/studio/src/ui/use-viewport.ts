@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import {
+  crispScale,
   fitViewport,
   keepOnStage,
+  midpoint,
   openCentre,
   panBy,
   pinchViewport,
@@ -13,6 +15,9 @@ import {
   type Size,
   type Viewport,
 } from '@/lib/viewport';
+
+/** How long the wheel rests before a zoom settles on a crisp scale. */
+const WHEEL_SETTLE_MS = 150;
 
 /** What a viewport is set up with. */
 export interface ViewportOptions {
@@ -96,8 +101,15 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     return () => observer.disconnect();
   }, [element]);
 
+  const settleAt = useCallback(
+    (at: Point) =>
+      move((from) => zoomAt(from, at, crispScale(from.scale, window.devicePixelRatio))),
+    [move]
+  );
+
   useEffect(() => {
     if (!element) return undefined;
+    let settling: ReturnType<typeof setTimeout> | undefined;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const at = pointOf(event, element.getBoundingClientRect());
@@ -107,15 +119,20 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
           ? zoomAt(from, at, from.scale * intent.factor)
           : panBy(from, intent.dx, intent.dy);
       });
+      clearTimeout(settling);
+      settling = setTimeout(() => settleAt(at), WHEEL_SETTLE_MS);
     };
     element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, [element, move]);
+    return () => {
+      clearTimeout(settling);
+      element.removeEventListener('wheel', onWheel);
+    };
+  }, [element, move, settleAt]);
 
   useEffect(() => {
     if (!element) return undefined;
     const pointers = new Map<number, Point>();
-    let pinch: { start: Viewport; from: [Point, Point] } | undefined;
+    let pinch: { start: Viewport; from: [Point, Point]; centre?: Point } | undefined;
     const fingers = (): [Point, Point] | undefined => {
       const [first, second, third] = pointers.values();
       return first && second && !third ? [first, second] : undefined;
@@ -146,11 +163,13 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       const to = fingers();
       if (pinch && to) {
         const { start, from } = pinch;
+        pinch.centre = midpoint(...to);
         move(() => pinchViewport(start, from, to));
       } else move((from) => panBy(from, now.x - last.x, now.y - last.y));
     };
     const onUp = (event: PointerEvent) => {
       if (!pointers.delete(event.pointerId)) return;
+      if (pinch?.centre) settleAt(pinch.centre);
       beginPinch();
     };
     const holdBackMenu = (event: MouseEvent) => event.preventDefault();
@@ -166,7 +185,7 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       element.removeEventListener('pointerup', onUp);
       element.removeEventListener('pointercancel', onUp);
     };
-  }, [element, move]);
+  }, [element, move, settleAt]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -187,13 +206,23 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
 
   const zoomTo = useCallback(
     (scale: number) =>
-      move((from, size) => zoomAt(from, openCentre(size, latest.current.insets), scale)),
+      move((from, size) =>
+        zoomAt(
+          from,
+          openCentre(size, latest.current.insets),
+          crispScale(scale, window.devicePixelRatio)
+        )
+      ),
     [move]
   );
   const zoomBy = useCallback(
     (factor: number) =>
       move((from, size) =>
-        zoomAt(from, openCentre(size, latest.current.insets), from.scale * factor)
+        zoomAt(
+          from,
+          openCentre(size, latest.current.insets),
+          crispScale(from.scale * factor, window.devicePixelRatio)
+        )
       ),
     [move]
   );

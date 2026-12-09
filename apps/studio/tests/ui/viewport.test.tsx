@@ -122,7 +122,7 @@ describe('the viewport', () => {
     await choose('800%');
     await expect.element(zoom).toHaveTextContent('800%');
     await choose('Zoom out');
-    await expect.element(zoom).toHaveTextContent('640%');
+    await expect.element(zoom).toHaveTextContent('600%');
     await userEvent.keyboard('4');
     await expect.element(zoom).toHaveTextContent('400%');
     await userEvent.keyboard('+');
