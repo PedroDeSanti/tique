@@ -56,6 +56,11 @@ const prompt=(c,x,y,cmd)=>{x+=PR(c,"santi@fit3",x,y,P.dim);return x+PR(c,":~$ "+
 const D2=(c,s,x,y)=>text(c,"f6x13b",s,x,y,P.on,{s:2,ls:1}),DA=14; // date: 6x13 bold at 2x, 14 px advance
 const cells=(c,s,x,y,p,d,off,col)=>{for(const q of cells57(s).cells){if(!q.on&&!off)continue;c.fillStyle=q.on?col:P.off;c.fillRect(x+q.x*p,y+q.y*p,d,d)}};
 const romImg=romImgLoaded;
+// '%' at the ROM digits' 12 px cap height, drawn the way Roboto Medium shapes it (two rings and a slash,
+// ~1.6 px strokes, anti-aliased like the ROM text); 11 px wide, ink top = y, baseline = y + 12
+function pctRom(c,x,y,col){c.save();c.imageSmoothingEnabled=true;c.strokeStyle=col;c.lineWidth=1.6;
+  for(const[cx,cy]of[[2.6,2.9],[8.2,9.1]]){c.beginPath();c.ellipse(x+cx,y+cy,1.8,2.1,0,0,TAU);c.stroke()}
+  c.lineWidth=1.5;c.beginPath();c.moveTo(x+9.4,y+0.4);c.lineTo(x+1.6,y+11.6);c.stroke();c.restore();return x+11}
 function rom(c,s,x,y,col){const k=document.createElement("canvas");k.width=9*s.length;k.height=21;const q=k.getContext("2d");
   [...s].forEach((d,i)=>q.drawImage(romImg,+d*9,0,9,21,i*9,0,9,21));q.globalCompositeOperation="source-in";q.fillStyle=col;q.fillRect(0,0,k.width,21);c.drawImage(k,x,y);return x+9*s.length}
 
@@ -82,7 +87,7 @@ function status(){
 const top=SB+(SBH-12)/2; // ROM digit ink top: 12 px digits centred in the bar
 set("bat_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),n]),n=>{const c=glow(c=>{c.fillStyle=DARK;c.fillRect(182,SB,W-182,SBH);
   const lit=Math.round(n/20);for(let i=0;i<5;i++){c.fillStyle=i<lit?P.on:P.faint;c.fillRect(187+i*5,SB+6,3,10)}
-  text(c,"f6x10","%",215+9*String(n).length,top+3,P.on)});rom(c,String(n),214,top,P.on);return c});
+  });const x=rom(c,String(n),214,top,P.on);pctRom(c,x+1,top,P.on);return c});
 at("battery","bat_");
 LAY.values={hr:{x:82,y:top},steps:{x:132,y:top}};
 set("bg",[["",c=>{prompt(c,PX1,PY1,"date");prompt(c,X0,PY2,"./donut");
