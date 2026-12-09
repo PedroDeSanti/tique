@@ -2,13 +2,12 @@
  * The Galaxy Fit3 (SM-R390) body around the 256 × 402 panel, to scale, in panel pixels.
  *
  * Samsung's specifications give a 1.6" 256 × 402 AMOLED: √(256² + 402²) = 476.6 px over 1.6" is
- * 297.9 ppi, 0.0853 mm per pixel. The margins from the lit panel to the body's edge come from a
- * photo of the watch lying on a table without its strap, rectified by the panel's straight edges:
- * about 39 px at each side, 37 above and 64 below, so the sides and the top are nearly equal and
- * the bottom is wider. The 101 px above and below together match the official 42.9 mm height; the
- * sides come out about 3 px narrower than the official 28.8 mm width, which likely counts the side
- * button. The corner radii and the metal frame's width, which Samsung does not publish, come from
- * the photos too.
+ * 297.9 ppi, 0.0853 mm per pixel. The body's outline is fitted by eye on a photo of the watch lying
+ * on a table without its strap, rectified by the lit panel's straight edges: 34 px of margin at
+ * the sides and on top, 60 below, and a 60 px outer corner radius. That front view comes out a
+ * little smaller than the official 28.8 × 42.9 mm, whose widest edge sits lower on the rounded
+ * sides; the viewer draws what the front shows. The metal frame's width and the panel's corner
+ * radius, which Samsung does not publish, come from the photos too.
  *
  * @module
  */
@@ -17,11 +16,13 @@ import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 
 const MM_PER_INCH = 25.4;
 const DIAGONAL_INCHES = 1.6;
-const BODY_CORNER_RADIUS_MM = 4.4;
 const FRAME_WIDTH_MM = 0.6;
 
-/** The margins from the panel's edges to the body's outer edge, measured on the strapless photo. */
-const BODY_MARGIN = { side: 39, top: 37, bottom: 64 } as const;
+/** The margins from the panel's edges to the body's outer edge, fitted on the strapless photo. */
+const BODY_MARGIN = { side: 34, top: 34, bottom: 60 } as const;
+
+/** The radius of the body's outer corners, fitted on the strapless photo. */
+const BODY_RADIUS = 60;
 
 /** Pixels per inch of the panel. */
 export const PANEL_PPI = Math.hypot(PANEL_WIDTH, PANEL_HEIGHT) / DIAGONAL_INCHES;
@@ -42,14 +43,14 @@ export const PANEL_INSET = {
 export const GLASS = {
   width: PANEL_WIDTH + 2 * PANEL_INSET.x,
   height: PANEL_HEIGHT + PANEL_INSET.top + PANEL_INSET.bottom,
-  radius: pixels(BODY_CORNER_RADIUS_MM - FRAME_WIDTH_MM),
+  radius: BODY_RADIUS - FRAME_WIDTH,
 } as const;
 
 /** The body's outline, the metal frame's outer edge, within a pixel of its true size. */
 export const BODY = {
   width: GLASS.width + 2 * FRAME_WIDTH,
   height: GLASS.height + 2 * FRAME_WIDTH,
-  radius: pixels(BODY_CORNER_RADIUS_MM),
+  radius: BODY_RADIUS,
 } as const;
 
 /**
