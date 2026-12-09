@@ -71,7 +71,7 @@ export function WatchCanvas({
           className="absolute cursor-crosshair"
           style={{
             left: PANEL_INSET.x,
-            top: PANEL_INSET.y,
+            top: PANEL_INSET.top,
             width: PANEL_WIDTH,
             height: PANEL_HEIGHT,
           }}
