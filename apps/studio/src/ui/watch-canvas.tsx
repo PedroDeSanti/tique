@@ -82,11 +82,7 @@ export function WatchCanvas({
 
   useEffect(() => {
     const ctx = face.current?.getContext('2d', { willReadFrequently: true });
-    ctx?.putImageData(
-      new ImageData(new Uint8ClampedArray(result.rgba), PANEL_WIDTH, PANEL_HEIGHT),
-      0,
-      0
-    );
+    ctx?.putImageData(new ImageData(result.rgba, PANEL_WIDTH, PANEL_HEIGHT), 0, 0);
   }, [result]);
 
   useEffect(() => {
