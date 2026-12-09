@@ -1,0 +1,62 @@
+// Live-data source IDs (§9). Firmware-owned: a face cannot define new ones.
+// A numeric enum, so DataSource[29] === 'Steps'.
+export enum DataSource {
+  Zero = 0,
+  Hour = 1,
+  HourTens = 2,
+  HourUnits = 3,
+  AmPm = 5,
+  Minute = 9,
+  MinuteTens = 10,
+  MinuteUnits = 11,
+  Second = 13,
+  SecondTens = 14,
+  SecondUnits = 15,
+  /** 0 = Monday … 6 = Sunday */
+  Weekday = 17,
+  Day = 18,
+  DayTens = 19,
+  DayUnits = 20,
+  /** Sprite frame is zero-based (month − 1). */
+  Month = 21,
+  MonthTens = 22,
+  MonthUnits = 23,
+  Year = 24,
+  YearThousands = 25,
+  YearHundreds = 26,
+  YearTens = 27,
+  YearUnits = 28,
+  Steps = 29,
+  Battery = 37,
+  HeartRate = 41,
+  Calories = 48,
+  Distance = 55,
+  WeatherTemperature = 62,
+  WeatherIcon = 69,
+  /** 4th daily-activity goal metric; name unknown. */
+  ActivityGoal4 = 70,
+  ActiveTime = 71,
+  Floors = 72,
+  /** Type-9 complication group only. */
+  ComplicationGroup = 75,
+  SpO2 = 102,
+  Sleep = 104,
+  Zone2HourTens = 106,
+  Zone2HourUnits = 107,
+  Zone2MinuteTens = 109,
+  Zone2MinuteUnits = 110,
+  WaterIntake = 115,
+  /** Pair special: picks its own font, may add a clickable overlay. */
+  Zone2Name = 116,
+  LocalHourPlus2 = 117,
+  LocalHourPlus4 = 118,
+  LocalHourPlus6 = 119,
+  WeatherDescription = 120,
+  Zone2Month = 122,
+  Zone2Weekday = 123,
+  Zone2Day = 124,
+  Zone2AmPm = 125,
+}
+
+/** "Steps", or "source 70"-style text for an id without a name. */
+export const dataSourceName = (id: number): string => DataSource[id] ?? `source ${id}`;
