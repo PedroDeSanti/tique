@@ -7,6 +7,7 @@ import { Island, IslandButton, IslandSeparator, PanelHeading } from './island';
 import { Transport, ViewToggles } from './playback';
 import { PreviewPanel } from './preview-panel';
 import { Sheet, SheetContent, SheetTitle } from './primitives/sheet';
+import { cn } from './primitives/utils';
 import { Sidebar } from './sidebar';
 import type { ViewportControls } from './use-viewport';
 import { useViewer } from './viewer';
@@ -37,7 +38,16 @@ function PhoneSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className={className} onOpenAutoFocus={(event) => event.preventDefault()}>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className={cn(
+          'max-h-[62dvh] gap-0 rounded-t-[20px] border-none bg-card pb-[env(safe-area-inset-bottom)] text-card-foreground shadow-island',
+          className
+        )}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
         <span aria-hidden className="mx-auto mt-2 h-1 w-9 flex-none rounded-full bg-border" />
         <SheetTitle className="sr-only">{title}</SheetTitle>
         {children}

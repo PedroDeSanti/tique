@@ -1,5 +1,6 @@
 import { render as renderFace } from '@fit3/render';
 import { afterEach, describe, expect, test } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import { renderOptions } from '@/lib/viewer-store';
@@ -78,5 +79,22 @@ describe('the viewer', () => {
     await pause(2000);
     unsubscribe();
     expect(reports).toBe(1);
+  });
+
+  test('sets the time in a 24 h field and the date on a calendar', async () => {
+    const screen = await render(<App />);
+    await openPhosphor('phosphor-clock');
+    const time = screen.getByRole('textbox', { name: 'Time' });
+    await time.fill('21:07:09');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByTestId('clock')).toHaveTextContent('21:07:09');
+    await time.fill('25:00');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(time).toHaveValue('21:07:09');
+
+    viewer.getState().setPreview({ date: '2026-12-09' });
+    await screen.getByRole('button', { name: 'Date' }).click();
+    await screen.getByRole('button', { name: /December 24th, 2026/ }).click();
+    expect(viewer.getState().preview.date).toBe('2026-12-24');
   });
 });

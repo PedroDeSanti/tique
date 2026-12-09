@@ -10,11 +10,12 @@ import { useShownStyle } from './hooks';
 import { Crosshair, Eye, EyeSlash, Stack } from './icons';
 import { PanelHeading } from './island';
 import { LayerThumbnail } from './layer-thumbnail';
+import { Toggle } from './primitives/toggle';
 import { cn } from './primitives/utils';
 import { viewer, useViewer } from './viewer';
 
-const LAYER_BUTTON =
-  'grid size-8 flex-none place-items-center rounded-[8px] text-muted-foreground hover:bg-accent hover:text-foreground max-md:size-11 [&_svg]:size-4';
+const LAYER_TOGGLE =
+  'size-8 min-w-8 flex-none rounded-[8px] px-0 text-muted-foreground data-[state=on]:bg-accent data-[state=on]:text-foreground max-md:size-11';
 
 function layerDetails(layer: Layer): string {
   const size = layer.box && boxSize(layer.box);
@@ -28,11 +29,12 @@ function layerDetails(layer: Layer): string {
     .join(' · ');
 }
 
-/** Alt-click soloes the layer, a plain click hides or shows it. */
-function onEyeClick(index: number) {
+/** Solo the layer on an Alt-click, instead of the click's own toggle. */
+function soloOnAltClick(index: number) {
   return (event: MouseEvent) => {
-    if (event.altKey) viewer.getState().toggleSolo(index);
-    else viewer.getState().toggleHidden(index);
+    if (!event.altKey) return;
+    event.preventDefault();
+    viewer.getState().toggleSolo(index);
   };
 }
 
@@ -66,26 +68,25 @@ function LayerRow({ face, layer }: { readonly face: Face; readonly layer: Layer 
           <span className="truncate text-[12px] text-muted-foreground">{layerDetails(layer)}</span>
         </span>
       </span>
-      <button
-        type="button"
-        className={cn(LAYER_BUTTON, soloed && 'bg-accent text-foreground')}
+      <Toggle
+        className={LAYER_TOGGLE}
         aria-label={`Solo ${name}`}
-        aria-pressed={soloed}
         title="Show only this layer"
-        onClick={() => viewer.getState().toggleSolo(layer.index)}
+        pressed={soloed}
+        onPressedChange={() => viewer.getState().toggleSolo(layer.index)}
       >
         <Crosshair />
-      </button>
-      <button
-        type="button"
-        className={LAYER_BUTTON}
+      </Toggle>
+      <Toggle
+        className={LAYER_TOGGLE}
         aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
-        aria-pressed={hidden}
         title="Hide or show (Alt-click to solo)"
-        onClick={onEyeClick(layer.index)}
+        pressed={hidden}
+        onClick={soloOnAltClick(layer.index)}
+        onPressedChange={() => viewer.getState().toggleHidden(layer.index)}
       >
         {hidden ? <EyeSlash /> : <Eye />}
-      </button>
+      </Toggle>
     </li>
   );
 }

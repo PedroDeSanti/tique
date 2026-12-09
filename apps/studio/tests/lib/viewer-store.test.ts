@@ -6,6 +6,7 @@ import {
   createViewerStore,
   DEFAULT_PREVIEW,
   isLayerShown,
+  parseClock,
   renderOptions,
   shownStyle,
   type Loaded,
@@ -160,7 +161,15 @@ describe('renderOptions', () => {
   });
 });
 
-describe('clockOf', () => {
+describe('clockOf and parseClock', () => {
+  test('parseClock reads 24 h times and rejects anything else', () => {
+    expect(parseClock('23:59:30')).toBe(86370);
+    expect(parseClock(' 7:05 ')).toBe(7 * 3600 + 5 * 60);
+    expect(['24:00', '12:60', '1:2', '9:00 pm', ''].map(parseClock)).toEqual(
+      Array(5).fill(undefined)
+    );
+  });
+
   test('clockOf wraps around midnight', () => {
     expect(clockOf(0)).toBe('00:00:00');
     expect(clockOf(86399)).toBe('23:59:59');

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { clockOf, type PreviewValues } from '@/lib/viewer-store';
+import type { PreviewValues } from '@/lib/viewer-store';
 
 import {
   BatteryHigh,
@@ -12,11 +12,12 @@ import {
   Heartbeat,
   Moon,
 } from './icons';
+import { DatePicker } from './date-picker';
 import { Panel, PanelHeading } from './island';
-import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Slider } from './primitives/slider';
 import { Switch } from './primitives/switch';
+import { TimeField } from './time-field';
 import { viewer, useViewer } from './viewer';
 
 function ValueSlider({
@@ -105,34 +106,26 @@ export function PreviewPanel({
           onValueChange={([v]) => set({ seconds: v ?? 0 })}
         />
         <div className="flex items-center gap-2">
-          <Input
-            type="date"
-            aria-label="Date"
+          <DatePicker
+            day={preview.date}
             disabled={preview.live}
-            value={preview.date}
-            onChange={(e) => e.target.value && set({ date: e.target.value })}
-            className="h-8 flex-1 font-mono text-[12px] [color-scheme:dark]"
+            onChange={(date) => set({ date })}
+            className="h-8 flex-1 text-[12px] max-md:h-11"
           />
-          <Input
-            type="time"
-            step={1}
-            aria-label="Time"
+          <TimeField
+            seconds={preview.seconds}
             disabled={preview.live}
-            value={clockOf(preview.seconds)}
-            onChange={(e) => {
-              const [h = 0, m = 0, s = 0] = e.target.value.split(':').map(Number);
-              set({ seconds: h * 3600 + m * 60 + s });
-            }}
-            className="h-8 w-[7.5rem] font-mono text-[12px] [color-scheme:dark]"
+            onChange={(seconds) => set({ seconds })}
+            className="h-8 w-[6.5rem] text-[12px] max-md:h-11"
           />
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-md:min-h-11">
           <Label htmlFor="live" className="flex items-center gap-1.5 text-muted-foreground">
             <Broadcast className="size-3.5" /> Live clock
           </Label>
           <Switch id="live" checked={preview.live} onCheckedChange={(live) => set({ live })} />
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-md:min-h-11">
           <Label htmlFor="aod" className="flex items-center gap-1.5 text-muted-foreground">
             <Moon className="size-3.5" /> Always-on display
           </Label>

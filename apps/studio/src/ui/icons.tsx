@@ -65,10 +65,46 @@ export function Broadcast(props: IconProps) {
   );
 }
 
+export function CalendarBlank(props: IconProps) {
+  return (
+    <Glyph
+      d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"
+      {...props}
+    />
+  );
+}
+
 export function CaretDown(props: IconProps) {
   return (
     <Glyph
       d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z"
+      {...props}
+    />
+  );
+}
+
+export function CaretLeft(props: IconProps) {
+  return (
+    <Glyph
+      d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"
+      {...props}
+    />
+  );
+}
+
+export function CaretRight(props: IconProps) {
+  return (
+    <Glyph
+      d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"
+      {...props}
+    />
+  );
+}
+
+export function Check(props: IconProps) {
+  return (
+    <Glyph
+      d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"
       {...props}
     />
   );

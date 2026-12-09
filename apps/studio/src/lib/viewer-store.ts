@@ -187,6 +187,19 @@ export function clockOf(seconds: number): string {
   return `${pad(Math.trunc(s / 3600))}:${pad(Math.trunc(s / 60) % 60)}:${pad(s % 60)}`;
 }
 
+const CLOCK_PATTERN = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+const HOURS_PER_DAY = 24;
+const MINUTES_PER_HOUR = 60;
+
+/** Seconds since midnight of a 24 h `H:MM` or `H:MM:SS`, or `undefined` when it is not one. */
+export function parseClock(text: string): number | undefined {
+  const match = CLOCK_PATTERN.exec(text.trim());
+  if (!match) return undefined;
+  const [hours = 0, minutes = 0, seconds = 0] = match.slice(1).map((part) => Number(part ?? 0));
+  const inRange = hours < HOURS_PER_DAY && minutes < MINUTES_PER_HOUR && seconds < MINUTES_PER_HOUR;
+  return inRange ? hours * 3600 + minutes * 60 + seconds : undefined;
+}
+
 /** `YYYY-MM-DD` of `date`, local time. */
 export function dayOf(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
