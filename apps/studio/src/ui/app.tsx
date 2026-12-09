@@ -1,6 +1,7 @@
 import { errorMessage } from '@fit3/format';
 import { render, type RenderResult } from '@fit3/render';
 
+import { BODY } from '@/lib/device';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import {
@@ -15,6 +16,7 @@ import { Info, TextAa, Watch, WarningCircle } from './icons';
 import { Hint, Island } from './island';
 import { FontPackButton, OpenButtons } from './open-actions';
 import { canOpenFolder } from './open-files';
+import { PixelReadout } from './pixel-readout';
 import { Playback } from './playback';
 import { PreviewPanel } from './preview-panel';
 import { Badge } from './primitives/badge';
@@ -132,6 +134,7 @@ export function App() {
   const preview = useViewer((s) => s.preview);
   const fonts = useViewer((s) => s.fonts);
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
+  const zoom = useViewer((s) => s.view.zoom);
   const problems = useViewer((s) => s.problems);
   const now = useNow(preview.live);
   const dragging = useDropOpen();
@@ -150,7 +153,16 @@ export function App() {
         <div className="absolute inset-0 overflow-auto">
           <div className="flex min-h-full min-w-full items-center justify-center px-[340px] pt-16 pb-[68px]">
             {result ? (
-              <WatchCanvas result={result} outline={outline} />
+              <div className="flex flex-col items-center gap-2">
+                <div className="flex h-5 items-center font-mono text-[11px] text-muted-foreground tabular-nums">
+                  <PixelReadout result={result} zoomLabel={`${zoom}×`} />
+                </div>
+                <div style={{ width: BODY.width * zoom, height: BODY.height * zoom }}>
+                  <div className="origin-top-left" style={{ transform: `scale(${zoom})` }}>
+                    <WatchCanvas result={result} outline={outline} scale={zoom} />
+                  </div>
+                </div>
+              </div>
             ) : typeof out === 'string' ? (
               <p className="text-[13px] text-destructive">The renderer failed: {out}</p>
             ) : (

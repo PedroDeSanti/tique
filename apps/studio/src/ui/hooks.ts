@@ -113,7 +113,7 @@ export function useDevFontPack(): void {
   }, []);
 }
 
-/** Space plays, arrows step, 1–3 zoom, A, M and G toggle the AOD, mask and grid. */
+/** Space plays, arrows step, 1–3 zoom, A, M, O and G toggle the AOD, mask, active area and grid. */
 export function useShortcuts(): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -132,6 +132,7 @@ export function useShortcuts(): void {
       else if (key === 'a') s.setPreview({ aod: !s.preview.aod });
       else if (key === 'm') s.setView({ mask: !s.view.mask });
       else if (key === 'g') s.setView({ grid: !s.view.grid });
+      else if (key === 'o') s.setView({ activeArea: !s.view.activeArea });
       else return;
       event.preventDefault();
     };

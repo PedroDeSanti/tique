@@ -6,10 +6,12 @@
  * @module
  */
 
-import { aod, PANEL_HEIGHT, styles, type Face, type Issue, type StyleEntry } from '@fit3/format';
+import { aod, styles, type Face, type Issue, type StyleEntry } from '@fit3/format';
 import type { Project } from '@fit3/project';
 import type { FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+
+import { BODY } from './device';
 
 export type FaceSource =
   | { readonly kind: 'project'; readonly name: string; readonly handle: FileSystemDirectoryHandle }
@@ -56,6 +58,10 @@ export interface View {
   readonly mask: boolean;
   /** Draw the pixel grid (at 3×). */
   readonly grid: boolean;
+  /** Outline the panel's active area, which is otherwise as black as the glass around it. */
+  readonly activeArea: boolean;
+  /** The panel pixel under the pointer. */
+  readonly pixel: { readonly x: number; readonly y: number } | undefined;
   /** The layer the pointer is over in the list, outlined on the canvas. */
   readonly hoverLayer: number | undefined;
 }
@@ -110,7 +116,14 @@ export function createViewerStore(): StoreApi<ViewerState> {
     busy: false,
     problems: [],
     preview: DEFAULT_PREVIEW,
-    view: { zoom: 2, mask: false, grid: true, hoverLayer: undefined },
+    view: {
+      zoom: 2,
+      mask: false,
+      grid: true,
+      activeArea: false,
+      pixel: undefined,
+      hoverLayer: undefined,
+    },
     fonts: undefined,
     request: 0,
 
@@ -151,7 +164,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
 
 /** The largest zoom at which the watch and the islands above and below it fit `height` px. */
 export function fitZoom(height: number): Zoom {
-  const fits = (zoom: Zoom) => PANEL_HEIGHT * zoom + ISLANDS_HEIGHT <= height;
+  const fits = (zoom: Zoom) => BODY.height * zoom + ISLANDS_HEIGHT <= height;
   return fits(3) ? 3 : fits(2) ? 2 : 1;
 }
 

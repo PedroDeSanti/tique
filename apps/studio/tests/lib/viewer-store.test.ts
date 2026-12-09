@@ -125,8 +125,8 @@ describe('clockOf and fitZoom', () => {
   });
 
   test('fitZoom takes the largest zoom that fits the window', () => {
-    expect(fitZoom(800)).toBe(1);
-    expect(fitZoom(1000)).toBe(2);
-    expect(fitZoom(1440)).toBe(3);
+    expect(fitZoom(1000)).toBe(1);
+    expect(fitZoom(1300)).toBe(2);
+    expect(fitZoom(1800)).toBe(3);
   });
 });

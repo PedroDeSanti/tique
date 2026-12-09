@@ -4,7 +4,16 @@ import { leadAnimation } from '@/lib/layers';
 import type { Zoom } from '@/lib/viewer-store';
 
 import { useShownStyle } from './hooks';
-import { GridFour, Moon, Pause, Play, Selection, SkipBack, SkipForward } from './icons';
+import {
+  FrameCorners,
+  GridFour,
+  Moon,
+  Pause,
+  Play,
+  Selection,
+  SkipBack,
+  SkipForward,
+} from './icons';
 import { Hint, Island, IslandButton, IslandSeparator } from './island';
 import { Toggle } from './primitives/toggle';
 import { ToggleGroup, ToggleGroupItem } from './primitives/toggle-group';
@@ -14,7 +23,7 @@ const ZOOMS: readonly Zoom[] = [1, 2, 3];
 
 const TOGGLE = 'h-9 min-w-9 rounded-[10px] data-[state=on]:bg-accent';
 
-/** The bottom island: animation transport, zoom, corner mask, pixel grid and AOD. */
+/** The bottom island: animation transport, zoom, corner mask, active area, pixel grid and AOD. */
 export function Playback() {
   const preview = useViewer((s) => s.preview);
   const view = useViewer((s) => s.view);
@@ -80,6 +89,16 @@ export function Playback() {
           onPressedChange={(mask) => s.setView({ mask })}
         >
           <Selection />
+        </Toggle>
+      </Hint>
+      <Hint label="Active-area outline" shortcut="O">
+        <Toggle
+          className={TOGGLE}
+          aria-label="Active area"
+          pressed={view.activeArea}
+          onPressedChange={(activeArea) => s.setView({ activeArea })}
+        >
+          <FrameCorners />
         </Toggle>
       </Hint>
       <Hint label="Pixel grid at 3×" shortcut="G">

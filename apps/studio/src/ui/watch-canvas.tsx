@@ -1,165 +1,97 @@
-import { CORNER, PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
+import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 import type { Area, RenderResult } from '@fit3/render';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
 
-import { boxSize } from '@/lib/layers';
+import { BODY, FRAME_WIDTH, GLASS, PANEL_INSET } from '@/lib/device';
 
-import { useViewer } from './viewer';
+import { PanelOverlay } from './panel-overlay';
+import { viewer, useViewer } from './viewer';
 
 /** The id of the canvas that holds the face at panel resolution, for tests and screenshots. */
 export const FACE_CANVAS_ID = 'face-canvas';
 
-interface Pixel {
-  readonly x: number;
-  readonly y: number;
+/** The zoom from which the pixel grid is drawn. */
+export const GRID_MIN_SCALE = 3;
+
+const METAL_FRAME = 'linear-gradient(160deg, oklch(0.42 0 0), oklch(0.2 0 0) 45%, oklch(0.3 0 0))';
+
+/** The panel pixel under the pointer, or `undefined` when it is off the panel. */
+function pixelUnder(event: PointerEvent<HTMLElement>): { x: number; y: number } | undefined {
+  const panel = event.currentTarget.getBoundingClientRect();
+  const x = Math.floor(((event.clientX - panel.left) / panel.width) * PANEL_WIDTH);
+  const y = Math.floor(((event.clientY - panel.top) / panel.height) * PANEL_HEIGHT);
+  const onPanel = x >= 0 && y >= 0 && x < PANEL_WIDTH && y < PANEL_HEIGHT;
+  return onPanel ? { x, y } : undefined;
 }
 
-const GLASS_WIDTH = 6;
-const FRAME_WIDTH = 3;
-const RADIUS_THAT_KEEPS_PANEL_CORNERS_INSIDE = Math.floor(GLASS_WIDTH * 3.4);
-
-const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');
-
-function drawOverlay(
-  canvas: HTMLCanvasElement,
-  zoom: number,
-  mask: boolean,
-  grid: boolean,
-  outline: Area | null
-) {
-  const dpr = window.devicePixelRatio || 1;
-  const s = zoom * dpr;
-  canvas.width = PANEL_WIDTH * s;
-  canvas.height = PANEL_HEIGHT * s;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (grid && zoom >= 3) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-    for (let x = 1; x < PANEL_WIDTH; x++) ctx.fillRect(x * s, 0, dpr, canvas.height);
-    for (let y = 1; y < PANEL_HEIGHT; y++) ctx.fillRect(0, y * s, canvas.width, dpr);
-  }
-  if (mask) {
-    ctx.fillStyle = '#000';
-    CORNER.forEach((n, row) => {
-      for (const y of [row, PANEL_HEIGHT - 1 - row]) {
-        ctx.fillRect(0, y * s, n * s, s);
-        ctx.fillRect((PANEL_WIDTH - n) * s, y * s, n * s, s);
-      }
-    });
-  }
-  if (outline) {
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.strokeStyle = 'rgb(56, 189, 248)';
-    ctx.lineWidth = dpr;
-    const { width, height } = boxSize(outline);
-    const r = [outline.x1 * s, outline.y1 * s, width * s, height * s] as const;
-    ctx.fillRect(...r);
-    ctx.strokeRect(r[0] + dpr / 2, r[1] + dpr / 2, r[2] - dpr, r[3] - dpr);
-  }
-}
+const reportPixel = (pixel: { x: number; y: number } | undefined) =>
+  viewer.getState().setView({ pixel });
 
 /**
- * The face in a Fit3-shaped bezel: the render at panel resolution, scaled 1–3× with
- * pixelated sampling, under an overlay with the pixel grid, the corner mask and the outline of
- * the hovered layer. Hovering reads out the pixel's coordinates and colour.
+ * The face in a Fit3 body drawn to scale, one CSS pixel per panel pixel: the metal frame, the
+ * black glass and, inset in it, the render at panel resolution under the vector overlay. The
+ * panel's black is the glass's, as on the AMOLED. Hovering reports the panel pixel to the store.
  */
 export function WatchCanvas({
   result,
   outline,
+  scale,
 }: {
   readonly result: RenderResult;
   readonly outline: Area | null;
+  /** How many screen pixels a panel pixel takes, which decides whether the grid shows. */
+  readonly scale: number;
 }) {
-  const zoom = useViewer((s) => s.view.zoom);
   const mask = useViewer((s) => s.view.mask);
   const grid = useViewer((s) => s.view.grid);
+  const activeArea = useViewer((s) => s.view.activeArea);
   const face = useRef<HTMLCanvasElement>(null);
-  const overlay = useRef<HTMLCanvasElement>(null);
-  const [pixel, setPixel] = useState<Pixel | undefined>(undefined);
 
   useEffect(() => {
     const ctx = face.current?.getContext('2d', { willReadFrequently: true });
     ctx?.putImageData(new ImageData(result.rgba, PANEL_WIDTH, PANEL_HEIGHT), 0, 0);
   }, [result]);
 
-  useEffect(() => {
-    if (overlay.current) drawOverlay(overlay.current, zoom, mask, grid, outline);
-  }, [zoom, mask, grid, outline]);
-
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const x = Math.floor((event.clientX - box.left) / zoom);
-    const y = Math.floor((event.clientY - box.top) / zoom);
-    setPixel(x >= 0 && y >= 0 && x < PANEL_WIDTH && y < PANEL_HEIGHT ? { x, y } : undefined);
-  };
-
-  const width = PANEL_WIDTH * zoom;
-  const height = PANEL_HEIGHT * zoom;
-  const glass = GLASS_WIDTH * zoom;
-  const radius = RADIUS_THAT_KEEPS_PANEL_CORNERS_INSIDE * zoom;
-  const frame = FRAME_WIDTH * zoom;
-  const i = pixel ? (pixel.y * PANEL_WIDTH + pixel.x) * 4 : 0;
-  const rgb = pixel
-    ? (result.rgba[i]! << 16) | (result.rgba[i + 1]! << 8) | result.rgba[i + 2]!
-    : 0;
-
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="flex h-5 items-center gap-3 font-mono text-[11px] text-muted-foreground tabular-nums">
-        {pixel ? (
-          <>
-            <span>
-              {pixel.x}, {pixel.y}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                className="size-3 rounded-[3px] ring-1 ring-white/15"
-                style={{ background: `#${hex(rgb, 6)}` }}
-              />
-              #{hex(rgb, 6)}
-            </span>
-            <span>565 0x{hex(result.rgb565[pixel.y * PANEL_WIDTH + pixel.x] ?? 0, 4)}</span>
-          </>
-        ) : (
-          <span>
-            {PANEL_WIDTH} × {PANEL_HEIGHT} · {zoom}×
-          </span>
-        )}
-      </div>
+    <div
+      className="shadow-slab"
+      style={{
+        width: BODY.width,
+        height: BODY.height,
+        padding: FRAME_WIDTH,
+        borderRadius: BODY.radius,
+        background: METAL_FRAME,
+      }}
+    >
       <div
-        className="shadow-slab"
-        style={{
-          padding: frame,
-          borderRadius: radius + frame,
-          background:
-            'linear-gradient(160deg, oklch(0.42 0 0), oklch(0.2 0 0) 45%, oklch(0.3 0 0))',
-        }}
+        className="relative bg-black"
+        style={{ width: GLASS.width, height: GLASS.height, borderRadius: GLASS.radius }}
       >
         <div
-          className="bg-black ring-1 ring-white/5"
-          style={{ padding: glass, borderRadius: radius }}
+          className="absolute cursor-crosshair"
+          style={{
+            left: PANEL_INSET.x,
+            top: PANEL_INSET.y,
+            width: PANEL_WIDTH,
+            height: PANEL_HEIGHT,
+          }}
+          onPointerMove={(event) => reportPixel(pixelUnder(event))}
+          onPointerLeave={() => reportPixel(undefined)}
         >
-          <div
-            className="relative cursor-crosshair"
-            style={{ width, height }}
-            onPointerMove={onPointerMove}
-            onPointerLeave={() => setPixel(undefined)}
-          >
-            <canvas
-              id={FACE_CANVAS_ID}
-              ref={face}
-              width={PANEL_WIDTH}
-              height={PANEL_HEIGHT}
-              aria-label="Watch face preview"
-              className="absolute inset-0 size-full [image-rendering:pixelated]"
-            />
-            <canvas
-              ref={overlay}
-              aria-hidden
-              className="pointer-events-none absolute inset-0 size-full"
-            />
-          </div>
+          <canvas
+            id={FACE_CANVAS_ID}
+            ref={face}
+            width={PANEL_WIDTH}
+            height={PANEL_HEIGHT}
+            aria-label="Watch face preview"
+            className="absolute inset-0 size-full [image-rendering:pixelated]"
+          />
+          <PanelOverlay
+            grid={grid && scale >= GRID_MIN_SCALE}
+            mask={mask}
+            activeArea={activeArea}
+            outline={outline}
+          />
         </div>
       </div>
     </div>
