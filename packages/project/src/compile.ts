@@ -298,7 +298,7 @@ function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
       return animation({ x: 0, y: 0, periodMs: 0, frames: refs });
     case 'text':
       return pair({ source: 0, x: 0, y: 0, width: 0, height: 0, color: 0, font: 0 });
-    default: // rule
+    default:
       return {
         type: WidgetType.Rule,
         source: 0,
@@ -375,7 +375,7 @@ function matteOnto(under: RgbaImage, art: RgbaImage, x: number, y: number): Rgba
     for (let px = 0; px < art.width; px++) {
       const o = (py * art.width + px) * 4;
       const a = art.data[o + 3]!;
-      if (a < CLEAR) continue; // stays (0,0,0,0)
+      if (a < CLEAR) continue;
       const ux = x + px;
       const uy = y + py;
       const inside = ux >= 0 && uy >= 0 && ux < under.width && uy < under.height;

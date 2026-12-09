@@ -121,7 +121,6 @@ function checkBytes(b: Uint8Array, issues: Issue[]): void {
   if (expected !== b.length) err('trailing_bytes', 'bytes after the last entry');
 }
 
-/** Validate raw container bytes or a parsed face. */
 export function validate(input: Uint8Array | Face): Issue[] {
   const issues: Issue[] = [];
   let face: Face;
@@ -167,7 +166,6 @@ function checkFace(face: Face, size: number | undefined, issues: Issue[]): void 
     err('too_small', `${size} bytes < ${MIN_CONTAINER_BYTES}`);
   if (face.version !== 4) err('bad_version', `container version ${face.version}, must be 4`);
 
-  // Paths and identity (§2.2, §11).
   const ids = new Set<string>();
   for (const e of face.entries) {
     const m = PATH_RE.exec(e.path);
@@ -223,7 +221,6 @@ function checkFace(face: Face, size: number | undefined, issues: Issue[]): void 
       err('default_style', `default style ${setting.defaultStyle} ≥ style count`, p);
   }
 
-  // Fonts and dictionaries (§4.2, §4.3).
   const bindings = names.flatMap((n) => /^font_(\d+)\.bin$/.exec(n)?.[1] ?? []).map(Number);
   if (bindings.toSorted((a, b) => a - b).some((n, i) => n !== i))
     warn('font_numbering', 'font_N.bin bindings have gaps');

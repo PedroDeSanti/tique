@@ -77,7 +77,6 @@ const ch = (k: number, c: number) => (k >>> (24 - 8 * c)) & 0xff;
  */
 function quantize(px: Uint8ClampedArray): Uint8Array {
   const n = px.length / 4;
-  // Count unique colours; every fully transparent pixel is one colour.
   const counts = new Map<number, number>();
   const keys = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
@@ -93,7 +92,6 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
   // shortcut: rescans every box per split (~0.9 s for 100k colours), cache box ranges if it gets slow.
   let boxes: number[][] = colors.length ? [colors] : [];
   while (boxes.length && boxes.length < 256 - clear) {
-    // Split the box with the widest weighted channel range.
     let best = -1;
     let bestScore = 0;
     let bestChannel = 0;

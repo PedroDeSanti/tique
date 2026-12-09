@@ -243,7 +243,6 @@ function writeLocaleTable(t: LocaleTableEntry): Uint8Array {
   return out;
 }
 
-/** The part of a path after the last "/". */
 export const entryName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 function readEntry(path: string, b: Uint8Array): Entry {

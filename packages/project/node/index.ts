@@ -8,7 +8,6 @@ import { decodePng, encodePng } from './png.ts';
 /** Where `bun run fetch-stock` puts the stock faces (gitignored). */
 export const CORPUS = resolve(import.meta.dirname, '../../../corpus/stock');
 
-/** Path of stock face `id` in the corpus. */
 export const stockPath = (id: number) =>
   join(CORPUS, `SM-R390_${String(id).padStart(5, '0')}_256x402.bin`);
 
@@ -26,7 +25,6 @@ export interface LoadedProject {
   project: Project;
   /** Cached PNG loader for `assets/`. */
   assets: Assets;
-  /** The skeleton's bytes. */
   skeleton: Uint8Array;
 }
 

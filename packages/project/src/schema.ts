@@ -2,7 +2,6 @@
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
 import { dataSourceId, ruleLeavesPanel } from '../../format/src/index.ts';
 
-/** Current face.json schema version. */
 export const SCHEMA_VERSION = 1;
 
 /** Raster encodings (§7.1): RGB565 opaque, RGB565 + 8-bit alpha, or a 256-colour palette. */

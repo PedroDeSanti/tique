@@ -28,7 +28,6 @@ export interface PngChunks {
  */
 export type Inflate = (data: Uint8Array, maxLength: number) => Uint8Array;
 
-/** zlib-compress (deflate) a stream. */
 export type Deflate = (data: Uint8Array) => Uint8Array;
 
 /** Read a PNG's chunks. Throws on a bad signature, a truncated chunk, an unsupported or oversized image. */

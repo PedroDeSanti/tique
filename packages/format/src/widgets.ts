@@ -4,7 +4,6 @@ import { WidgetType, type CompPart, type Widget } from './model.ts';
 
 type Kind = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'ptr';
 
-/** The widget of type `T`. */
 type WidgetOf<T extends Widget['type']> = Extract<Widget, { type: T }>;
 
 /** `W`'s numeric fields that sit at a type-specific offset (the 16-byte record head is shared). */
@@ -153,7 +152,7 @@ export const LAYOUTS: { [T in Widget['type']]: Layout<WidgetOf<T>> } = {
   },
 };
 
-/** A little-endian-ready DataView over exactly `b`'s bytes. */
+/** A DataView over exactly `b`'s bytes, not the whole buffer it may share. */
 export const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
 const COMP_PARTS = [0x24, 0x30, 0x3c, 0x48] as const;

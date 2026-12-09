@@ -9,5 +9,4 @@ export { MAX_PNG } from '../src/png.ts';
 export const decodePng = (b: Uint8Array): RgbaImage =>
   decode(b, (data, maxOutputLength) => inflateSync(data, { maxOutputLength }));
 
-/** Encode RGBA as an 8-bit RGBA PNG. */
 export const encodePng = (img: RgbaImage): Uint8Array => encode(img, (data) => deflateSync(data));
