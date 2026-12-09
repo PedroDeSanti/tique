@@ -34,7 +34,6 @@ import {
   ProjectError,
   decompile,
   fitfaceZip,
-  validateProject,
 } from '../packages/project/src/index.ts';
 import { render, type FontPack } from '../packages/render/src/index.ts';
 
@@ -225,17 +224,6 @@ function run(): number {
             : `${target}: ok`
         );
         return errors ? 1 : 0;
-      }
-      const file = join(target, 'face.json');
-      const schema = existsSync(file)
-        ? validateProject(JSON.parse(readFileSync(file, 'utf8')))
-        : [{ path: '$', message: `${file} not found` }];
-      if (schema.length) {
-        report(
-          { ok: false, errors: schema.map((i) => `${i.path}: ${i.message}`), warnings: [] },
-          schema.map((i) => `error: ${i.path}: ${i.message}`).join('\n')
-        );
-        return 1;
       }
       const r = build(target);
       report(

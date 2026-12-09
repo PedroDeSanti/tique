@@ -1,6 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { deflateSync, crc32 as zlibCrc32 } from 'node:zlib';
@@ -362,6 +370,18 @@ describe('CLI (bun fit3)', () => {
   it('validates a project and a .bin', () => {
     expect(fit3('validate', join(PROJECTS, 'phosphor-linhas')).status).toBe(0);
     expect(fit3('validate', stockPath(69)).status).toBe(0);
+  });
+
+  it('reports a broken face.json as errors', () => {
+    const dir = join(tmp, 'broken');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'face.json'), '{"format":"fit3-face"}');
+    const r = fit3('validate', dir, '--json');
+    expect(r.status).toBe(1);
+    expect(JSON.parse(r.out)).toMatchObject({
+      ok: false,
+      errors: expect.arrayContaining(['$.version: must be 1']),
+    });
   });
 
   it('exports a FitFace zip', () => {
