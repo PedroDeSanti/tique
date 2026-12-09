@@ -17,7 +17,13 @@ const CORNER_MASK_PATH = CORNER.flatMap((width, row) =>
   ])
 ).join('');
 
+/** Mid grey, so the grid shows over both the black panel and lit pixels. */
+const GRID_STROKE = 'rgb(128 128 128 / 0.4)';
+
 const HAIRLINE = { vectorEffect: 'non-scaling-stroke', strokeWidth: 1, fill: 'none' } as const;
+
+/** One device pixel wide: a CSS-pixel line covers a third of each panel pixel on a 3× phone at 3× zoom. */
+const devicePixelLine = () => ({ ...HAIRLINE, strokeWidth: 1 / window.devicePixelRatio });
 
 /** What the overlay draws over the panel. */
 export interface PanelOverlayProps {
@@ -40,7 +46,7 @@ export function PanelOverlay({ grid, mask, activeArea, outline }: PanelOverlayPr
       className="pointer-events-none absolute inset-0 size-full overflow-visible"
       shapeRendering="crispEdges"
     >
-      {grid ? <path d={GRID_PATH} stroke="rgb(255 255 255 / 0.07)" {...HAIRLINE} /> : null}
+      {grid ? <path d={GRID_PATH} stroke={GRID_STROKE} {...devicePixelLine()} /> : null}
       {mask ? <path d={CORNER_MASK_PATH} fill="#000" /> : null}
       {activeArea ? (
         <rect
