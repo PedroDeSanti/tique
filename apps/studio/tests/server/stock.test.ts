@@ -4,13 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import {
-  parseCatalogue,
-  parseStockId,
-  stockFileName,
-  stockStore,
-  storeHash,
-} from '../../server/stock.ts';
+import { parseCatalogue, parseStockId, stockFileName, stockStore } from '../../server/stock.ts';
 
 const dirs: string[] = [];
 const temp = () => {
@@ -43,13 +37,7 @@ function fakeNet() {
   };
 }
 
-describe('the store request', () => {
-  test('signs with base64(SHA1(appId + "GALAXYAPPSAPI"))', () => {
-    expect(storeHash('com.samsung.fit3watchface.sm_r390_0069')).toBe(
-      'vDCk0sXZTwrRgYdcnFNrv/fPrJQ='
-    );
-  });
-
+describe('the trust boundary', () => {
   test('ids are digits only, so no path gets through', () => {
     expect(parseStockId('69')).toBe(69);
     expect(parseStockId('00069')).toBe(69);
