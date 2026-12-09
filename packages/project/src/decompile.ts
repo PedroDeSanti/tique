@@ -44,6 +44,15 @@ export interface Decompiled {
 
 const source = (id: number): Source => sourceName(id) ?? id;
 
+/** A whole fps when it gives back the same period (83 ms → 12), else the exact ratio. */
+const fpsOf = (periodMs: number): number =>
+  Math.round(1000 / Math.round(1000 / periodMs)) === periodMs
+    ? Math.round(1000 / periodMs)
+    : 1000 / periodMs;
+
+/** A font index past the skeleton's bindings: kept as selector 255 so compile flags it. */
+const unboundFont = (binding: number) => ({ selector: 255, size: 1, binding });
+
 const align = (code: number, target: number): Align =>
   target === 0 && code >= 1 && code <= 3
     ? (['left', 'center', 'right'] as const)[code - 1]!
@@ -64,16 +73,16 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
   const bindings = fontBindings(face);
 
   const list = (scope: 'style' | 'aod', style: StyleEntry): Element[] => {
-    const named = new Map<number, string>(); // raster index → asset path
+    const assetPathOfRaster = new Map<number, string>();
     const exported = (w: Widget, id: string): string[] =>
       widgetImages(w).map((ref, i, all) => {
-        let path = named.get(ref);
+        let path = assetPathOfRaster.get(ref);
         if (!path) {
           path =
             all.length === 1
               ? `${scope}/${id}.png`
               : `${scope}/${id}/${String(i).padStart(3, '0')}.png`;
-          named.set(ref, path);
+          assetPathOfRaster.set(ref, path);
           assets.set(path, decodeRaster(style.images[ref]!));
         }
         return path;
@@ -116,11 +125,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             x: w.x,
             y: w.y,
             images: exported(w, id),
-            // A whole fps when it gives back the same period (83 ms → 12), else the exact ratio.
-            fps:
-              Math.round(1000 / Math.round(1000 / w.periodMs)) === w.periodMs
-                ? Math.round(1000 / w.periodMs)
-                : 1000 / w.periodMs,
+            fps: fpsOf(w.periodMs),
           };
         case WidgetType.Pair: {
           const b = bindings.get(w.font);
@@ -137,14 +142,13 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             y: w.y,
             width: w.width,
             height: w.height,
-            // A font index past the bindings keeps its number as selector 255 so compile flags it.
             font: b
               ? {
                   selector: b.selector,
                   size: b.pixelSize,
                   ...(ambiguous ? { binding: w.font } : {}),
                 }
-              : { selector: 255, size: 1, binding: w.font },
+              : unboundFont(w.font),
             color: formatColor(w.color),
             align: align(w.alignCode, w.alignTarget),
             numberFormat: w.numberFormat,

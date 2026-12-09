@@ -7,6 +7,10 @@ const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   return c >>> 0;
 });
 
+const VERSION_NEEDED_1_0 = 10;
+const METHOD_STORED = 0;
+const DOS_DATE_1980_01_01 = 0x21;
+
 /** CRC-32 (IEEE), as ZIP stores it. */
 export function crc32(data: Uint8Array): number {
   let c = 0xffffffff;
@@ -29,9 +33,9 @@ export function zip(files: [name: string, data: Uint8Array][]): Uint8Array {
       return { h, v };
     };
     const local = head(0x04034b50, 30);
-    local.v.setUint16(4, 10, true); // version needed 1.0
-    local.v.setUint16(8, 0, true); // stored
-    local.v.setUint16(12, 0x21, true); // DOS date 1980-01-01
+    local.v.setUint16(4, VERSION_NEEDED_1_0, true);
+    local.v.setUint16(8, METHOD_STORED, true);
+    local.v.setUint16(12, DOS_DATE_1980_01_01, true);
     local.v.setUint32(14, crc, true);
     local.v.setUint32(18, data.length, true);
     local.v.setUint32(22, data.length, true);

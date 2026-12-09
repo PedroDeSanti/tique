@@ -175,6 +175,8 @@ export interface ProjectIssue {
 
 const KINDS: readonly unknown[] = ['image', 'digit', 'sprite', 'text', 'rule', 'animation', 'keep'];
 const FORMATS: readonly unknown[] = ['rgb565', 'rgb565a', 'indexed8'];
+/** A Sprite or Animation holds 1–255 frames: the pointer table's count is one byte (§10). */
+const MAX_FRAMES = 255;
 const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
@@ -293,10 +295,10 @@ export function validateProject(json: unknown): ProjectIssue[] {
           images(1, 10);
           break;
         case 'sprite':
-          images(1, 255); // §10: 1..255 frames
+          images(1, MAX_FRAMES);
           break;
         case 'animation':
-          images(1, 255);
+          images(1, MAX_FRAMES);
           need(
             'fps',
             typeof e.fps === 'number' &&

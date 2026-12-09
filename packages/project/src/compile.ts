@@ -35,6 +35,7 @@ import {
   widgetImages,
   type Face,
   type FontBindingEntry,
+  type Issue,
   type Raster,
   type RgbaImage,
   type StyleEntry,
@@ -101,6 +102,7 @@ const alignWords = (a: Align | undefined): [number, number] =>
       ? [a.code, a.target]
       : [{ left: 1, center: 2, right: 3 }[a], 0];
 
+/** Unchanged pixels keep the skeleton's raster bytes: re-encoding Indexed8 would requantise them. */
 const sameRgba = (a: RgbaImage, b: RgbaImage) =>
   a.width === b.width && a.height === b.height && a.data.every((v, i) => v === b.data[i]);
 
@@ -151,9 +153,8 @@ export function compile(
         `aod: every skeleton AOD widget (0–${skel.length - 1}) must be reused; its shape is not editable`
       );
     if (problems.length) return;
-    // Remove what the project does not reuse, highest index first (§13.4).
-    for (let i = skel.length - 1; i >= 0; i--) {
-      if (reused.has(i)) continue;
+    const unreusedHighestFirst = [...skel.keys()].filter((i) => !reused.has(i)).toReversed();
+    for (const i of unreusedHighestFirst) {
       try {
         removeWidget(style, i);
       } catch (err) {
@@ -162,12 +163,12 @@ export function compile(
       }
     }
 
-    const slotKey = new Map<number, string>(); // reused raster slot → what wrote it
-    const appended = new Map<string, number>(); // new raster key → image index
-    let under: RgbaImage | undefined; // the background, for matte
-    let next = 0; // reused widgets keep their order, so the k-th reused element is widget k
+    const writerOfSlot = new Map<number, string>();
+    const appendedIndexOf = new Map<string, number>();
+    let background: RgbaImage | undefined;
+    let reusedSoFar = 0;
     for (const e of elements) {
-      const w = e.reuse === undefined ? undefined : style.widgets[next++]!;
+      const w = e.reuse === undefined ? undefined : style.widgets[reusedSoFar++]!;
       if (e.kind === 'keep') continue;
       const pics = 'images' in e ? e.images : e.kind === 'image' ? [e.image] : [];
       const fmt = 'format' in e ? e.format : undefined;
@@ -175,8 +176,8 @@ export function compile(
       const picture = (path: string): RgbaImage => {
         const img = assets(path);
         if (!matte) return img;
-        if (!under) throw new Error('matte needs a full-panel image as the first element');
-        return matteOnto(under, img, e.x, e.y);
+        if (!background) throw new Error('matte needs a full-panel image as the first element');
+        return matteOnto(background, img, e.x, e.y);
       };
       let refs: number[] = [];
       try {
@@ -190,15 +191,14 @@ export function compile(
             const cur = style.images[slot]!;
             const format = matte ? ImageFormat.Indexed8 : fmt ? FORMAT[fmt] : cur.format;
             const key = `${pics[i]}|${format}|${matte ? `${e.x},${e.y}` : ''}`;
-            const prev = slotKey.get(slot);
+            const prev = writerOfSlot.get(slot);
             if (prev !== undefined && prev !== key)
               throw new Error(`shares raster ${slot} with another element but gives it ${pics[i]}`);
             if (prev !== undefined) return;
-            slotKey.set(slot, key);
+            writerOfSlot.set(slot, key);
             const img = picture(pics[i]!);
-            // Unchanged pixels keep the skeleton's raster bytes (Indexed8 would requantise).
-            if (!(format === cur.format && sameRgba(decodeRaster(cur), img)))
-              style.images[slot] = encodeRaster(img, format);
+            const unchanged = format === cur.format && sameRgba(decodeRaster(cur), img);
+            if (!unchanged) style.images[slot] = encodeRaster(img, format);
           });
         } else {
           const format = matte
@@ -206,10 +206,10 @@ export function compile(
             : FORMAT[fmt ?? (e.kind === 'image' ? 'rgb565' : 'rgb565a')];
           refs = pics.map((p) => {
             const key = `${p}|${format}|${matte ? `${e.x},${e.y}` : ''}`;
-            let ref = appended.get(key);
+            let ref = appendedIndexOf.get(key);
             if (ref === undefined) {
               ref = appendImages(style, [encodeRaster(picture(p), format)]);
-              appended.set(key, ref);
+              appendedIndexOf.set(key, ref);
             }
             return ref;
           });
@@ -230,7 +230,7 @@ export function compile(
       if (!w) addWidget(style, widget);
       if (e === elements[0] && e.kind === 'image') {
         const bg = decodeRaster(style.images[widgetImages(widget)[0]!]!);
-        if (bg.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) under = bg;
+        if (bg.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) background = bg;
       }
       for (const p of new Set(pics))
         if (litCorner(assets(p), e.kind === 'image' ? originX(e, assets(p).width) : e.x, e.y))
@@ -261,20 +261,24 @@ export function compile(
   const bytes = serialize(face);
   const issues = validate(bytes);
   for (const i of issues)
-    // Stricter than validate(): a font index past the style's bindings and picture memory over
-    // 800 KiB are refusals here, not warnings.
-    (i.severity === 'error' ||
-    i.code === 'font_index' ||
-    (i.code === 'picture_memory' && !options.allowBigMemory)
-      ? problems
-      : warnings
-    ).push(`validate ${i.code}: ${i.message}`);
+    (refuses(i, options.allowBigMemory === true) ? problems : warnings).push(
+      `validate ${i.code}: ${i.message}`
+    );
   const back = parse(bytes);
   if (!eq(serialize(back), bytes)) problems.push('round trip is not byte-identical');
   problems.push(...structureDiff(back, base));
   if (problems.length) throw new CompileError(problems);
   return { bytes, face: back, warnings };
 }
+
+/**
+ * Stricter than validate(): a font index past the style's bindings and picture memory over 800 KiB
+ * are refusals here, not warnings.
+ */
+const refuses = (i: Issue, allowBigMemory: boolean): boolean =>
+  i.severity === 'error' ||
+  i.code === 'font_index' ||
+  (i.code === 'picture_memory' && !allowBigMemory);
 
 /** A new widget for an appended element, before its fields are applied. */
 function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
@@ -418,6 +422,9 @@ function litCorner(img: RgbaImage, x: number, y: number): boolean {
   return false;
 }
 
+/** setting.bin bytes compile may change: face ID digits (0x10..0x14), style count (0x34), default style (0x35). */
+const EDITABLE_SETTING_BYTES = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x34, 0x35]);
+
 const names = (f: Face) => f.entries.map((e) => entryName(e.path));
 
 /** What must not change against the skeleton: header, directory order, bindings, tables, setting, AOD shape. */
@@ -436,8 +443,7 @@ export function structureDiff(face: Face, skeleton: Face): string[] {
   const a = serializeEntry(setting(face)!);
   const b = serializeEntry(setting(skeleton)!);
   const diff = [...a.keys()].filter((i) => a[i] !== b[i]);
-  // Allowed: face ID digits (0x10..0x14), style count (0x34), default style (0x35).
-  if (diff.some((i) => !(i >= 0x10 && i < 0x15) && i !== 0x34 && i !== 0x35))
+  if (diff.some((i) => !EDITABLE_SETTING_BYTES.has(i)))
     out.push(`setting.bin differs at ${diff.map((i) => `0x${i.toString(16)}`).join(',')}`);
   const [s, k] = [aod(face)!, aod(skeleton)!];
   if (s.widgets.length !== k.widgets.length || s.images.length !== k.images.length)

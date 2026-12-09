@@ -141,19 +141,21 @@ function binOf(target: string): Uint8Array {
   return target.endsWith('.bin') ? new Uint8Array(readFileSync(target)) : build(target).bytes;
 }
 
+/**
+ * `.bin` → `dir`. A stock face keeps its corpus skeleton; anything else is copied in as its own
+ * skeleton. Nothing is written until decompile succeeds, so a bad `.bin` leaves no half-made folder.
+ */
 function cmdDecompile(bin: string, dir: string, stockId?: number) {
   if (existsSync(join(dir, 'face.json')))
     throw new Usage(`${dir}/face.json exists; pick an empty folder`);
   const bytes = new Uint8Array(readFileSync(bin));
   const id = stockId ?? Number(setting(parse(bytes))?.faceId);
-  // A stock face keeps its corpus skeleton; anything else is copied in as its own skeleton.
   const stock = existsSync(stockPath(id)) && Buffer.from(readFileSync(stockPath(id))).equals(bytes);
   const { project, assets } = decompile(bytes, {
     skeleton: stock ? id : 'skeleton.bin',
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
-  // Write only once decompile has succeeded, so a bad .bin leaves no half-made folder.
   saveProject(dir, project, assets);
   if (!stock) copyFileSync(bin, join(dir, 'skeleton.bin'));
   const kinds: Record<string, number> = {};

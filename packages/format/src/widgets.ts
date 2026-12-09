@@ -21,7 +21,10 @@ interface Layout<W> {
   fields: readonly Field<W>[];
   /** Frame-pointer table: u8 count at `count`, u32 pointers from `size`. */
   tableCount?: number;
-  /** [primary, copy] pairs the firmware keeps equal (copy unread). */
+  /**
+   * [primary, copy] pairs the firmware keeps equal (copy unread). The copy follows the primary only
+   * where the original record had them equal: some vendor copies differ.
+   */
   copies?: readonly (readonly [number, number, Kind])[];
 }
 
@@ -253,9 +256,8 @@ export function writeWidget(w: Widget, toPtr: (index: number) => number): Uint8A
   }
   for (const [primary, copy, kind] of layout.copies ?? []) {
     const old = w.raw ? view(w.raw) : undefined;
-    // Keep the copy in step only where it was in step: some vendor copies differ.
-    if (!old || get(old, primary, kind) === get(old, copy, kind))
-      set(v, copy, kind, get(v, primary, kind));
+    const wasInStep = !old || get(old, primary, kind) === get(old, copy, kind);
+    if (wasInStep) set(v, copy, kind, get(v, primary, kind));
   }
   if (frames && layout.tableCount !== undefined) {
     if (frames.length > 255) throw new FormatError(`${frames.length} frames; the table holds 255`);

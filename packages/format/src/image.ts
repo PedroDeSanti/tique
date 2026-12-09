@@ -14,6 +14,9 @@ const to565 = (r: number, g: number, b: number) =>
   ((((g * 63 + 127) / 255) | 0) << 5) |
   (((b * 31 + 127) / 255) | 0);
 
+/** An Indexed8 raster's palette: 256 entries stored as B, G, R, A (§7.1). */
+const PALETTE_BYTES = 1024;
+
 export function decodeRaster(r: Raster): RgbaImage {
   const n = r.width * r.height;
   const out = new Uint8ClampedArray(n * 4);
@@ -21,11 +24,11 @@ export function decodeRaster(r: Raster): RgbaImage {
   for (let i = 0; i < n; i++) {
     const o = i * 4;
     if (r.format === ImageFormat.Indexed8) {
-      const p = d[1024 + i]! * 4; // palette entry is B,G,R,A
-      out[o] = d[p + 2]!;
-      out[o + 1] = d[p + 1]!;
-      out[o + 2] = d[p]!;
-      out[o + 3] = d[p + 3]!;
+      const bgra = d[PALETTE_BYTES + i]! * 4;
+      out[o] = d[bgra + 2]!;
+      out[o + 1] = d[bgra + 1]!;
+      out[o + 2] = d[bgra]!;
+      out[o + 3] = d[bgra + 3]!;
       continue;
     }
     const stride = r.format === ImageFormat.RGB565A ? 3 : 2;
@@ -74,6 +77,8 @@ const ch = (k: number, c: number) => (k >>> (24 - 8 * c)) & 0xff;
 /**
  * Median-cut to ≤256 RGBA colours. Returns 1024-byte BGRA palette + one index per pixel.
  * Fully transparent pixels get palette entry 0 to themselves, so they never average into partial alpha.
+ *
+ * shortcut: rescans every box per split (~0.9 s for 100k colours), cache box ranges if it gets slow.
  */
 function quantize(px: Uint8ClampedArray): Uint8Array {
   const n = px.length / 4;
@@ -89,7 +94,6 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
   const clear = counts.has(0) ? 1 : 0;
   const colors = [...counts.keys()].filter((k) => k !== 0);
 
-  // shortcut: rescans every box per split (~0.9 s for 100k colours), cache box ranges if it gets slow.
   let boxes: number[][] = colors.length ? [colors] : [];
   while (boxes.length && boxes.length < 256 - clear) {
     let best = -1;
@@ -124,7 +128,7 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
     boxes = [...boxes.slice(0, best), box.slice(0, cut), box.slice(cut), ...boxes.slice(best + 1)];
   }
 
-  const out = new Uint8Array(1024 + n);
+  const out = new Uint8Array(PALETTE_BYTES + n);
   const palette: number[][] = boxes.map((box, i) => {
     const sum = [0, 0, 0, 0];
     let w = 0;
@@ -153,7 +157,7 @@ function quantize(px: Uint8ClampedArray): Uint8Array {
       }
       lookup.set(k, idx);
     }
-    out[1024 + i] = idx;
+    out[PALETTE_BYTES + i] = idx;
   }
   return out;
 }
