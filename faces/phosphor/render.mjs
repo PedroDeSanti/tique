@@ -66,8 +66,9 @@ function rom(c,s,x,y,col){const k=document.createElement("canvas");k.width=9*s.l
 
 // rows, top to bottom (panel 402 px)
 const V=new URLSearchParams(location.search).get("v"),LIN=V==="linhas"; // linhas: v2.1's terminal rows, v2.2's sizes
-// cmd1..cmd6: candidates for the line under the STATUS statusline (phosphor-cmdline.html); 0 = ":set fósforo=P1"
-const CMD=/^cmd\d$/.test(V)?+V[3]:0,C6=CMD===6,CX=CMD?12:8; // CX: candidates sit 4 px further in, clear of the corner glow; // cmd6: no line; the statusline drops to the bottom, inset from the corners
+// cmd1..cmd6: candidates for the line under the STATUS statusline (phosphor-cmdline.html); the shipped STATUS (bitmap) uses 5,
+// the [hh:mm:ss] ok log line the user picked. cmd6: no line; the statusline drops to the bottom, inset from the corners.
+const CMD=/^cmd\d$/.test(V)?+V[3]:5,C6=CMD===6,CX=12; // CX: 12, clear of the corner glow
 const TP=10,TD=9,SB=C6?362:352,SBH=22,CY=380,BL=C6?6:0,BR=C6?W-6:W,[PX1,PY1,TY,DY,PY2,OY]=LIN?[12,7,25,100,131,147]:[X0,18,40,118,154,C6?184:178];
 // time: 5x7 cells at 10 px (v2.1: 8), 249 px wide; one digit pool for all four Sprites
 set("dig_d",DIG.map(k=>[k,c=>cells(c,k,X0,TY,TP,TD,1,P.on)]),glow);
@@ -85,7 +86,6 @@ LAY.style.donut=BOX.donut_;
 const block=LIN?linhas:status;block();
 // the line under the statusline: static text in 9x15 bold, live parts as Sprites (a 9x15 digit pool) or a ROM Pair
 function cmdline(c){const t=s=>PR(c,s,CX,CY,P.on);
-  if(CMD===0)PR(c,":set fósforo=P1",8,CY,P.dim);
   if(CMD===1)PR(c,"-- INSERÇÃO --",CX,CY,P.dim);
   if(CMD===2){const x=CX+t(":wq");c.fillStyle=P.on;c.fillRect(x+2,CY+1,8,13)}
   if(CMD===3){t(":sleep");PR(c,"s",CX+9*9,CY,P.on)}
