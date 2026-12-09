@@ -27,5 +27,5 @@ export { errorMessage, FormatError } from './errors.ts';
 export { decodeRaster, encodeRaster, type RgbaImage } from './image.ts';
 export * from './model.ts';
 export { DataSource, dataSourceName } from './sources.ts';
-export { pictureMemory, ruleCrossing, validate, type Issue } from './validate.ts';
+export { pictureMemory, ruleCrossing, ruleLeavesPanel, validate, type Issue } from './validate.ts';
 export { widgetImages } from './widgets.ts';

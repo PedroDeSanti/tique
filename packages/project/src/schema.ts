@@ -1,6 +1,6 @@
 // The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
-import { DataSource } from '../../format/src/index.ts';
+import { DataSource, ruleLeavesPanel } from '../../format/src/index.ts';
 
 /** Current face.json schema version. */
 export const SCHEMA_VERSION = 1;
@@ -194,14 +194,6 @@ export const formatColor = (argb: number): string =>
   argb >>> 24 === 0xff
     ? `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`
     : `#${(argb >>> 0).toString(16).padStart(8, '0')}`;
-
-/**
- * §8.3 type 7: a flat stroke crossing the top/bottom edge boot-looped a watch. Conservatively, no
- * endpoint's stroke, at any slope, may leave rows 0–401. Only vendor Rules reused with their
- * geometry unchanged are exempt (the compiler checks that; 00066 and 00089 ship such diagonals).
- */
-export const ruleLeavesPanel = (y1: number, y2: number, thickness: number): boolean =>
-  Math.min(y1, y2) - (thickness >> 1) < 0 || Math.max(y1, y2) + ((thickness - 1) >> 1) >= 402;
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -22,6 +22,7 @@ import {
   PREVIEW_HEIGHT,
   PREVIEW_WIDTH,
   removeWidget,
+  ruleLeavesPanel,
   serialize,
   serializeEntry,
   setFaceId,
@@ -40,7 +41,6 @@ import {
 } from '../../format/src/index.ts';
 import {
   parseColor,
-  ruleLeavesPanel,
   sourceId,
   validateProject,
   type Align,

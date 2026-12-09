@@ -69,6 +69,15 @@ export function ruleCrossing(r: RuleWidget): 'flat' | 'upright' | null {
   return null;
 }
 
+/**
+ * §8.3 type 7: a flat stroke crossing the top/bottom edge boot-looped a watch. Conservatively, no
+ * endpoint's stroke, at any slope, may leave rows 0–401. Only vendor Rules reused with their
+ * geometry unchanged are exempt (the compiler checks that; 00066 and 00089 ship such diagonals).
+ */
+export const ruleLeavesPanel = (y1: number, y2: number, thickness: number): boolean =>
+  Math.min(y1, y2) - (thickness >> 1) < 0 ||
+  Math.max(y1, y2) + ((thickness - 1) >> 1) >= PANEL_HEIGHT;
+
 /** Container-level checks that only make sense on raw bytes (CRCs, packing). */
 function checkBytes(b: Uint8Array, issues: Issue[]): void {
   const err = (code: string, message: string) => {
