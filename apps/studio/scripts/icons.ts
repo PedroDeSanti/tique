@@ -29,7 +29,6 @@ export const ICONS: readonly string[] = [
   'Clock',
   'CloudArrowDown',
   'CornersOut',
-  'Crosshair',
   'Eye',
   'EyeSlash',
   'FileArrowUp',

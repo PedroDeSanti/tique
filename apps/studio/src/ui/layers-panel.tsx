@@ -1,17 +1,18 @@
 import { aod as aodStyle, type Face } from '@fit3/format';
 import type { Area } from '@fit3/render';
-import type { MouseEvent } from 'react';
+import { useId, type MouseEvent } from 'react';
 
 import { boxSize, layersOf, type Layer } from '@/lib/layers';
 import { layerThumbnail } from '@/lib/thumbnails';
 import { isLayerShown } from '@/lib/viewer-store';
 
 import { useShownStyle } from './hooks';
-import { Crosshair, Eye, EyeSlash, Stack } from './icons';
-import { PanelHeading } from './island';
+import { Eye, EyeSlash, Stack } from './icons';
+import { Hint, PanelHeading } from './island';
 import { LayerThumbnail } from './layer-thumbnail';
 import { Toggle } from './primitives/toggle';
 import { cn } from './primitives/utils';
+import { useLongPress } from './use-long-press';
 import { viewer, useViewer } from './viewer';
 
 const LAYER_TOGGLE =
@@ -29,19 +30,59 @@ function layerDetails(layer: Layer): string {
     .join(' · ');
 }
 
-/** Solo the layer on an Alt-click, instead of the click's own toggle. */
-function soloOnAltClick(index: number) {
-  return (event: MouseEvent) => {
-    if (!event.altKey) return;
-    event.preventDefault();
-    viewer.getState().toggleSolo(index);
+/**
+ * The eye that hides or shows a layer; an Alt-click or a long press shows that layer alone, and
+ * another shows every layer again.
+ */
+function LayerEye({
+  index,
+  name,
+  soloHintId,
+}: {
+  readonly index: number;
+  readonly name: string;
+  readonly soloHintId: string;
+}) {
+  const hidden = useViewer((s) => s.view.hiddenLayers.has(index));
+  const soloed = useViewer((s) => s.view.soloLayer === index);
+  const toggleSolo = () => viewer.getState().toggleSolo(index);
+  const longPress = useLongPress(toggleSolo);
+  const soloOnAltClick = (event: MouseEvent) => {
+    const soloing = event.altKey;
+    if (soloing) toggleSolo();
+    if (soloing || longPress.consumeClick()) event.preventDefault();
   };
+  return (
+    <Hint
+      label={hidden ? 'Show' : 'Hide'}
+      shortcut={soloed ? 'Alt-click to show all' : 'Alt-click to solo'}
+      side="right"
+    >
+      <Toggle
+        className={LAYER_TOGGLE}
+        aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
+        aria-describedby={soloHintId}
+        pressed={hidden}
+        {...longPress.handlers}
+        onClick={soloOnAltClick}
+        onPressedChange={() => viewer.getState().toggleHidden(index)}
+      >
+        {hidden ? <EyeSlash /> : <Eye />}
+      </Toggle>
+    </Hint>
+  );
 }
 
-function LayerRow({ face, layer }: { readonly face: Face; readonly layer: Layer }) {
+function LayerRow({
+  face,
+  layer,
+  soloHintId,
+}: {
+  readonly face: Face;
+  readonly layer: Layer;
+  readonly soloHintId: string;
+}) {
   const hovered = useViewer((s) => s.view.hoverLayer === layer.index);
-  const hidden = useViewer((s) => s.view.hiddenLayers.has(layer.index));
-  const soloed = useViewer((s) => s.view.soloLayer === layer.index);
   const shown = useViewer((s) => isLayerShown(s.view, layer.index));
   const fonts = useViewer((s) => s.fonts?.pack);
   const showsAod = useViewer((s) => s.preview.aod) && aodStyle(face) !== undefined;
@@ -68,38 +109,21 @@ function LayerRow({ face, layer }: { readonly face: Face; readonly layer: Layer 
           <span className="truncate text-[12px] text-muted-foreground">{layerDetails(layer)}</span>
         </span>
       </span>
-      <Toggle
-        className={LAYER_TOGGLE}
-        aria-label={`Solo ${name}`}
-        title="Show only this layer"
-        pressed={soloed}
-        onPressedChange={() => viewer.getState().toggleSolo(layer.index)}
-      >
-        <Crosshair />
-      </Toggle>
-      <Toggle
-        className={LAYER_TOGGLE}
-        aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
-        title="Hide or show (Alt-click to solo)"
-        pressed={hidden}
-        onClick={soloOnAltClick(layer.index)}
-        onPressedChange={() => viewer.getState().toggleHidden(layer.index)}
-      >
-        {hidden ? <EyeSlash /> : <Eye />}
-      </Toggle>
+      <LayerEye index={layer.index} name={name} soloHintId={soloHintId} />
     </li>
   );
 }
 
 /**
- * The shown style's layers, top first, each with a thumbnail of it alone and the buttons that
- * hide it or show it alone in the preview.
+ * The shown style's layers, top first, each with a thumbnail of it alone and the eye that hides
+ * it, or with an Alt-click or a long press shows it alone, in the preview.
  */
 export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
   const face = useViewer((s) => s.loaded?.face);
   const project = useViewer((s) => s.loaded?.project);
   const aod = useViewer((s) => s.preview.aod);
   const style = useShownStyle();
+  const soloHintId = useId();
   if (!style || !face) return null;
   const elements = aod ? project?.aod : project?.style;
   const layers = layersOf(
@@ -112,9 +136,12 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
       <PanelHeading aside={<span className="font-mono tabular-nums">{layers.length}</span>}>
         <Stack /> {aod ? 'AOD layers' : 'Layers'}
       </PanelHeading>
+      <p id={soloHintId} hidden>
+        Alt-click or long-press to show only this layer, and again to show every layer.
+      </p>
       <ol className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5" aria-label="Layers">
         {layers.toReversed().map((layer) => (
-          <LayerRow key={layer.index} face={face} layer={layer} />
+          <LayerRow key={layer.index} face={face} layer={layer} soloHintId={soloHintId} />
         ))}
       </ol>
     </div>
