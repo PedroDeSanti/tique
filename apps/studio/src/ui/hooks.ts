@@ -1,6 +1,6 @@
 /**
- * The viewer's clocks and watchers: the live clock, the animation, the folder poll, the dev font
- * pack, the keyboard and drops.
+ * The viewer's clocks and watchers: the live clock, the animation, the folder poll, the last face,
+ * the dev font pack, the keyboard and drops.
  *
  * @module
  */
@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 
 import { fetchDevFontPack } from '@/lib/fontpack';
 import { folderSignature } from '@/lib/folder';
+import { rememberFace, restoreLastFace } from '@/lib/last-face';
 import { playingAnimations } from '@/lib/layers';
 import { reloadFolder } from '@/lib/open';
 import { shownStyle } from '@/lib/viewer-store';
@@ -21,6 +22,9 @@ import { stepFrames, viewer, useViewer } from './viewer';
 import { zoomCommandFor } from './zoom-commands';
 
 const POLL_MS = 700;
+
+/** Without IndexedDB, as in some private windows, the viewer simply starts empty each time. */
+const withoutStorage = () => undefined;
 
 /** The current time, ticking every second while `live`; a fixed instant otherwise. */
 export function useNow(live: boolean): Date {
@@ -99,6 +103,17 @@ export function useFolderWatch(): void {
       clearTimeout(timer);
     };
   }, [handle, request]);
+}
+
+/** Opens the face last on screen when the page loads, and keeps each new face for next time. */
+export function useLastFace(): void {
+  const loaded = useViewer((s) => s.loaded);
+  useEffect(() => {
+    void restoreLastFace(viewer).catch(withoutStorage);
+  }, []);
+  useEffect(() => {
+    if (loaded) void rememberFace(loaded).catch(withoutStorage);
+  }, [loaded]);
 }
 
 /** Load the dev server's font pack once, if it has one. */

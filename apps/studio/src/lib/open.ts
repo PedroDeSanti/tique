@@ -47,14 +47,22 @@ export async function reloadFolder(
   }
 }
 
-export function openBinBytes(store: StoreApi<ViewerState>, name: string, bytes: Uint8Array) {
+/** Show the face in `bytes`, from a `.bin` or the stock catalogue as `source` says. */
+export function showBin(
+  store: StoreApi<ViewerState>,
+  source: Exclude<FaceSource, { kind: 'project' }>,
+  bytes: Uint8Array
+) {
   const request = store.getState().begin();
   try {
-    store.getState().show(request, binLoaded({ kind: 'bin', name }, bytes));
+    store.getState().show(request, binLoaded(source, bytes));
   } catch (e) {
-    store.getState().fail(request, [`${name} (${bytes.length} bytes): ${errorMessage(e)}`]);
+    store.getState().fail(request, [`${source.name} (${bytes.length} bytes): ${errorMessage(e)}`]);
   }
 }
+
+export const openBinBytes = (store: StoreApi<ViewerState>, name: string, bytes: Uint8Array) =>
+  showBin(store, { kind: 'bin', name }, bytes);
 
 /** Fetch stock face `id` through the dev proxy and show it. */
 export async function openStock(store: StoreApi<ViewerState>, id: number, name = '') {

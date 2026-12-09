@@ -10,6 +10,7 @@ import {
   useDevFontPack,
   useDropOpen,
   useFolderWatch,
+  useLastFace,
   useNow,
   useShortcuts,
 } from './hooks';
@@ -56,6 +57,7 @@ export function App() {
   const dragging = useDropOpen();
   useAnimation();
   useFolderWatch();
+  useLastFace();
   useDevFontPack();
   const phone = usePhoneLayout();
   const viewport = useViewport({ content: BODY, insets: phone ? PHONE_INSETS : DESK_INSETS });

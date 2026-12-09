@@ -10,6 +10,12 @@ import { repoDevApi } from './server/dev-api.ts';
 
 const REPO_ROOT = join(import.meta.dirname, '../..');
 
+/**
+ * The browser tests run in the installed Google Chrome: Playwright's own Chromium build crashes the
+ * page when a folder handle is stored in IndexedDB, which the viewer does to reopen the last face.
+ */
+const TEST_BROWSER_CHANNEL = 'chrome';
+
 /** The browser tests' viewport, as large as the page that holds their iframe so it is not scaled. */
 const BROWSER_VIEWPORT = { width: 1440, height: 900 } as const;
 
@@ -43,7 +49,10 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright({ contextOptions: { viewport: BROWSER_VIEWPORT } }),
+            provider: playwright({
+              launchOptions: { channel: TEST_BROWSER_CHANNEL },
+              contextOptions: { viewport: BROWSER_VIEWPORT },
+            }),
             viewport: BROWSER_VIEWPORT,
             instances: [{ browser: 'chromium' }],
           },
