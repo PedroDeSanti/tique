@@ -46,7 +46,6 @@ const T=(c,s,x,y,col,o)=>r1?stext(c,s,x,y-1,col,o):text(c,"f6x10",s,x,y,col,o);
 // v2.1: labels and date bigger (wrist test: only the time read)
 const LB=(c,s,x,y)=>r1?stext(c,s,x,y-2,P.on,{size:11}):text(c,"f6x13b",s,x,y-2,P.on);
 const D2=(c,s,x,y)=>r1?stext(c,s,x,y-3,P.on,{size:20,ls:2}):text(c,"f6x10",s,x,y,P.on,{s:2,ls:1});
-const BIG=(c,s,x,y)=>r1?stext(c,s,x,y-4,P.on,{size:24,ls:1}):text(c,"f6x13b",s,x,y,P.on,{s:2,ls:1});
 const prompt=(c,x,y,cmd)=>{x+=T(c,"santi@fit3",x,y,P.dim);return x+T(c,":~$ "+cmd,x,y,P.on)};
 const newC=()=>{const k=document.createElement("canvas");k.width=W;k.height=H;const c=k.getContext("2d");c.imageSmoothingEnabled=false;return c};
 // draw, optionally cut by scanlines (only the donut sits under them), then the gallery's own bloom + vignette.
@@ -66,15 +65,13 @@ let CX=0;
 set("bg",[["",c=>{
   prompt(c,18,24,"date");prompt(c,18,132,"./donut");CX=prompt(c,18,${ROW0+3*PITCH+6},"");
   ["hr","steps","batt"].forEach((k,i)=>{const y=${ROW0}+i*${PITCH};LB(c,k,18,y);T(c,"[",54,y,P.on);T(c,"]",120,y,P.on)});
-  T(c,"bpm",${SX},${ROW0},P.on)}]],glow);
+  T(c,"bpm",${SX},${ROW0},P.on);T(c,"%",${SX},${ROW0+2*PITCH},P.on)}]],glow); // battery digits: build.ts, from the ROM font
 set("hour_d",DIG.map(d=>[d,c=>cellsAt(c,d,18,42,1,P.on)]),glow);
 set("min_d",DIG.map(d=>[d,c=>cellsAt(c,d,130,42,1,P.on)]),glow);
 set("colon",[["",c=>cellsAt(c,":",114,42,1,P.on)]],glow);
 set("weekday_",DAYS.map((s,i)=>[i,c=>D2(c,s,18,${DATE_Y})]),glow);
 set("day_d",DIG.map(d=>[d,c=>D2(c,d,18+4*${DADV},${DATE_Y})]),glow);
 set("month_",MON.map((s,i)=>[i,c=>D2(c,s,18+7*${DADV},${DATE_Y})]),glow);
-// battery %: Sprite 37 x101; the firmware shows frame floor(value*(n-1)/100), so frame n = n %
-set("batv_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),c=>BIG(c,n+"%",${VX},${ROW0+2*PITCH}-9)]),glow);
 set("bar_",[...Array(11)].map((_,n)=>[String(n).padStart(2,"0"),c=>{let x=60;if(n)x+=T(c,"#".repeat(n),x,${ROW0},P.on);if(n<10)T(c,".".repeat(10-n),x,${ROW0},P.faint)}]),glow);
 set("num_",[...DIG.map(d=>["d"+d,d]),["dot","."],["k","k"],["pct","%"]].map(([k,ch])=>[k,c=>T(c,ch,${VX},${ROW0},P.on)]),glow);
 DONUT.S=98; // 83 % of the gallery's 118: same glyph grid and ramp, a smaller ring
@@ -255,20 +252,6 @@ function layout(B) {
           `year ${['thousands', 'hundreds', 'tens', 'units'][i]}`,
           'day_d{}.png'
         )
-      ),
-      sp(
-        'battery',
-        B.batv_,
-        0,
-        0,
-        'batv_{000..100}.png',
-        fr(
-          'batv_{}.png',
-          [...Array(101)].map((_, n) => String(n).padStart(3, '0'))
-        ),
-        37,
-        'battery %',
-        { note: 'frame = floor(value*(101-1)/100) = value (emulator)' }
       ),
       bar(0, 41, 'heart rate', '(hr-40)/120'),
       bar(1, 29, 'steps', 'steps/10000'),

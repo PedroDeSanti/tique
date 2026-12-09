@@ -141,12 +141,14 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
     .map((w) => (w.type === WidgetType.Pair ? w : fail('expected a Pair')));
   // Align code 1 → origin at record 0 (the full-panel bg, so panel coordinates) and
   // left-justified text (§8.2). v1 kept 00069's code 0, which centres: steps drifted right.
+  // +1: emulator showed the ROM-font baseline 1 px above the labels
+  const valueY = (bar: string) => Math.round(rowCentre(at(bar)) - VALUE_PX * (0.22 + 0.71 / 2)) + 1;
   const place = (p: PairWidget, bar: string, width: number, numberFormat: number) =>
     Object.assign(p, {
       alignCode: 1,
       alignTarget: 0,
       x: VALUE_X,
-      y: Math.round(rowCentre(at(bar)) - VALUE_PX * (0.22 + 0.71 / 2)) + 1, // +1: emulator showed the ROM-font baseline 1 px above the labels
+      y: valueY(bar),
       width,
       height: 21,
       color: GREEN,
@@ -216,17 +218,38 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
     return encodeRaster(patch, ImageFormat.Indexed8);
   };
   // Battery % (v2.1): Sprite 37 ×101, frame n = n % (the emulator shows frame floor(value*(n-1)/100)).
-  // Same opaque Indexed8 patches as the donut: a fifth of RGB565+A's size for 101 frames.
-  const battery = at('battery');
-  const batFrames = [...Array(101).keys()].map((n) =>
-    opaque(battery, png(`batv_${String(n).padStart(3, '0')}.png`))
-  );
+  // Its digits are the ROM's own Roboto 16 glyphs (rom-digits.ts) in the same box the Pair would
+  // use, so they match HR and steps in height, baseline and weight; '%' is baked into bg like 'bpm'.
+  // RGB565+A like the other small Sprites (27×21: 1.7 KB a frame); an Indexed8 patch requantised the dithered bg.
+  const rom = png('../rom16_digits.png');
+  const battery = { x: VALUE_X, y: valueY('bar_batt'), w: 27, h: rom.height };
+  const batFrames = [...Array(101).keys()].map((n) => {
+    const art = blank(battery.w, battery.h);
+    art.data.fill(0);
+    // straight copy (blit would premultiply onto the transparent canvas and dim the edges)
+    String(n)
+      .split('')
+      .forEach((ch, i) => {
+        for (let row = 0; row < rom.height; row++)
+          art.data.set(
+            rom.data.subarray(
+              (row * rom.width + Number(ch) * 9) * 4,
+              (row * rom.width + Number(ch) * 9 + 9) * 4
+            ),
+            (row * art.width + i * 9) * 4
+          );
+      });
+    return rgb565a(art);
+  });
   const firstBat = appendImages(style, batFrames);
-  sprite(
-    'battery',
-    37,
-    batFrames.map((_, i) => firstBat + i)
-  );
+  addWidget(style, {
+    type: WidgetType.Sprite,
+    source: 37,
+    globalIndex: 0,
+    x: battery.x,
+    y: battery.y,
+    frames: batFrames.map((_, i) => firstBat + i),
+  } satisfies SpriteWidget);
   const donut = at('donut');
   const donutFrames = [...Array(36).keys()].map((i) =>
     opaque(donut, png(`donut_${String(i).padStart(3, '0')}.png`))
