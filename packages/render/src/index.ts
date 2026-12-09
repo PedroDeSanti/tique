@@ -11,6 +11,7 @@ import {
   PANEL_WIDTH,
   styles,
   WidgetType,
+  type AnimationWidget,
   type ArcWidget,
   type CompWidget,
   type Face,
@@ -78,6 +79,8 @@ export interface RenderOptions {
   goals?: Partial<Goals>;
   /** Animation step: Animation widgets show frame `animFrame % frames`. Default 0. */
   animFrame?: number;
+  /** Playback time: each Animation widget steps by its own `periodMs`. Overrides `animFrame`. */
+  elapsedMs?: number;
   /** ROM fonts (see tools/emu/extract_fonts.py). Without it text uses a block-letter stand-in. */
   fonts?: FontPack;
   /** Locale table to take dictionary strings from ("en" → font_en.bin). Default "en", else the first table. */
@@ -362,7 +365,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     },
     [WidgetType.Animation]: (wd) =>
       wd.frames.length
-        ? image(style.images[wd.frames[(opts.animFrame ?? 0) % wd.frames.length]!], wd.x, wd.y)
+        ? image(style.images[wd.frames[animationFrame(wd, opts)]!], wd.x, wd.y)
         : null,
     [WidgetType.Pair]: (wd, i) => {
       const number = value(wd.source);
@@ -473,6 +476,18 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     approximate,
     boxes,
   };
+}
+
+/** The frame Animation `wd` shows: `elapsedMs` in its own periods when given, else `animFrame`. */
+export function animationFrame(
+  wd: AnimationWidget,
+  opts: Pick<RenderOptions, 'animFrame' | 'elapsedMs'>
+): number {
+  const periods =
+    opts.elapsedMs === undefined
+      ? (opts.animFrame ?? 0)
+      : Math.floor(opts.elapsedMs / Math.max(1, wd.periodMs));
+  return periods % wd.frames.length;
 }
 
 function toRgba(ctx: Ctx): Uint8ClampedArray {

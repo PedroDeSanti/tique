@@ -8,13 +8,15 @@ import {
   DataSource,
   ImageFormat,
   WidgetType,
+  type AnimationWidget,
   type Face,
   type StyleEntry,
   type Widget,
 } from '../../format/src/index.ts';
-import { render } from '../src/index.ts';
+import { animationFrame, render } from '../src/index.ts';
 
 const RED = 0xf800;
+const GREEN = 0x07e0;
 const raster = (w: number, h: number, c: number) => ({
   width: w,
   height: h,
@@ -25,17 +27,28 @@ const raster = (w: number, h: number, c: number) => ({
 });
 const base = { source: 0, globalIndex: 0 };
 
-function face(widgets: Widget[]): Face {
+function face(widgets: Widget[], images = [raster(4, 4, RED)]): Face {
   const style: StyleEntry = {
     kind: 'style',
     path: './x/style0.bin',
     fontCount: 0,
     fontWordRest: 0,
     widgets,
-    images: [raster(4, 4, RED)],
+    images,
   };
   return { version: 4, headerReserved: new Uint8Array(14), entries: [style] };
 }
+
+const animation = (x: number, periodMs: number): AnimationWidget => ({
+  ...base,
+  type: WidgetType.Animation,
+  x,
+  y: 0,
+  mode: 0,
+  repeat: 0,
+  periodMs,
+  frames: [0, 1],
+});
 
 const ALIGN_TOP_MID = 2;
 const ALIGN_TOP_RIGHT = 3;
@@ -208,5 +221,18 @@ describe('render() on a synthetic face', () => {
       null,
       { x1: 113, y1: 1, x2: 142, y2: 12 },
     ]);
+  });
+
+  it('steps each Animation by its own period when given the elapsed time', () => {
+    const fast = animation(0, 100);
+    const slow = animation(10, 250);
+    const redThenGreen = face([fast, slow], [raster(4, 4, RED), raster(4, 4, GREEN)]);
+
+    expect(animationFrame(fast, { elapsedMs: 120 })).toBe(1);
+    expect(animationFrame(slow, { elapsedMs: 120 })).toBe(0);
+    expect(animationFrame(fast, { animFrame: 3 })).toBe(1);
+    expect(animationFrame(fast, { animFrame: 3, elapsedMs: 0 })).toBe(0);
+    const out = render(redThenGreen, { elapsedMs: 120 });
+    expect([px(out, 0, 0), px(out, 10, 0)]).toEqual([GREEN, RED]);
   });
 });
