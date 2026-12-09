@@ -22,8 +22,13 @@ import { PreviewPanel } from './preview-panel';
 import { Badge } from './primitives/badge';
 import { TooltipProvider } from './primitives/tooltip';
 import { Sidebar } from './sidebar';
+import { useViewport } from './use-viewport';
 import { useViewer } from './viewer';
+import { ViewportStage } from './viewport-stage';
 import { WatchCanvas } from './watch-canvas';
+
+/** The stage's edges the floating panels cover on a desktop. */
+const DESKTOP_INSETS = { top: 64, right: 320, bottom: 72, left: 320 } as const;
 
 const SOURCE_KIND = { project: 'Project folder', bin: '.bin file', stock: 'Stock face' } as const;
 
@@ -134,14 +139,14 @@ export function App() {
   const preview = useViewer((s) => s.preview);
   const fonts = useViewer((s) => s.fonts);
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
-  const zoom = useViewer((s) => s.view.zoom);
   const problems = useViewer((s) => s.problems);
   const now = useNow(preview.live);
   const dragging = useDropOpen();
   useAnimation();
   useFolderWatch();
   useDevFontPack();
-  useShortcuts();
+  const viewport = useViewport({ content: BODY, insets: DESKTOP_INSETS });
+  useShortcuts(viewport);
 
   const out = loaded ? renderSafely(loaded.face, renderOptions(preview, fonts, now)) : undefined;
   const result = typeof out === 'object' ? out : undefined;
@@ -150,26 +155,24 @@ export function App() {
   return (
     <TooltipProvider>
       <main className="fixed inset-0 overflow-hidden bg-background">
-        <div className="absolute inset-0 overflow-auto">
-          <div className="flex min-h-full min-w-full items-center justify-center px-[340px] pt-16 pb-[68px]">
-            {result ? (
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex h-5 items-center font-mono text-[11px] text-muted-foreground tabular-nums">
-                  <PixelReadout result={result} zoomLabel={`${zoom}×`} />
-                </div>
-                <div style={{ width: BODY.width * zoom, height: BODY.height * zoom }}>
-                  <div className="origin-top-left" style={{ transform: `scale(${zoom})` }}>
-                    <WatchCanvas result={result} outline={outline} scale={zoom} />
-                  </div>
-                </div>
-              </div>
-            ) : typeof out === 'string' ? (
+        {result ? (
+          <>
+            <ViewportStage controls={viewport} content={BODY}>
+              <WatchCanvas result={result} outline={outline} scale={viewport.view?.scale ?? 1} />
+            </ViewportStage>
+            <div className="pointer-events-none absolute top-6 left-1/2 flex h-5 -translate-x-1/2 items-center font-mono text-[11px] text-muted-foreground tabular-nums">
+              <PixelReadout result={result} />
+            </div>
+          </>
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center p-4">
+            {typeof out === 'string' ? (
               <p className="text-[13px] text-destructive">The renderer failed: {out}</p>
             ) : (
               <EmptyStage />
             )}
           </div>
-        </div>
+        )}
 
         <TitleIsland />
         <StatusIsland result={result} />
@@ -181,7 +184,7 @@ export function App() {
               clock={previewClock(preview, now)}
             />
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
-              <Playback />
+              <Playback viewport={viewport} />
             </div>
           </>
         ) : null}

@@ -11,8 +11,6 @@ import type { Project } from '@fit3/project';
 import type { FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import { BODY } from './device';
-
 export type FaceSource =
   | { readonly kind: 'project'; readonly name: string; readonly handle: FileSystemDirectoryHandle }
   | { readonly kind: 'bin'; readonly name: string }
@@ -50,10 +48,7 @@ export interface Preview {
   readonly playing: boolean;
 }
 
-export type Zoom = 1 | 2 | 3;
-
 export interface View {
-  readonly zoom: Zoom;
   /** Black out the panel's rounded corners. */
   readonly mask: boolean;
   /** Draw the pixel grid (at 3×). */
@@ -97,8 +92,6 @@ export interface ViewerState {
   readonly setFonts: (fonts: Fonts) => void;
 }
 
-const ISLANDS_HEIGHT = 196;
-
 /** The preview a fresh viewer starts with: the emulator's defaults, plus a steps goal. */
 export const DEFAULT_PREVIEW: Preview = {
   aod: false,
@@ -117,7 +110,6 @@ export function createViewerStore(): StoreApi<ViewerState> {
     problems: [],
     preview: DEFAULT_PREVIEW,
     view: {
-      zoom: 2,
       mask: false,
       grid: true,
       activeArea: false,
@@ -160,12 +152,6 @@ export function createViewerStore(): StoreApi<ViewerState> {
     },
     setFonts: (fonts) => set({ fonts }),
   }));
-}
-
-/** The largest zoom at which the watch and the islands above and below it fit `height` px. */
-export function fitZoom(height: number): Zoom {
-  const fits = (zoom: Zoom) => BODY.height * zoom + ISLANDS_HEIGHT <= height;
-  return fits(3) ? 3 : fits(2) ? 2 : 1;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

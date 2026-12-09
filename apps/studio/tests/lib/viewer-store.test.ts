@@ -5,7 +5,6 @@ import {
   clockOf,
   createViewerStore,
   DEFAULT_PREVIEW,
-  fitZoom,
   renderOptions,
   shownStyle,
   type Loaded,
@@ -117,16 +116,10 @@ describe('renderOptions', () => {
   });
 });
 
-describe('clockOf and fitZoom', () => {
+describe('clockOf', () => {
   test('clockOf wraps around midnight', () => {
     expect(clockOf(0)).toBe('00:00:00');
     expect(clockOf(86399)).toBe('23:59:59');
     expect(clockOf(86400 + 61)).toBe('00:01:01');
-  });
-
-  test('fitZoom takes the largest zoom that fits the window', () => {
-    expect(fitZoom(1000)).toBe(1);
-    expect(fitZoom(1300)).toBe(2);
-    expect(fitZoom(1800)).toBe(3);
   });
 });

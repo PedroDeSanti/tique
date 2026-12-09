@@ -13,12 +13,13 @@ import { fetchDevFontPack } from '@/lib/fontpack';
 import { folderSignature } from '@/lib/folder';
 import { playingAnimations } from '@/lib/layers';
 import { reloadFolder } from '@/lib/open';
-import { shownStyle, type Zoom } from '@/lib/viewer-store';
+import { shownStyle } from '@/lib/viewer-store';
 
 import { openDropped } from './open-files';
+import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
 
-const ZOOMS = { '1': 1, '2': 2, '3': 3 } as const satisfies Record<string, Zoom>;
+const KEY_ZOOM_FACTOR = 1.25;
 
 const POLL_MS = 700;
 
@@ -113,32 +114,64 @@ export function useDevFontPack(): void {
   }, []);
 }
 
-/** Space plays, arrows step, 1–3 zoom, A, M, O and G toggle the AOD, mask, active area and grid. */
-export function useShortcuts(): void {
+const isTyping = (event: KeyboardEvent) =>
+  event.target instanceof Element &&
+  event.target.closest('input, textarea, [role="slider"], [contenteditable="true"]') !== null;
+
+/** What a key does to the viewer, or `false` when it does nothing. */
+function keyAction(key: string, viewport: ViewportControls): (() => void) | false {
+  const s = viewer.getState();
+  const actions: Record<string, () => void> = {
+    arrowright: () => stepFrames(1),
+    arrowleft: () => stepFrames(-1),
+    '0': viewport.fit,
+    '1': () => viewport.zoomTo(1),
+    '2': () => viewport.zoomTo(2),
+    '3': () => viewport.zoomTo(3),
+    '+': () => viewport.zoomBy(KEY_ZOOM_FACTOR),
+    '=': () => viewport.zoomBy(KEY_ZOOM_FACTOR),
+    '-': () => viewport.zoomBy(1 / KEY_ZOOM_FACTOR),
+    a: () => s.setPreview({ aod: !s.preview.aod }),
+    m: () => s.setView({ mask: !s.view.mask }),
+    g: () => s.setView({ grid: !s.view.grid }),
+    o: () => s.setView({ activeArea: !s.view.activeArea }),
+  };
+  return actions[key] ?? false;
+}
+
+const togglePlaying = () => {
+  const s = viewer.getState();
+  s.setPreview({ playing: !s.preview.playing });
+};
+
+/**
+ * Space plays (unless it was held to drag the view), arrows step, 0 fits, 1–3, + and − zoom, and
+ * A, M, G and O toggle the AOD, mask, grid and active area.
+ */
+export function useShortcuts(viewport: ViewportControls): void {
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('input, textarea, [role="slider"], [contenteditable="true"]')
-      )
-        return;
-      const s = viewer.getState();
+    const ignored = (event: KeyboardEvent) =>
+      event.metaKey || event.ctrlKey || event.altKey || isTyping(event);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (ignored(event)) return;
       const key = event.key.toLowerCase();
-      if (key === ' ') s.setPreview({ playing: !s.preview.playing });
-      else if (key === 'arrowright') stepFrames(1);
-      else if (key === 'arrowleft') stepFrames(-1);
-      else if (key === '1' || key === '2' || key === '3') s.setView({ zoom: ZOOMS[key] });
-      else if (key === 'a') s.setPreview({ aod: !s.preview.aod });
-      else if (key === 'm') s.setView({ mask: !s.view.mask });
-      else if (key === 'g') s.setView({ grid: !s.view.grid });
-      else if (key === 'o') s.setView({ activeArea: !s.view.activeArea });
-      else return;
+      const action = key === ' ' ? () => undefined : keyAction(key, viewport);
+      if (!action) return;
       event.preventDefault();
+      action();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== ' ' || ignored(event) || viewport.spaceDragged()) return;
+      event.preventDefault();
+      togglePlaying();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [viewport]);
 }
 
 /** Open a folder or `.bin` dropped anywhere on the page; `true` while something is dragged over it. */

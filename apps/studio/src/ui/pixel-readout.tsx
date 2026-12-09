@@ -10,19 +10,13 @@ function rgbAt(rgba: Uint8ClampedArray, offset: number): number {
   return (red << 16) | (green << 8) | blue;
 }
 
-/** The hovered panel pixel's coordinates and colour, or the panel's size and the zoom. */
-export function PixelReadout({
-  result,
-  zoomLabel,
-}: {
-  readonly result: RenderResult;
-  readonly zoomLabel: string;
-}) {
+/** The hovered panel pixel's coordinates and colour, or the panel's size. */
+export function PixelReadout({ result }: { readonly result: RenderResult }) {
   const pixel = useViewer((s) => s.view.pixel);
   if (!pixel)
     return (
       <span data-testid="readout">
-        {PANEL_WIDTH} × {PANEL_HEIGHT} · {zoomLabel}
+        {PANEL_WIDTH} × {PANEL_HEIGHT}
       </span>
     );
   const index = pixel.y * PANEL_WIDTH + pixel.x;

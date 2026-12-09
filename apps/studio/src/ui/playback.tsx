@@ -1,7 +1,6 @@
 import { animationFrame } from '@fit3/render';
 
 import { leadAnimation } from '@/lib/layers';
-import type { Zoom } from '@/lib/viewer-store';
 
 import { useShownStyle } from './hooks';
 import {
@@ -16,15 +15,14 @@ import {
 } from './icons';
 import { Hint, Island, IslandButton, IslandSeparator } from './island';
 import { Toggle } from './primitives/toggle';
-import { ToggleGroup, ToggleGroupItem } from './primitives/toggle-group';
+import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
-
-const ZOOMS: readonly Zoom[] = [1, 2, 3];
+import { ZoomControls } from './zoom-controls';
 
 const TOGGLE = 'h-9 min-w-9 rounded-[10px] data-[state=on]:bg-accent';
 
 /** The bottom island: animation transport, zoom, corner mask, active area, pixel grid and AOD. */
-export function Playback() {
+export function Playback({ viewport }: { readonly viewport: ViewportControls }) {
   const preview = useViewer((s) => s.preview);
   const view = useViewer((s) => s.view);
   const lead = leadAnimation(useShownStyle());
@@ -59,27 +57,7 @@ export function Playback() {
           : 'no animation'}
       </span>
       <IslandSeparator />
-      <ToggleGroup
-        type="single"
-        aria-label="Zoom"
-        value={String(view.zoom)}
-        onValueChange={(v) => {
-          const zoom = ZOOMS.find((z) => String(z) === v);
-          if (zoom) s.setView({ zoom });
-        }}
-        className="gap-0.5"
-      >
-        {ZOOMS.map((z) => (
-          <ToggleGroupItem
-            key={z}
-            value={String(z)}
-            className={`${TOGGLE} font-mono text-[12px]`}
-            aria-label={`${z}×`}
-          >
-            {z}×
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <ZoomControls controls={viewport} />
       <IslandSeparator />
       <Hint label="Rounded-corner mask" shortcut="M">
         <Toggle

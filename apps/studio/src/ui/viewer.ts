@@ -7,10 +7,9 @@
 import { useStore } from 'zustand';
 
 import { leadAnimation } from '@/lib/layers';
-import { createViewerStore, fitZoom, shownStyle, type ViewerState } from '@/lib/viewer-store';
+import { createViewerStore, shownStyle, type ViewerState } from '@/lib/viewer-store';
 
 export const viewer = createViewerStore();
-viewer.getState().setView({ zoom: fitZoom(window.innerHeight) });
 
 export function useViewer<T>(select: (state: ViewerState) => T): T {
   return useStore(viewer, select);
