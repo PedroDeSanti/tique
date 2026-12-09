@@ -25,6 +25,7 @@ import { radiusMask } from './mask-radius.ts';
 import { drawRect } from './rect.ts';
 import { drawLabel, type LvFont } from './text.ts';
 
+export type { Area } from './core.ts';
 export type { FontPack, PackFont } from './font.ts';
 
 /** Live data shown by the face. `null` means "no data" (the firmware draws "--"). */
@@ -82,6 +83,11 @@ export interface RenderResult {
   rgb565: Uint16Array;
   /** Why the output is not firmware-exact, if it is not (missing fonts, unsupported features). Empty = exact path. */
   approximate: string[];
+  /**
+   * Per widget index: the inclusive panel box it was laid out in, the same one later records align against (image
+   * rectangle before rotation, label box, arc or bar box). `null` for Rule, Complication, inert types and missing images.
+   */
+  boxes: (Area | null)[];
 }
 
 const DEFAULT_VALUES: Values = {
@@ -440,6 +446,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     rgba: toRgba(ctx),
     rgb565: ctx.buf,
     approximate,
+    boxes,
   };
 }
 

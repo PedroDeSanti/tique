@@ -120,4 +120,87 @@ describe('render() on a synthetic face', () => {
     );
     expect(out.approximate).toEqual(['widget 0: type 9 is not drawn']);
   });
+
+  it('returns the box each widget was drawn into, aligned boxes included', () => {
+    const out = render(
+      face([
+        {
+          ...base,
+          type: WidgetType.Static,
+          x: 10,
+          y: 20,
+          alignCode: 0,
+          alignTarget: 0,
+          image: 0,
+          interaction: 0,
+        },
+        // top-right of widget 0, then top-middle of that one
+        {
+          ...base,
+          type: WidgetType.Static,
+          x: 2,
+          y: 5,
+          alignCode: 3,
+          alignTarget: 0,
+          image: 0,
+          interaction: 0,
+        },
+        {
+          ...base,
+          type: WidgetType.Static,
+          x: 0,
+          y: 4,
+          alignCode: 2,
+          alignTarget: 1,
+          image: 0,
+          interaction: 0,
+        },
+        {
+          ...base,
+          type: WidgetType.Rule,
+          x1: 0,
+          y1: 0,
+          x2: 9,
+          y2: 0,
+          color: -1,
+          thickness: 2,
+          rounded: 0,
+        },
+        {
+          ...base,
+          type: WidgetType.Static,
+          x: 0,
+          y: 0,
+          alignCode: 0,
+          alignTarget: 0,
+          image: 7,
+          interaction: 0,
+        },
+        { ...base, type: WidgetType.Inert8 },
+        {
+          ...base,
+          type: WidgetType.Pair,
+          x: 0,
+          y: 1,
+          width: 30,
+          height: 12,
+          alignCode: 2,
+          alignTarget: 3, // a Rule has no box: aligned against the panel
+          color: -1,
+          font: 0,
+          numberFormat: 0,
+          dictionaryBase: 0xffff,
+        },
+      ])
+    );
+    expect(out.boxes).toEqual([
+      { x1: 10, y1: 20, x2: 13, y2: 23 },
+      { x1: 12, y1: 25, x2: 15, y2: 28 },
+      { x1: 12, y1: 29, x2: 15, y2: 32 },
+      null,
+      null,
+      null,
+      { x1: 113, y1: 1, x2: 142, y2: 12 },
+    ]);
+  });
 });
