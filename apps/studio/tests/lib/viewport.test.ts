@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
 import {
-  CRISP_MIN_SCALE,
-  crispScale,
-  onDevicePixels,
   fitViewport,
   keepOnStage,
   MAX_SCALE,
@@ -93,24 +90,5 @@ describe('the viewport math', () => {
     const mouseWheel = wheelIntent({ ...PLAIN_WHEEL, deltaY: -100, metaKey: true }, STAGE);
     expect(trackpadPinch).toEqual({ kind: 'zoom', factor: Math.exp(0.1) });
     expect(mouseWheel).toEqual({ kind: 'zoom', factor: Math.exp(0.25) });
-  });
-});
-
-const isWholeDevicePixels = (cssPixels: number, ratio: number) =>
-  Math.abs(cssPixels * ratio - Math.round(cssPixels * ratio)) < 1e-9;
-
-describe('crisp drawing', () => {
-  test('rounds a zoom from the crisp zoom to whole device pixels per content pixel', () => {
-    const ratio = 2.625;
-    expect(isWholeDevicePixels(crispScale(7.3, ratio), ratio)).toBe(true);
-    expect(crispScale(CRISP_MIN_SCALE - 0.3, ratio)).toBe(CRISP_MIN_SCALE - 0.3);
-  });
-
-  test('puts the corner on a device pixel and keeps the scale', () => {
-    const ratio = 2.625;
-    const view = onDevicePixels({ scale: 7.3, x: 10.17, y: -3.41 }, ratio);
-    expect(view.scale).toBe(7.3);
-    expect(isWholeDevicePixels(view.x, ratio)).toBe(true);
-    expect(isWholeDevicePixels(view.y, ratio)).toBe(true);
   });
 });

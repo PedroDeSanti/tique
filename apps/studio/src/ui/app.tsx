@@ -2,6 +2,7 @@ import { errorMessage } from '@fit3/format';
 import { render, type RenderResult } from '@fit3/render';
 
 import { BODY } from '@/lib/device';
+import { drawsPixelsAt } from '@/lib/pixel-grid';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';
@@ -19,7 +20,7 @@ import { TooltipProvider } from './primitives/tooltip';
 import { usePhoneLayout } from './use-media-query';
 import { useViewport } from './use-viewport';
 import { useViewer } from './viewer';
-import { PixelGridLayer } from './pixel-grid-layer';
+import { PixelView } from './pixel-view';
 import { ViewportStage } from './viewport-stage';
 import { WatchCanvas } from './watch-canvas';
 
@@ -47,6 +48,8 @@ export function App() {
   const fonts = useViewer((s) => s.fonts);
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
   const grid = useViewer((s) => s.view.grid);
+  const mask = useViewer((s) => s.view.mask);
+  const activeArea = useViewer((s) => s.view.activeArea);
   const hiddenLayers = useViewer((s) => s.view.hiddenLayers);
   const soloLayer = useViewer((s) => s.view.soloLayer);
   const layerView = { hiddenLayers, soloLayer };
@@ -74,7 +77,15 @@ export function App() {
           <ViewportStage
             controls={viewport}
             content={BODY}
-            screen={grid && viewport.view ? <PixelGridLayer view={viewport.view} /> : null}
+            screen={
+              viewport.view && drawsPixelsAt(viewport.view.scale) ? (
+                <PixelView
+                  face={result}
+                  view={viewport.view}
+                  marks={{ grid, mask, activeArea, outline }}
+                />
+              ) : null
+            }
           >
             <WatchCanvas result={result} outline={outline} />
           </ViewportStage>

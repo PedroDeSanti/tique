@@ -4,10 +4,8 @@
  * @module
  */
 
-import { CRISP_MIN_SCALE } from './viewport';
-
-/** The zoom from which the pixel grid shows, as in Photoshop; pixels are drawn crisp from there. */
-export const GRID_MIN_SCALE = CRISP_MIN_SCALE;
+/** The zoom, in screen pixels per panel pixel, from which the pixel grid shows, as in Photoshop. */
+export const GRID_MIN_SCALE = 6;
 
 /** The zoom at which the pixel grid has faded in to full strength. */
 const GRID_FULL_SCALE = 12;
@@ -27,3 +25,6 @@ export function gridOpacity(scale: number): number {
   const strength = GRID_FIRST_STRENGTH + (1 - GRID_FIRST_STRENGTH) * progress;
   return GRID_FULL_OPACITY * strength;
 }
+
+/** Whether the app draws the panel's pixels itself at `scale`, instead of the browser scaling them. */
+export const drawsPixelsAt = (scale: number) => scale >= GRID_MIN_SCALE;

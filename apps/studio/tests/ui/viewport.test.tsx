@@ -48,9 +48,9 @@ function wheel(at: ScreenPoint, init: WheelEventInit) {
 
 const RIGHT_BUTTON = 2;
 
-const grid = () => document.querySelector('[data-testid="pixel-grid"]');
+const pixelView = () => document.querySelector('[data-testid="pixel-view"]');
 
-const gridOpacityNow = () => Number(grid()?.getAttribute('data-opacity'));
+const gridOpacityNow = () => Number(pixelView()?.getAttribute('data-grid-opacity') ?? 0);
 
 function mouse(type: string, button: number, at: ScreenPoint) {
   stage().dispatchEvent(
@@ -84,9 +84,8 @@ describe('the viewport', () => {
     wheel(cursor, { deltaY: -200, ctrlKey: true });
     await expect.poll(panelScale).toBeGreaterThan(2);
     const after = panelPointAt(cursor);
-    const drawnOnDevicePixels = 1 / panelScale();
-    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(drawnOnDevicePixels);
-    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(drawnOnDevicePixels);
+    expect(after.x).toBeCloseTo(before.x, 3);
+    expect(after.y).toBeCloseTo(before.y, 3);
 
     hover(screenPointOfPixel(201, 17));
     await expect.element(screen.getByTestId('readout')).toHaveTextContent('201, 17');
@@ -122,7 +121,7 @@ describe('the viewport', () => {
     await choose('800%');
     await expect.element(zoom).toHaveTextContent('800%');
     await choose('Zoom out');
-    await expect.element(zoom).toHaveTextContent('600%');
+    await expect.element(zoom).toHaveTextContent('640%');
     await userEvent.keyboard('4');
     await expect.element(zoom).toHaveTextContent('400%');
     await userEvent.keyboard('+');
@@ -156,10 +155,10 @@ describe('the viewport', () => {
 
     await userEvent.keyboard('4');
     await expect.element(screen.getByTestId('zoom')).toHaveTextContent('400%');
-    expect(grid()).toBeNull();
+    expect(pixelView()).toBeNull();
 
     await userEvent.keyboard('8');
-    await expect.poll(grid).not.toBeNull();
+    await expect.poll(gridOpacityNow).toBeGreaterThan(0);
     const at800 = gridOpacityNow();
     await userEvent.keyboard('+');
     await expect.poll(gridOpacityNow).toBeGreaterThan(at800);

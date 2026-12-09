@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { onDevicePixels, type Size } from '@/lib/viewport';
+import type { Size } from '@/lib/viewport';
 
 import type { ViewportControls } from './use-viewport';
 
@@ -20,8 +20,7 @@ export function ViewportStage({
   readonly screen?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { view: placed, attach } = controls;
-  const view = placed && onDevicePixels(placed, window.devicePixelRatio);
+  const { view, attach } = controls;
   return (
     <div ref={attach} className="absolute inset-0 touch-none overflow-hidden" data-testid="stage">
       {view ? (
