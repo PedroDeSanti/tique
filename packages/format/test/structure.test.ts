@@ -3,6 +3,8 @@ import {
   addWidget,
   animation,
   appendImages,
+  dataSourceId,
+  dataSourceName,
   decodeRaster,
   encodeRaster,
   ImageFormat,
@@ -145,5 +147,15 @@ describe('setPreview', () => {
       new Uint8ClampedArray([0, 255, 0, 255])
     );
     expect(errors(f)).toEqual([]);
+  });
+});
+
+describe('data sources', () => {
+  it('maps names and ids both ways', () => {
+    expect(dataSourceId('Steps')).toBe(29);
+    expect(dataSourceName(29)).toBe('Steps');
+    expect(dataSourceName(70)).toBe('ActivityGoal4');
+    expect(dataSourceName(99)).toBe('source 99');
+    for (const name of ['29', 'toString', 'Pulse']) expect(dataSourceId(name)).toBeUndefined();
   });
 });

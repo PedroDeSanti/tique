@@ -1,6 +1,6 @@
 // The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
-import { DataSource, ruleLeavesPanel } from '../../format/src/index.ts';
+import { dataSourceId, ruleLeavesPanel } from '../../format/src/index.ts';
 
 /** Current face.json schema version. */
 export const SCHEMA_VERSION = 1;
@@ -180,9 +180,7 @@ const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
 export function sourceId(s: Source): number | undefined {
-  if (typeof s === 'number') return s;
-  const v: unknown = Object.entries(DataSource).find(([k]) => k === s)?.[1];
-  return typeof v === 'number' ? v : undefined;
+  return typeof s === 'number' ? s : dataSourceId(s);
 }
 
 /** `#RRGGBB` / `#AARRGGBB` → 0xAARRGGBB. */

@@ -58,5 +58,14 @@ export enum DataSource {
   Zone2AmPm = 125,
 }
 
+/** "Steps", or undefined for an id without a name. */
+export const sourceName = (id: number): string | undefined => DataSource[id];
+
 /** "Steps", or "source 70"-style text for an id without a name. */
-export const dataSourceName = (id: number): string => DataSource[id] ?? `source ${id}`;
+export const dataSourceName = (id: number): string => sourceName(id) ?? `source ${id}`;
+
+/** 29 for "Steps", or undefined for a name no source has. */
+export function dataSourceId(name: string): number | undefined {
+  const id: unknown = Reflect.get(DataSource, name);
+  return typeof id === 'number' ? id : undefined;
+}

@@ -10,6 +10,7 @@ import {
   parse,
   preview,
   setting,
+  sourceName,
   styles,
   WidgetType,
   widgetImages,
@@ -41,10 +42,7 @@ export interface Decompiled {
   assets: Map<string, RgbaImage>;
 }
 
-const source = (id: number): Source => {
-  const name = dataSourceName(id);
-  return name.startsWith('source ') ? id : name;
-};
+const source = (id: number): Source => sourceName(id) ?? id;
 
 const align = (code: number, target: number): Align =>
   target === 0 && code >= 1 && code <= 3
