@@ -70,7 +70,12 @@ export function ZoomMenu({ controls }: { readonly controls: ViewportControls }) 
           </IslandButton>
         </DropdownMenuTrigger>
       </Hint>
-      <DropdownMenuContent side="top" align="center" className="min-w-44 rounded-[12px]">
+      <DropdownMenuContent
+        side="top"
+        align="center"
+        collisionPadding={12}
+        className="min-w-44 rounded-[12px]"
+      >
         <ZoomItems commands={[FIT_COMMAND]} controls={controls} />
         <DropdownMenuSeparator />
         <ZoomItems commands={PRESET_COMMANDS} controls={controls} />
