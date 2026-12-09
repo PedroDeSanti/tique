@@ -4,7 +4,13 @@
  * @module
  */
 
-import { dataSourceName, WidgetType, type AnimationWidget, type StyleEntry } from '@fit3/format';
+import {
+  dataSourceName,
+  WidgetType,
+  type AnimationWidget,
+  type StyleEntry,
+  type Widget,
+} from '@fit3/format';
 import type { Area } from '@fit3/render';
 
 export interface Layer {
@@ -22,8 +28,10 @@ export interface Layer {
   readonly frames: number;
 }
 
-/** Sources that are no real data: Static records a source word but draws nothing from it. */
-const NO_SOURCE = new Set<number>([0, 0xffff]);
+const UNBOUND_SOURCE_WORDS = new Set<number>([0, 0xffff]);
+
+const readsData = (w: Widget) =>
+  w.type !== WidgetType.Static && !UNBOUND_SOURCE_WORDS.has(w.source);
 
 /** The layers of `style` in draw order, boxed by its render's `boxes` and named by `ids`. */
 export function layersOf(
@@ -34,10 +42,7 @@ export function layersOf(
   return style.widgets.map((w, index) => ({
     index,
     type: WidgetType[w.type] ?? `type ${w.type}`,
-    source:
-      w.type === WidgetType.Static || NO_SOURCE.has(w.source)
-        ? undefined
-        : dataSourceName(w.source),
+    source: readsData(w) ? dataSourceName(w.source) : undefined,
     id: ids[index],
     box: boxes[index] ?? null,
     frames: 'frames' in w ? w.frames.length : 'image' in w ? 1 : 0,

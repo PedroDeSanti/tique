@@ -15,7 +15,6 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   readonly size?: number | string;
 }
 
-/** An icon. */
 export type Icon = (props: IconProps) => JSX.Element;
 
 function Glyph({

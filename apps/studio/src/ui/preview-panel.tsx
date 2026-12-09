@@ -19,7 +19,6 @@ import { Slider } from './primitives/slider';
 import { Switch } from './primitives/switch';
 import { viewer, useViewer } from './viewer';
 
-/** A labelled slider with its value. */
 function ValueSlider({
   icon,
   label,

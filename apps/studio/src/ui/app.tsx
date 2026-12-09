@@ -33,7 +33,6 @@ function renderSafely(...args: Parameters<typeof render>): RenderResult | string
   }
 }
 
-/** The title island: what is open, and the ways to open something else. */
 function TitleIsland() {
   const loaded = useViewer((s) => s.loaded);
   const busy = useViewer((s) => s.busy);
@@ -66,7 +65,6 @@ function TitleIsland() {
   );
 }
 
-/** The status island: the font pack and whether the render is approximate. */
 function StatusIsland({ result }: { readonly result: RenderResult | undefined }) {
   const fontsFrom = useViewer((s) => s.fonts?.from);
   const reasons = [...new Set(result?.approximate ?? [])];
@@ -106,7 +104,6 @@ function StatusIsland({ result }: { readonly result: RenderResult | undefined })
   );
 }
 
-/** What the stage shows with no face open. */
 function EmptyStage() {
   return (
     <div className="flex max-w-sm flex-col items-center gap-5 text-center">

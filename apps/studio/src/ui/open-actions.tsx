@@ -128,7 +128,6 @@ export function OpenButtons({ labels = false }: { readonly labels?: boolean }) {
   );
 }
 
-/** Load a font pack from a file. */
 export function FontPackButton() {
   const file = useRef<HTMLInputElement>(null);
   return (

@@ -6,7 +6,7 @@
  * @module
  */
 
-import { aod, styles, type Face, type Issue, type StyleEntry } from '@fit3/format';
+import { aod, PANEL_HEIGHT, styles, type Face, type Issue, type StyleEntry } from '@fit3/format';
 import type { Project } from '@fit3/project';
 import type { FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -91,6 +91,8 @@ export interface ViewerState {
   readonly setFonts: (fonts: Fonts) => void;
 }
 
+const ISLANDS_HEIGHT = 196;
+
 /** The preview a fresh viewer starts with: the emulator's defaults, plus a steps goal. */
 export const DEFAULT_PREVIEW: Preview = {
   aod: false,
@@ -149,7 +151,8 @@ export function createViewerStore(): StoreApi<ViewerState> {
 
 /** The largest zoom at which the watch and the islands above and below it fit `height` px. */
 export function fitZoom(height: number): Zoom {
-  return height >= 402 * 3 + 196 ? 3 : height >= 402 * 2 + 196 ? 2 : 1;
+  const fits = (zoom: Zoom) => PANEL_HEIGHT * zoom + ISLANDS_HEIGHT <= height;
+  return fits(3) ? 3 : fits(2) ? 2 : 1;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

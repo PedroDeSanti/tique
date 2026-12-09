@@ -64,7 +64,6 @@ export function useAnimation(): void {
   }, [playing, style]);
 }
 
-/** Whether a folder error means the folder is gone for good: deleted, or its permission revoked. */
 function isFolderGone(e: unknown): boolean {
   return e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'NotAllowedError');
 }

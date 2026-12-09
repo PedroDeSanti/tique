@@ -29,7 +29,6 @@ function send(res: ServerResponse, status: number, type: string, body: string | 
   res.end(body);
 }
 
-/** The Vite plugin that serves the dev API. */
 export function devApi(options: DevApiOptions): Plugin {
   const store = stockStore(options.stock);
   return {
@@ -61,7 +60,7 @@ export function devApi(options: DevApiOptions): Plugin {
   };
 }
 
-/** The API's paths in this repository. */
+/** The dev API over this repository's font pack, stock corpus and cache. */
 export function repoDevApi(repoRoot: string): Plugin {
   return devApi({
     fontPack: join(repoRoot, 'packages/render/data/fontpack.json'),

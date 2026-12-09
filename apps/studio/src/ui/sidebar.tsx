@@ -14,7 +14,7 @@ interface Finding {
   readonly text: string;
 }
 
-function describe(layer: Layer): string {
+function layerDetails(layer: Layer): string {
   const size = layer.box && boxSize(layer.box);
   return [
     layer.id ? layer.type : undefined,
@@ -26,7 +26,6 @@ function describe(layer: Layer): string {
     .join(' · ');
 }
 
-/** The layers of the shown style; hovering one outlines its box on the canvas. */
 function Layers({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
   const project = useViewer((s) => s.loaded?.project);
   const aod = useViewer((s) => s.preview.aod);
@@ -64,7 +63,7 @@ function Layers({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
             </span>
             <span />
             <span className="col-span-2 truncate text-[12px] text-muted-foreground">
-              {describe(layer)}
+              {layerDetails(layer)}
             </span>
           </li>
         ))}
@@ -73,7 +72,6 @@ function Layers({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
   );
 }
 
-/** Everything `validate`, the compiler and the last load said, errors first. */
 function Validation() {
   const loaded = useViewer((s) => s.loaded);
   const problems = useViewer((s) => s.problems);

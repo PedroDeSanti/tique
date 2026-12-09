@@ -17,7 +17,6 @@ export type ReadFile = (path: string) => Promise<Uint8Array<ArrayBuffer>>;
 /** Fetches a stock face's `.bin` by id, for a numeric `skeleton`. */
 export type FetchStock = (id: number) => Promise<Uint8Array<ArrayBuffer>>;
 
-/** A compiled project. */
 export interface CompiledProject {
   readonly project: Project;
   readonly bytes: Uint8Array;

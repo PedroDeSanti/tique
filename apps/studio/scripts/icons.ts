@@ -11,10 +11,8 @@ import { join } from 'node:path';
 const ROOT = join(import.meta.dirname, '..');
 const REGULAR = join(ROOT, 'node_modules', '@phosphor-icons', 'core', 'assets', 'regular');
 
-/** The formatter's line width, which the module is written for. */
-const LINE_WIDTH = 100;
+const FORMATTER_LINE_WIDTH = 100;
 
-/** Where the components are written. */
 export const ICONS_MODULE = join(ROOT, 'src', 'ui', 'icons.tsx');
 
 /** The icons the app uses, by Phosphor's name in PascalCase. */
@@ -68,7 +66,6 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   readonly size?: number | string;
 }
 
-/** An icon. */
 export type Icon = (props: IconProps) => JSX.Element;
 
 function Glyph({
@@ -97,7 +94,6 @@ function fileName(name: string): string {
   return name.replaceAll(/(?<=[a-z0-9])([A-Z])/g, '-$1').toLowerCase();
 }
 
-/** The path of an icon's regular SVG, which must be one `path` on a 256 grid. */
 function pathOf(name: string): string {
   const svg = readFileSync(join(REGULAR, `${fileName(name)}.svg`), 'utf8');
   const paths = [...svg.matchAll(/<path d="([^"]+)"\/>/g)].map((match) => match[1] ?? '');
@@ -116,7 +112,7 @@ export function iconsModule(): string {
     const d = pathOf(name);
     const line = `  return <Glyph d="${d}" {...props} />;`;
     const body =
-      line.length <= LINE_WIDTH
+      line.length <= FORMATTER_LINE_WIDTH
         ? line
         : `  return (\n    <Glyph\n      d="${d}"\n      {...props}\n    />\n  );`;
     return `\nexport function ${name}(props: IconProps) {\n${body}\n}\n`;

@@ -14,12 +14,9 @@ interface Pixel {
   readonly y: number;
 }
 
-/** The bezel's black glass around the panel, per zoom step. */
-const GLASS = 6;
-/** The glass's corner radius per zoom step: at most 3.4 × the glass keeps the panel's corners inside. */
-const SCREEN_RADIUS = 20;
-/** The metal frame around the glass, per zoom step. */
-const FRAME = 3;
+const GLASS_WIDTH = 6;
+const FRAME_WIDTH = 3;
+const RADIUS_THAT_KEEPS_PANEL_CORNERS_INSIDE = Math.floor(GLASS_WIDTH * 3.4);
 
 const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');
 
@@ -99,9 +96,9 @@ export function WatchCanvas({
 
   const width = PANEL_WIDTH * zoom;
   const height = PANEL_HEIGHT * zoom;
-  const glass = GLASS * zoom;
-  const radius = SCREEN_RADIUS * zoom;
-  const frame = FRAME * zoom;
+  const glass = GLASS_WIDTH * zoom;
+  const radius = RADIUS_THAT_KEEPS_PANEL_CORNERS_INSIDE * zoom;
+  const frame = FRAME_WIDTH * zoom;
   const i = pixel ? (pixel.y * PANEL_WIDTH + pixel.x) * 4 : 0;
   const rgb = pixel
     ? (result.rgba[i]! << 16) | (result.rgba[i + 1]! << 8) | result.rgba[i + 2]!

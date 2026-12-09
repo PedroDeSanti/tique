@@ -41,7 +41,6 @@ async function writeFile(
   await writer.close();
 }
 
-/** A fresh copy of PHOSPHOR STATUS in the origin private file system, as folder `name`. */
 async function phosphorFolder(name: string): Promise<FileSystemDirectoryHandle> {
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry(name, { recursive: true }).catch(() => undefined);
@@ -60,7 +59,6 @@ async function phosphorFolder(name: string): Promise<FileSystemDirectoryHandle> 
   return root;
 }
 
-/** Open PHOSPHOR STATUS in the viewer, or fail with why it did not compile. */
 async function openPhosphor(name: string): Promise<FileSystemDirectoryHandle> {
   const root = await phosphorFolder(name);
   await openFolder(viewer, root);
