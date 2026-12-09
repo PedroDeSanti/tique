@@ -5,7 +5,6 @@
 import {
   addWidget,
   animation,
-  CORNER,
   aod,
   appendImages,
   decodeRaster,
@@ -232,14 +231,6 @@ export function compile(
         const bg = decodeRaster(style.images[widgetImages(widget)[0]!]!);
         if (bg.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) background = bg;
       }
-      const cornerLighting = [...new Set(pics)].filter((p) =>
-        litCorner(assets(p), e.kind === 'image' ? originX(e, assets(p).width) : e.x, e.y)
-      );
-      const [onlyPicture] = cornerLighting;
-      if (cornerLighting.length > 0)
-        warnings.push(
-          `${at(e)}: ${cornerLighting.length === 1 ? `${onlyPicture} lights` : `${cornerLighting.length} images light`} the panel's rounded corner, which the watch hides`
-        );
     }
   };
 
@@ -397,34 +388,6 @@ function matteOnto(under: RgbaImage, art: RgbaImage, x: number, y: number): Rgba
     }
   }
   return { width: art.width, height: art.height, data: out };
-}
-
-const originX = (e: { x: number; align?: Align }, w: number) => {
-  const [code, target] = alignWords(e.align);
-  if (code === 0xffff || target !== 0) return e.x;
-  return code === 2 ? e.x + (PANEL_WIDTH - w) / 2 : code === 3 ? e.x + PANEL_WIDTH - w : e.x;
-};
-
-/** True when `img` drawn at (x, y) lights a visible pixel inside the rounded-corner mask. */
-function litCorner(img: RgbaImage, x: number, y: number): boolean {
-  for (let py = 0; py < img.height; py++) {
-    const row = y + py;
-    const d = Math.min(row, PANEL_HEIGHT - 1 - row);
-    if (d < 0 || d >= CORNER.length) continue;
-    for (let px = 0; px < img.width; px++) {
-      const col = x + px;
-      if (
-        col < 0 ||
-        col >= PANEL_WIDTH ||
-        (col >= CORNER[d]! && PANEL_WIDTH - 1 - col >= CORNER[d]!)
-      )
-        continue;
-      const o = (py * img.width + px) * 4;
-      if (img.data[o + 3]! > 0 && Math.max(img.data[o]!, img.data[o + 1]!, img.data[o + 2]!) > 40)
-        return true;
-    }
-  }
-  return false;
 }
 
 /** setting.bin bytes compile may change: face ID digits (0x10..0x14), style count (0x34), default style (0x35). */

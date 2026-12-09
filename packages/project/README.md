@@ -164,7 +164,6 @@ The full files are in [`projects/phosphor-status`](../../projects/phosphor-statu
 - On disk (`loadProject`): the skeleton and every asset path must stay inside the project folder, and PNGs must be valid, at most 256×402, with exactly the pixel data their header needs (bounded inflate).
 - Round-trip byte-identically through parse and serialize.
 - Use one Animation per face: several drift apart on the watch.
-- Warning: an image lights the panel's rounded corners (`CORNER`, the mask that 31 stock backgrounds blank).
 
 ## Decompile
 

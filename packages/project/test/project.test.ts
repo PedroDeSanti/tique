@@ -150,22 +150,6 @@ describe('face.json schema', () => {
   });
 });
 
-const cornerWarning = (element: string, pictures: string) =>
-  `style.${element}: ${pictures} the panel's rounded corner, which the watch hides`;
-
-/** The pictures of the shipped faces that reach into the rounded corners the watch hides. */
-const CORNER_WARNINGS = {
-  'phosphor-status': [
-    cornerWarning('bg', 'bg.png lights'),
-    cornerWarning('battery', '101 images light'),
-    cornerWarning('lh_tens', 'cmdline/2.png lights'),
-  ],
-  'phosphor-linhas': [
-    cornerWarning('hour_tens', '3 images light'),
-    cornerWarning('min_units', '10 images light'),
-  ],
-};
-
 describe('compile', () => {
   it.each([
     ['phosphor-status', status],
@@ -173,7 +157,7 @@ describe('compile', () => {
   ] as const)('%s compiles to the shipped bytes, validates and parses back', (name, p) => {
     const { bytes, warnings } = compile(p.project, p.assets, p.skeleton);
     expect(sha(bytes)).toBe(SHIPPED[name]);
-    expect(warnings).toEqual(CORNER_WARNINGS[name]);
+    expect(warnings).toEqual([]);
     expect(validate(bytes).filter((i) => i.severity === 'error')).toEqual([]);
     const face = parse(bytes);
     expect(same(serialize(face), bytes)).toBe(true);
@@ -384,11 +368,7 @@ describe('CLI (bun fit3)', () => {
     const out = join(tmp, 'status.bin');
     const r = fit3('build', join(PROJECTS, 'phosphor-status'), '-o', out, '--json');
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.out)).toMatchObject({
-      ok: true,
-      faceId: 201,
-      warnings: CORNER_WARNINGS['phosphor-status'],
-    });
+    expect(JSON.parse(r.out)).toMatchObject({ ok: true, faceId: 201, warnings: [] });
     expect(sha(readFileSync(out))).toBe(SHIPPED['phosphor-status']);
   });
 
