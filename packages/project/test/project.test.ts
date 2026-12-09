@@ -336,6 +336,10 @@ describe('PNG decoder', () => {
   it('rejects images larger than the panel', () => {
     expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 256×402/);
   });
+  it('rejects a truncated chunk and a non-PNG', () => {
+    expect(() => decodePng(ok.subarray(0, ok.length - 20))).toThrow(/truncated PNG/);
+    expect(() => decodePng(new Uint8Array(16))).toThrow(/not a PNG/);
+  });
   it('stops inflating a zlib bomb', () => {
     expect(() => decodePng(png(2, 2, new Uint8Array(50_000_000)))).toThrow(
       /Cannot create a Buffer|larger than|maxOutputLength|needs/

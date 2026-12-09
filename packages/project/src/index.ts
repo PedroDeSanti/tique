@@ -9,3 +9,13 @@ export {
 export { decompile, type Decompiled, type DecompileOptions } from './decompile.ts';
 export * from './schema.ts';
 export { crc32, fitfaceZip, zip } from './zip.ts';
+export {
+  decodePng,
+  encodePng,
+  MAX_PNG,
+  scanPng,
+  unfilterPng,
+  type Deflate,
+  type Inflate,
+  type PngChunks,
+} from './png.ts';
