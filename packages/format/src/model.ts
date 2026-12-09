@@ -282,6 +282,11 @@ export interface Face {
 
 export const PANEL_WIDTH = 256;
 export const PANEL_HEIGHT = 402;
+/**
+ * Stock full-bleed backgrounds (00096 and 30 others) blank this many px per row at each corner,
+ * rows 0..18 from the top/bottom edge: the panel's rounded corners.
+ */
+export const CORNER = [19, 16, 14, 12, 10, 9, 8, 7, 6, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1];
 export const PREVIEW_WIDTH = 178;
 export const PREVIEW_HEIGHT = 280;
 export const MAX_CONTAINER_BYTES = 4 * 1024 * 1024;

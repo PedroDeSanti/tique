@@ -5,6 +5,7 @@
 import {
   addWidget,
   animation,
+  CORNER,
   aod,
   appendImages,
   decodeRaster,
@@ -92,11 +93,6 @@ const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
 };
 /** Matte: pixels fainter than this stay see-through (palette entry 0). */
 const CLEAR = 24;
-/**
- * Stock full-bleed backgrounds (00096 and 30 others) blank this many px per row at each corner,
- * rows 0..18 from the top/bottom edge: the panel's rounded corners.
- */
-export const CORNER = [19, 16, 14, 12, 10, 9, 8, 7, 6, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1];
 
 const alignWords = (a: Align | undefined): [number, number] =>
   a === undefined

@@ -1,5 +1,4 @@
-import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
-import { CORNER } from '@fit3/project';
+import { CORNER, PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 import type { RenderResult } from '@fit3/render';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 

@@ -1,7 +1,6 @@
 export {
   compile,
   CompileError,
-  CORNER,
   structureDiff,
   type Assets,
   type CompileOptions,
