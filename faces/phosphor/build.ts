@@ -4,7 +4,7 @@
 // Every step is a device-proven edit (spec §13): keep one style (FitFace's custom template),
 // remove widgets (§13.4), resize the shipped rasters in place without changing their count
 // (§13.2), and append new widgets with their own new rasters on top (§13.3).
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addWidget,
@@ -13,30 +13,23 @@ import {
   appendImages,
   decodeRaster,
   encodeRaster,
-  entryName,
   ImageFormat,
   keepStyles,
   parse,
-  pictureMemory,
   removeWidget,
   serialize,
-  serializeEntry,
   setFaceId,
   setPreview,
-  setting,
   styles,
-  validate,
   WidgetType,
   type Face,
-  type FontBindingEntry,
   type PairWidget,
   type RgbaImage,
   type SpriteWidget,
-  type StyleEntry,
 } from '../../packages/format/src/index.ts';
-import { decodePng, encodePng } from '../lib/png.ts';
-import { blank, blit, renderStyle, sideBySide, type Sample } from '../lib/render.ts';
-import { zip } from '../lib/zip.ts';
+import { decodePng } from '../lib/png.ts';
+import { blank, blit, renderStyle, type Sample } from '../lib/render.ts';
+import { emit, fail, fonts, shape, SHIPPED, tubeGlow } from '../lib/skeleton69.ts';
 
 const HERE = import.meta.dirname;
 const DIST = join(HERE, 'dist');
@@ -50,41 +43,6 @@ const VALUE_PX = 16;
 const VALUE_X = 131;
 /** Donut pixels fainter than this are left see-through rather than pre-blended. */
 const DONUT_CLEAR = 24;
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
-/**
- * The gallery's bg (#010701 + tubeGlow + scanlines + vignette, CRT "sutil") computed in float
- * and ordered-dithered (4×4 Bayer) onto RGB565 levels: a smooth gradient in RGB565 bands into
- * visible rings on the panel (v1 on the watch), a dithered one cannot.
- */
-function tubeGlow(): RgbaImage {
-  const out = blank();
-  const [W, H] = [256, 402];
-  const bgc = [1, 7, 1];
-  const on = [0x46, 0xff, 0x7a];
-  const levels = [31, 63, 31];
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const r = Math.hypot(x + 0.5 - W / 2, y + 0.5 - H * 0.46);
-      const a = lerp(0.035, 0.035 * 0.25, (r - 10) / (H * 0.6 - 10));
-      const d = Math.hypot(x + 0.5 - W / 2, ((y + 0.5 - H / 2) * W) / H);
-      const t = (d - W * 0.28) / (W * 0.46);
-      const vig = t < 0.55 ? lerp(0, 0.12, t / 0.55) : lerp(0.12, 0.4, (t - 0.55) / 0.45);
-      const k = (1 - vig) * (y % 3 === 2 ? 1 - 0.16 : 1);
-      const threshold = (BAYER[(y % 4) * 4 + (x % 4)]! + 0.5) / 16;
-      const px = (y * W + x) * 4;
-      for (let c = 0; c < 3; c++) {
-        const v = (bgc[c]! * (1 - a) + on[c]! * a) * k;
-        const f = (v * levels[c]!) / 255;
-        const level = Math.floor(f) + (f - Math.floor(f) > threshold ? 1 : 0);
-        // The exact value RGB565 decodes to, so encoding it again is lossless.
-        out.data[px + c] = Math.trunc((level * 255 + levels[c]! / 2) / levels[c]!);
-      }
-    }
-  }
-  return out;
-}
 
 const VARIANTS = [
   { name: 'bitmap', id: 201 },
@@ -127,33 +85,10 @@ interface Layout {
 }
 const layout: Layout = JSON.parse(readFileSync(join(HERE, 'layout.json'), 'utf8'));
 
-/** 00069 style0 as shipped; the recipe below is written for exactly this table. */
-const SHIPPED = [
-  [WidgetType.Static, 0],
-  [WidgetType.Sprite, 2],
-  [WidgetType.Sprite, 3],
-  [WidgetType.Sprite, 10],
-  [WidgetType.Sprite, 11],
-  [WidgetType.Pair, 17],
-  [WidgetType.Comp, 0],
-  [WidgetType.Arc, 29],
-  [WidgetType.Arc, 48],
-  [WidgetType.Arc, 37],
-  [WidgetType.Pair, 29],
-  [WidgetType.Pair, 48],
-  [WidgetType.Pair, 37],
-  [WidgetType.Pair, 5],
-];
 /** Weekday name, date Comp, three Arcs and AM/PM go; highest index first so indices stay valid. */
 const REMOVED = [13, 9, 8, 7, 6, 5];
 
 const rgb565a = (img: RgbaImage) => encodeRaster(img, ImageFormat.RGB565A);
-const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
-const names = (f: Face) => f.entries.map((e) => entryName(e.path));
-const shape = (s: StyleEntry) => s.widgets.map((w) => [w.type, w.source]);
-const fail = (msg: string): never => {
-  throw new Error(msg);
-};
 
 function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Array } {
   const dir = join(HERE, 'out', variant.name);
@@ -328,114 +263,14 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
   return { face, bytes: serialize(face) };
 }
 
-const fonts = (face: Face) =>
-  face.entries.filter((e): e is FontBindingEntry => e.kind === 'fontBinding');
-
-/** What must not change against the skeleton: header, directory order, bindings, tables, setting. */
-function structureDiff(face: Face, skeleton: Face): string[] {
-  const out: string[] = [];
-  if (face.version !== skeleton.version || !eq(face.headerReserved, skeleton.headerReserved))
-    out.push('header constants changed');
-  const expected = names(skeleton).filter((n) => !/^style[1-9]\.bin$/.test(n));
-  if (JSON.stringify(names(face)) !== JSON.stringify(expected))
-    out.push(`directory order ${names(face).join(',')} ≠ ${expected.join(',')}`);
-  for (const e of face.entries) {
-    if (e.kind !== 'fontBinding' && e.kind !== 'localeTable') continue;
-    const s = skeleton.entries.find((x) => entryName(x.path) === entryName(e.path))!;
-    if (!eq(serializeEntry(e), serializeEntry(s))) out.push(`${entryName(e.path)} changed`);
-  }
-  const a = serializeEntry(setting(face)!);
-  const b = serializeEntry(setting(skeleton)!);
-  const diff = [...a.keys()].filter((i) => a[i] !== b[i]);
-  // Allowed: face ID digits (0x10..0x14) and the style count (0x34).
-  if (diff.some((i) => !(i >= 0x10 && i < 0x15) && i !== 0x34))
-    out.push(`setting.bin differs at ${diff.map((i) => `0x${i.toString(16)}`).join(',')}`);
-  for (const [s, k] of [[aod(face)!, aod(skeleton)!]] as const) {
-    if (s.widgets.length !== k.widgets.length || s.images.length !== k.images.length)
-      out.push('aod widget/image count changed');
-    if (s.images.some((r, i) => r.format !== k.images[i]!.format)) out.push('aod formats changed');
-    if (s.fontCount !== k.fontCount) out.push('aod font count changed');
-  }
-  if (styles(face)[0]!.fontCount !== styles(skeleton)[0]!.fontCount)
-    out.push('style0 font count changed');
-  return out;
-}
-
-const describe = (s: StyleEntry) =>
-  s.widgets
-    .map((w) => {
-      const n = 'frames' in w ? `×${w.frames.length}` : '';
-      return `${WidgetType[w.type]}(${w.source})${n}`;
-    })
-    .join(' ');
-
 mkdirSync(DIST, { recursive: true });
 const skeleton = parse(readFileSync(SKELETON));
 let failed = false;
 for (const v of VARIANTS) {
   const { bytes } = build(v);
-  const label = `PHOSPHOR-${v.name}`;
-  const issues = validate(bytes);
-  const back = parse(bytes);
-  const roundTrip = serialize(parse(serialize(back)));
-  const identical = roundTrip.length === bytes.length && roundTrip.every((x, i) => x === bytes[i]);
-  const diff = structureDiff(back, skeleton);
-  const five = String(v.id).padStart(5, '0');
-
-  writeFileSync(join(DIST, `${label}.bin`), bytes);
-  const project = {
-    schema: 1,
-    projectName: `PHOSPHOR ${v.name}`,
-    faceId: five,
-    displayName: `PHOSPHOR ${v.name}`,
-    faceName: `PHOSPHOR ${v.name}`,
-    styleId: 0,
-    selectedStyle: 'style0.bin',
-    exportedAtEpochMillis: 0,
-    exportedByVersion: 'fit3-studio faces/phosphor/build.ts',
-  };
-  writeFileSync(
-    join(DIST, `${label}.zip`),
-    zip([
-      [`assets/SM-R390_${five}_256x402.bin`, bytes],
-      ['fitface/project.json', new TextEncoder().encode(JSON.stringify(project, null, 2))],
-    ])
-  );
-
-  // Decode-back check: everything drawn from the parsed output, nothing from the source PNGs.
-  const s0 = styles(back)[0]!;
-  const a = aod(back)!;
-  const preview = back.entries.find((e) => e.kind === 'preview')!;
-  const thumb = preview.kind === 'preview' ? preview.frames[0]! : fail('no preview');
-  const check = sideBySide([
-    renderStyle(s0, fonts(back), SAMPLE),
-    renderStyle(a, fonts(back), SAMPLE),
-    decodeRaster(thumb),
-    decodePng(readFileSync(join(HERE, `preview-${v.name}.png`))),
-  ]);
-  writeFileSync(join(DIST, `check-${v.name}.png`), encodePng(check));
-
-  console.log(`\n${label}.bin  ${bytes.length} bytes  (face ${five})`);
-  console.log(
-    `  style0 [${s0.widgets.length} widgets, ${s0.images.length} images, picture memory ${pictureMemory(s0)}]: ${describe(s0)}`
-  );
-  console.log(
-    `  aod    [${a.widgets.length} widgets, ${a.images.length} images, picture memory ${pictureMemory(a)}]: ${describe(a)}`
-  );
-  console.log(
-    `  validate: ${issues.filter((i) => i.severity === 'error').length} errors; warnings: ${
-      issues
-        .filter((i) => i.severity === 'warning')
-        .map((i) => i.code)
-        .join(', ') || 'none'
-    }`
-  );
-  console.log(`  round trip byte-identical: ${identical}`);
-  console.log(
-    `  structure vs 00069: ${diff.length ? diff.join('; ') : 'header, directory order, font bindings, locale tables, setting.bin and AOD shape unchanged'}`
-  );
-  for (const i of issues) console.log(`    ${i.severity}: ${i.code} ${i.message}`);
-  if (issues.some((i) => i.severity === 'error') || !identical || diff.length) failed = true;
+  const preview = decodePng(readFileSync(join(HERE, `preview-${v.name}.png`)));
+  if (!emit(DIST, `PHOSPHOR-${v.name}`, v.name, v.id, bytes, skeleton, SAMPLE, [preview]))
+    failed = true;
 }
 if (failed) {
   console.error('\nFAILED');
