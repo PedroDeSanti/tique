@@ -14,8 +14,8 @@ export function TitleIsland({ className }: { readonly className?: string }) {
   const loaded = useViewer((s) => s.loaded);
   const busy = useViewer((s) => s.busy);
   return (
-    <Island className={className}>
-      <div className="flex items-center gap-2.5 pr-2 pl-2">
+    <Island className={className} data-testid="title-island">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 pr-2 pl-2">
         <Watch className="size-4 text-muted-foreground" />
         <div className="grid min-w-0 flex-1 leading-tight">
           <span className="truncate text-[13px] font-semibold md:max-w-56" data-testid="title">

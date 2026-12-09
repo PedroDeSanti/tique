@@ -30,6 +30,17 @@ function overflowingElements(): string[] {
     );
 }
 
+/** The island's own padding, which is all that may lie past its last button. */
+const HEADER_PADDING = 4.5;
+
+/** How far the header's last button ends short of the header's right edge. */
+function emptyHeaderEnd(): number {
+  const header = document.querySelector('[data-testid="title-island"]');
+  const lastButton = [...(header?.querySelectorAll('button') ?? [])].at(-1);
+  if (!header || !lastButton) throw new Error('no header');
+  return header.getBoundingClientRect().right - lastButton.getBoundingClientRect().right;
+}
+
 const smallTargets = (buttons: readonly Element[]) =>
   buttons
     .filter((button) => {
@@ -63,6 +74,8 @@ describe('the phone layout', () => {
     async (phone) => {
       await page.viewport(phone.width, phone.height);
       const screen = await render(<App />);
+      await expect.element(screen.getByTestId('title')).toBeVisible();
+      expect(emptyHeaderEnd()).toBeLessThanOrEqual(HEADER_PADDING);
       await openPhosphor(`phosphor-phone-${phone.width}`);
       await expect.element(screen.getByRole('button', { name: 'Layers' })).toBeVisible();
       await expect.element(screen.getByLabelText('Watch face preview')).toBeVisible();
@@ -70,6 +83,7 @@ describe('the phone layout', () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(phone.width);
       expect(overflowingElements()).toEqual([]);
       expect(smallTargets(screen.getByRole('button').elements())).toEqual([]);
+      expect(emptyHeaderEnd()).toBeLessThanOrEqual(HEADER_PADDING);
       const panel = faceCanvas().getBoundingClientRect();
       expect(panel.left).toBeGreaterThanOrEqual(0);
       expect(panel.right).toBeLessThanOrEqual(phone.width);
