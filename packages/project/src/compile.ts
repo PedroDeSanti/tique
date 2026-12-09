@@ -277,8 +277,7 @@ export function compile(
       : warnings
     ).push(`validate ${i.code}: ${i.message}`);
   const back = parse(bytes);
-  if (!eq(serialize(parse(serialize(back))), bytes))
-    problems.push('round trip is not byte-identical');
+  if (!eq(serialize(back), bytes)) problems.push('round trip is not byte-identical');
   problems.push(...structureDiff(back, base));
   if (problems.length) throw new CompileError(problems);
   return { bytes, face: back, warnings };
