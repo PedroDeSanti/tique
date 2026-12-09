@@ -13,6 +13,10 @@
  * (the far end of the panel is only 1 % narrower), so the panel sits higher in the glass. The
  * photo also gives the corner radii and the metal frame's width, which Samsung does not publish.
  *
+ * A second photo, of the watch lying on a table without its strap and rectified by the lit
+ * panel's edges, gives the vertical margins outright: 37 px above the panel and 64 below, 101 in
+ * all as the official height says, and the panel's own rounded corners.
+ *
  * @module
  */
 
@@ -25,8 +29,8 @@ const BODY_HEIGHT_MM = 42.9;
 const BODY_CORNER_RADIUS_MM = 4.4;
 const FRAME_WIDTH_MM = 0.6;
 
-/** The share of the vertical margin that is above the panel, measured on the photo (38 : 59). */
-const MARGIN_ABOVE_SHARE = 38 / 97;
+/** The share of the vertical margin that is above the panel, measured on the strapless photo. */
+const MARGIN_ABOVE_SHARE = 37.2 / 101;
 
 /** Pixels per inch of the panel. */
 export const PANEL_PPI = Math.hypot(PANEL_WIDTH, PANEL_HEIGHT) / DIAGONAL_INCHES;
@@ -59,3 +63,21 @@ export const BODY = {
   height: GLASS.height + 2 * FRAME_WIDTH,
   radius: pixels(BODY_CORNER_RADIUS_MM),
 } as const;
+
+/**
+ * The radius of the panel's lit area's rounded corners, measured on both photos: three corners fit
+ * 35 to 35.5 px. Stock full-bleed backgrounds blank a smaller corner, about 25 px, as a bleed.
+ */
+const PANEL_CORNER_RADIUS = 35;
+
+const cornerCut = (row: number) =>
+  Math.round(
+    PANEL_CORNER_RADIUS -
+      Math.sqrt(PANEL_CORNER_RADIUS ** 2 - (PANEL_CORNER_RADIUS - row - 0.5) ** 2)
+  );
+
+/** How many pixels the rounded corners hide at each end of a row, counting rows from the edge. */
+export const PANEL_CORNER: readonly number[] = Array.from(
+  { length: PANEL_CORNER_RADIUS },
+  (_, row) => cornerCut(row)
+).filter((cut) => cut > 0);

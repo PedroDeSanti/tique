@@ -282,20 +282,6 @@ export interface Face {
 
 export const PANEL_WIDTH = 256;
 export const PANEL_HEIGHT = 402;
-/**
- * The radius of the panel's visible rounded corners, measured on a photo of a Fit3 showing a bright
- * full-screen face: three corners fit 35 to 35.5 px. Stock full-bleed backgrounds blank a smaller
- * corner (about 25 px), so the watch hides some pixels they light.
- */
-export const CORNER_RADIUS = 35;
-
-const cornerCut = (row: number) =>
-  Math.round(CORNER_RADIUS - Math.sqrt(CORNER_RADIUS ** 2 - (CORNER_RADIUS - row - 0.5) ** 2));
-
-/** How many px the rounded corners hide at each end of a row, from the top or bottom edge on. */
-export const CORNER: readonly number[] = Array.from({ length: CORNER_RADIUS }, (_, row) =>
-  cornerCut(row)
-).filter((cut) => cut > 0);
 export const PREVIEW_WIDTH = 178;
 export const PREVIEW_HEIGHT = 280;
 export const MAX_CONTAINER_BYTES = 4 * 1024 * 1024;

@@ -1,8 +1,8 @@
-import { CORNER, PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
+import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 import type { Area, RenderResult } from '@fit3/render';
 import { useEffect, useMemo, useRef } from 'react';
 
-import { FRAME_WIDTH, PANEL_INSET } from '@/lib/device';
+import { FRAME_WIDTH, PANEL_CORNER, PANEL_INSET } from '@/lib/device';
 import { GRID_LINE_COLOURS, gridShade, showsGridAt } from '@/lib/pixel-grid';
 import type { Viewport } from '@/lib/viewport';
 
@@ -35,7 +35,7 @@ const lineWidth = (ratio: number) => Math.max(1, Math.floor(ratio));
 
 function isMasked(column: number, row: number): boolean {
   const cornerRow = Math.min(row, PANEL_HEIGHT - 1 - row);
-  const cut = CORNER[cornerRow] ?? 0;
+  const cut = PANEL_CORNER[cornerRow] ?? 0;
   return column < cut || column >= PANEL_WIDTH - cut;
 }
 
