@@ -1,6 +1,11 @@
-// Self-checks on a synthetic face: they need no Samsung data, so they always run.
+/**
+ * Self-checks on a synthetic face: they need no Samsung data, so they always run.
+ *
+ * @module
+ */
 import { describe, expect, it } from 'vitest';
 import {
+  DataSource,
   ImageFormat,
   WidgetType,
   type Face,
@@ -32,6 +37,9 @@ function face(widgets: Widget[]): Face {
   return { version: 4, headerReserved: new Uint8Array(14), entries: [style] };
 }
 
+const ALIGN_TOP_MID = 2;
+const ALIGN_TOP_RIGHT = 3;
+
 const px = (o: { rgb565: Uint16Array }, x: number, y: number) => o.rgb565[y * 256 + x];
 
 describe('render() on a synthetic face', () => {
@@ -59,10 +67,9 @@ describe('render() on a synthetic face', () => {
           thickness: 4,
           rounded: 0,
         },
-        // battery 100 %: a whole ring of radius 30 around (128, 230)
         {
           ...base,
-          source: 37,
+          source: DataSource.Battery,
           type: WidgetType.Arc,
           x: 98,
           y: 200,
@@ -81,9 +88,10 @@ describe('render() on a synthetic face', () => {
     expect([px(out, 20, 50), px(out, 119, 48), px(out, 120, 50), px(out, 60, 52)]).toEqual([
       0x07e0, 0x07e0, 0, 0,
     ]);
-    // the ring is symmetric: left/right and top/bottom edges are covered the same way
-    expect([px(out, 99, 230), px(out, 156, 229)]).toEqual([0xffff, 0xffff]);
-    expect([px(out, 128, 230), px(out, 128, 215)]).toEqual([0, 0]);
+    const ringLeftAndRightEdges = [px(out, 99, 230), px(out, 156, 229)];
+    const ringHole = [px(out, 128, 230), px(out, 128, 215)];
+    expect(ringLeftAndRightEdges).toEqual([0xffff, 0xffff]);
+    expect(ringHole).toEqual([0, 0]);
     expect(out.approximate).toEqual([]);
   });
 
@@ -112,16 +120,15 @@ describe('render() on a synthetic face', () => {
   });
 
   it('flags widget types it does not draw', () => {
+    const firmwareBuildsNothingEither: Widget = { ...base, type: WidgetType.Inert8 };
     const out = render(
-      face([
-        { ...base, type: WidgetType.Complication, x: 0, y: 0 },
-        { ...base, type: WidgetType.Inert8 }, // the firmware builds nothing: faithful, not flagged
-      ])
+      face([{ ...base, type: WidgetType.Complication, x: 0, y: 0 }, firmwareBuildsNothingEither])
     );
     expect(out.approximate).toEqual(['widget 0: type 9 is not drawn']);
   });
 
   it('returns the box each widget was drawn into, aligned boxes included', () => {
+    const ruleWithoutBox = 3;
     const out = render(
       face([
         {
@@ -134,13 +141,12 @@ describe('render() on a synthetic face', () => {
           image: 0,
           interaction: 0,
         },
-        // top-right of widget 0, then top-middle of that one
         {
           ...base,
           type: WidgetType.Static,
           x: 2,
           y: 5,
-          alignCode: 3,
+          alignCode: ALIGN_TOP_RIGHT,
           alignTarget: 0,
           image: 0,
           interaction: 0,
@@ -150,7 +156,7 @@ describe('render() on a synthetic face', () => {
           type: WidgetType.Static,
           x: 0,
           y: 4,
-          alignCode: 2,
+          alignCode: ALIGN_TOP_MID,
           alignTarget: 1,
           image: 0,
           interaction: 0,
@@ -184,8 +190,8 @@ describe('render() on a synthetic face', () => {
           y: 1,
           width: 30,
           height: 12,
-          alignCode: 2,
-          alignTarget: 3, // a Rule has no box: aligned against the panel
+          alignCode: ALIGN_TOP_MID,
+          alignTarget: ruleWithoutBox,
           color: -1,
           font: 0,
           numberFormat: 0,

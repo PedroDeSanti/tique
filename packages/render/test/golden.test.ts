@@ -1,5 +1,9 @@
-// Compares render() with firmware-emulator goldens (tools/emu/goldens.py). The goldens, the font pack and the faces are
-// Samsung data and live outside git: every case skips cleanly when its inputs are missing.
+/**
+ * Compares render() with firmware-emulator goldens (tools/emu/goldens.py). The goldens, the font pack and the faces are
+ * Samsung data and live outside git: every case skips cleanly when its inputs are missing.
+ *
+ * @module
+ */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,9 +39,9 @@ interface Case {
   animFrame?: number;
 }
 
-// with a data dir (or FIT3_REQUIRE_GOLDENS=1) the corpus is set up here: a missing input fails instead of skipping
 /** Sources from Steps on are health data; the ones before are clock fields. */
 const HEALTH: number = DataSource.Steps;
+/** With a data dir (or FIT3_REQUIRE_GOLDENS=1) the corpus is set up here: a missing input fails instead of skipping. */
 const REQUIRE = process.env.FIT3_REQUIRE_GOLDENS === '1' || existsSync(GOLDENS);
 const cases: Case[] = JSON.parse(readFileSync(join(HERE, 'cases.json'), 'utf8'));
 const fonts: FontPack | undefined = existsSync(PACK)
@@ -99,6 +103,19 @@ function nullFontMask(
   return mask;
 }
 
+/** The emulator's first timer round only starts the animation: after `rounds` rounds it shows frame rounds - 1. */
+const animFrameAfter = (rounds: number) => Math.max(0, rounds - 1);
+
+/**
+ * Index of the first widget a failed wf_render (status != 0) never reached, or -1. The firmware stops at the first
+ * NULL-font widget, so the widgets from there on never get health data.
+ */
+const firstWidgetCutOff = (status: number, widgets: Widget[], nullFont: (w: Widget) => boolean) =>
+  status ? widgets.findIndex(nullFont) : -1;
+
+/** PHOSPHOR faces match within one 565 step; stock faces on 99.8 % of the pixels outside masked NULL-font text. */
+const looseLimit = (c: Case) => (c.name.startsWith('phosphor') ? 0 : 0.2);
+
 function run(c: Case) {
   const face = parse(readFileSync(join(HERE, c.face)));
   const meta: { missingFonts: number[]; status: number } = JSON.parse(
@@ -112,14 +129,12 @@ function run(c: Case) {
     time: c.time ?? '10:08:00',
     date: c.date,
     values: { hr: c.hr ?? 89, steps: c.steps ?? 3457, battery: c.battery ?? 75, kcal: c.kcal ?? 0 },
-    // the emulator's first timer round only starts the animation: after k rounds it shows frame k - 1
-    animFrame: Math.max(0, (c.animFrame ?? 0) - 1),
+    animFrame: animFrameAfter(c.animFrame ?? 0),
     fonts,
   };
   const style = c.aod ? aod(face) : styles(face)[c.style ?? 0];
   const nullFont = (w: Widget) => 'font' in w && meta.missingFonts.includes(w.font);
-  // a failed wf_render (status != 0) stops at the first NULL-font widget: those after it never get health data
-  const failed = meta.status ? (style?.widgets.findIndex(nullFont) ?? -1) : -1;
+  const failed = firstWidgetCutOff(meta.status, style?.widgets ?? [], nullFont);
   if (failed >= 0)
     for (const w of style!.widgets.slice(failed)) if (w.source >= HEALTH) w.source = 0xffff;
   const out = render(face, opts);
@@ -149,8 +164,6 @@ describe('render() vs firmware goldens', () => {
     rows.push(
       `${c.name.padEnd(26)} ${r.exact.toFixed(3).padStart(7)} % ${r.loose.toFixed(3).padStart(7)} %${r.missing ? '  (NAND font missing in golden)' : ''}`
     );
-    // PHOSPHOR: exact within one 565 step; stock: 99.8 % of the pixels outside masked NULL-font text
-    const limit = c.name.startsWith('phosphor') ? 0 : 0.2;
-    expect(r.loose).toBeLessThanOrEqual(limit);
+    expect(r.loose).toBeLessThanOrEqual(looseLimit(c));
   });
 });

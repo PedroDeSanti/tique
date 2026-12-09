@@ -1,8 +1,13 @@
-// Pixel guardrail without Samsung data: synthetic faces built here, rendered, and pinned by the sha256 of the frame.
-// A refactor of the renderer must leave every hash unchanged.
+/**
+ * Pixel guardrail without Samsung data: synthetic faces built here, rendered, and pinned by the sha256 of the frame.
+ * A refactor of the renderer must leave every hash unchanged.
+ *
+ * @module
+ */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  DataSource,
   ImageFormat,
   WidgetType as T,
   type CompPart,
@@ -15,7 +20,10 @@ import { render, type RenderOptions } from '../src/index.ts';
 const NONE = 0xffff;
 const base = { source: 0, globalIndex: 0 };
 
-/** A raster whose pixels come from `px(x, y)` → [rgb565, alpha]. */
+/**
+ * A raster whose pixels come from `px(x, y)` → [rgb565, alpha]. An Indexed8 raster takes only the alpha, as its
+ * palette index, and palette entry i is a colour ramp with alpha i.
+ */
 function raster(
   w: number,
   h: number,
@@ -23,7 +31,6 @@ function raster(
   px: (x: number, y: number) => [number, number]
 ): Raster {
   if (format === ImageFormat.Indexed8) {
-    // palette entry i: a colour ramp with alpha i
     const data = new Uint8Array(1024 + w * h);
     for (let i = 0; i < 256; i++) data.set([i, 255 - i, (i * 7) & 255, i], i * 4);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[1024 + y * w + x] = px(x, y)[1];
@@ -43,30 +50,43 @@ function raster(
 }
 
 const rgb = (r: number, g: number, b: number) => ((r & 31) << 11) | ((g & 63) << 5) | (b & 31);
-const IMAGES: Raster[] = [
-  // 0: opaque gradient background tile
-  raster(24, 18, ImageFormat.RGB565, (x, y) => [rgb(x, y * 3, 31 - x), 255]),
-  // 1: alpha hand, soft edges
-  raster(8, 70, ImageFormat.RGB565A, (x, y) => [
-    rgb(31, y % 64, 4),
-    x === 0 || x === 7 ? 90 : y < 4 ? 60 * y : 255,
-  ]),
-  // 2: opaque hand
-  raster(5, 50, ImageFormat.RGB565, (x, y) => [rgb(x * 6, 63 - y, 20), 255]),
-  // 3: indexed ring, transparent corners
-  raster(30, 30, ImageFormat.Indexed8, (x, y) => {
-    const d = Math.hypot(x - 14.5, y - 14.5);
-    return [0, d > 15 ? 0 : d > 12 ? 128 : Math.min(255, 40 + 8 * x)];
-  }),
-  // 4..6: sprite / animation frames
+const OPAQUE_GRADIENT_TILE = raster(24, 18, ImageFormat.RGB565, (x, y) => [
+  rgb(x, y * 3, 31 - x),
+  255,
+]);
+const SOFT_EDGED_ALPHA_HAND = raster(8, 70, ImageFormat.RGB565A, (x, y) => [
+  rgb(31, y % 64, 4),
+  x === 0 || x === 7 ? 90 : y < 4 ? 60 * y : 255,
+]);
+const OPAQUE_HAND = raster(5, 50, ImageFormat.RGB565, (x, y) => [rgb(x * 6, 63 - y, 20), 255]);
+const INDEXED_RING_WITH_TRANSPARENT_CORNERS = raster(30, 30, ImageFormat.Indexed8, (x, y) => {
+  const distance = Math.hypot(x - 14.5, y - 14.5);
+  return [0, distance > 15 ? 0 : distance > 12 ? 128 : Math.min(255, 40 + 8 * x)];
+});
+const SPRITE_FRAMES = [
   raster(12, 12, ImageFormat.RGB565, () => [rgb(31, 0, 0), 255]),
   raster(12, 12, ImageFormat.RGB565A, (x) => [rgb(0, 63, 0), x * 20]),
   raster(12, 12, ImageFormat.Indexed8, (x, y) => [0, (x + y) * 10]),
-  // 7: bar / arc texture
-  raster(16, 4, ImageFormat.RGB565, (x, y) => [rgb(x * 2, 32 + y * 8, 31 - x), 255]),
-  // 8: image-arc texture
-  raster(60, 60, ImageFormat.RGB565A, (x, y) => [rgb(x >> 1, y, 31 - (x >> 1)), 128 + 2 * y]),
 ];
+const BAR_TEXTURE = raster(16, 4, ImageFormat.RGB565, (x, y) => [
+  rgb(x * 2, 32 + y * 8, 31 - x),
+  255,
+]);
+const IMAGE_ARC_TEXTURE = raster(60, 60, ImageFormat.RGB565A, (x, y) => [
+  rgb(x >> 1, y, 31 - (x >> 1)),
+  128 + 2 * y,
+]);
+const IMAGES: Raster[] = [
+  OPAQUE_GRADIENT_TILE,
+  SOFT_EDGED_ALPHA_HAND,
+  OPAQUE_HAND,
+  INDEXED_RING_WITH_TRANSPARENT_CORNERS,
+  ...SPRITE_FRAMES,
+  BAR_TEXTURE,
+  IMAGE_ARC_TEXTURE,
+];
+/** Index of an image in IMAGES, as widget records refer to it. */
+const image = (r: Raster) => IMAGES.indexOf(r);
 
 const part = (p: Partial<CompPart>): CompPart => ({
   source: NONE,
@@ -78,16 +98,55 @@ const part = (p: Partial<CompPart>): CompPart => ({
   ...p,
 });
 
-const WIDGETS: Widget[] = [
-  { ...base, type: T.Static, x: 4, y: 4, alignCode: 0, alignTarget: 0, image: 0, interaction: 0 },
-  // aligned against widget 0: top-mid and top-right
-  { ...base, type: T.Static, x: 0, y: 20, alignCode: 2, alignTarget: 0, image: 3, interaction: 0 },
-  { ...base, type: T.Static, x: -2, y: 30, alignCode: 3, alignTarget: 0, image: 6, interaction: 0 },
-  { ...base, type: T.Static, x: 200, y: 4, alignCode: 0, alignTarget: 0, image: 3, interaction: 0 },
-  // hands: hour (alpha), minute (opaque), second (alpha), progress hand
+/** A background tile, two images aligned against it (top-mid, top-right) and a plain one. */
+const STATICS: Widget[] = [
   {
     ...base,
-    source: 1,
+    type: T.Static,
+    x: 4,
+    y: 4,
+    alignCode: 0,
+    alignTarget: 0,
+    image: image(OPAQUE_GRADIENT_TILE),
+    interaction: 0,
+  },
+  {
+    ...base,
+    type: T.Static,
+    x: 0,
+    y: 20,
+    alignCode: 2,
+    alignTarget: 0,
+    image: image(INDEXED_RING_WITH_TRANSPARENT_CORNERS),
+    interaction: 0,
+  },
+  {
+    ...base,
+    type: T.Static,
+    x: -2,
+    y: 30,
+    alignCode: 3,
+    alignTarget: 0,
+    image: image(SPRITE_FRAMES[2]!),
+    interaction: 0,
+  },
+  {
+    ...base,
+    type: T.Static,
+    x: 200,
+    y: 4,
+    alignCode: 0,
+    alignTarget: 0,
+    image: image(INDEXED_RING_WITH_TRANSPARENT_CORNERS),
+    interaction: 0,
+  },
+];
+
+/** Hands: hour (alpha), minute (opaque), second (alpha) and a battery progress hand. */
+const HANDS: Widget[] = [
+  {
+    ...base,
+    source: DataSource.Hour,
     type: T.Hand,
     x: 124,
     y: 130,
@@ -97,11 +156,11 @@ const WIDGETS: Widget[] = [
     pivotY: 60,
     startAngle: 0,
     endAngle: 360,
-    image: 1,
+    image: image(SOFT_EDGED_ALPHA_HAND),
   },
   {
     ...base,
-    source: 9,
+    source: DataSource.Minute,
     type: T.Hand,
     x: 126,
     y: 140,
@@ -111,11 +170,11 @@ const WIDGETS: Widget[] = [
     pivotY: 45,
     startAngle: 0,
     endAngle: 360,
-    image: 2,
+    image: image(OPAQUE_HAND),
   },
   {
     ...base,
-    source: 13,
+    source: DataSource.Second,
     type: T.Hand,
     x: 124,
     y: 130,
@@ -125,11 +184,11 @@ const WIDGETS: Widget[] = [
     pivotY: 60,
     startAngle: 0,
     endAngle: 360,
-    image: 1,
+    image: image(SOFT_EDGED_ALPHA_HAND),
   },
   {
     ...base,
-    source: 37,
+    source: DataSource.Battery,
     type: T.Hand,
     x: 40,
     y: 300,
@@ -139,9 +198,12 @@ const WIDGETS: Widget[] = [
     pivotY: 40,
     startAngle: -120,
     endAngle: 120,
-    image: 2,
+    image: image(OPAQUE_HAND),
   },
-  // AA arcs: wide gap (quarter clipping), small gap, full ring, image arc
+];
+
+/** Anti-aliased arcs: a wide gap (quarter clipping), a small gap, a full ring and an image arc. */
+const ARCS: Widget[] = [
   {
     ...base,
     source: 37,
@@ -197,9 +259,12 @@ const WIDGETS: Widget[] = [
     startAngle: 30,
     endAngle: 300,
     rounded: 1,
-    image: 8,
+    image: image(IMAGE_ARC_TEXTURE),
   },
-  // rules: horizontal, vertical, flat and steep skews, odd/even widths, round caps
+];
+
+/** Rules: horizontal, vertical, flat and steep skews, odd and even widths, round caps. */
+const RULES: Widget[] = [
   {
     ...base,
     source: 0,
@@ -260,7 +325,10 @@ const WIDGETS: Widget[] = [
     thickness: 2,
     rounded: 0,
   },
-  // line bars: horizontal rounded, vertical
+];
+
+/** Line bars: horizontal rounded, vertical. */
+const LINE_BARS: Widget[] = [
   {
     ...base,
     source: 37,
@@ -271,7 +339,7 @@ const WIDGETS: Widget[] = [
     height: 10,
     min: 0,
     max: 100,
-    image: 7,
+    image: image(BAR_TEXTURE),
     thickness: 10,
     rounded: 1,
   },
@@ -285,12 +353,15 @@ const WIDGETS: Widget[] = [
     height: 70,
     min: 10,
     max: 90,
-    image: 0,
+    image: image(OPAQUE_GRADIENT_TILE),
     thickness: 12,
     rounded: 1,
   },
-  // sprites: progress, clock digit; animation
-  { ...base, source: 37, type: T.Sprite, x: 4, y: 380, frames: [4, 5, 6] },
+];
+
+/** Sprites (progress, clock digit) and an animation. */
+const SPRITES: Widget[] = [
+  { ...base, source: 37, type: T.Sprite, x: 4, y: 380, frames: SPRITE_FRAMES.map(image) },
   { ...base, source: 11, type: T.Sprite, x: 20, y: 380, frames: [4, 5, 6, 4, 5, 6, 4, 5, 6, 4] },
   {
     ...base,
@@ -302,7 +373,10 @@ const WIDGETS: Widget[] = [
     periodMs: 100,
     frames: [6, 5, 4],
   },
-  // text with the approximate font: left, centre, right, wrapped, dictionary, Comp
+];
+
+/** Text with the approximate font: left, centre, right, wrapped, dictionary, Comp, and an inert record. */
+const TEXTS: Widget[] = [
   {
     ...base,
     source: 1,
@@ -371,6 +445,16 @@ const WIDGETS: Widget[] = [
     order: 11,
   },
   { ...base, type: T.Inert8 },
+];
+
+const WIDGETS: Widget[] = [
+  ...STATICS,
+  ...HANDS,
+  ...ARCS,
+  ...RULES,
+  ...LINE_BARS,
+  ...SPRITES,
+  ...TEXTS,
 ];
 
 const DICT = [
