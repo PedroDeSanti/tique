@@ -4,6 +4,7 @@ import { Button } from '@/ui/primitives/button';
 import { Toggle } from '@/ui/primitives/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/primitives/tooltip';
 import { cn } from '@/ui/primitives/utils';
+import { useCoarsePointer } from '@/ui/use-media-query';
 
 export function Island({ className, ...props }: ComponentProps<'div'>) {
   return (
@@ -79,7 +80,10 @@ export function IslandSeparator() {
   return <span aria-hidden className="mx-1 h-5 w-px flex-none bg-border" />;
 }
 
-/** A tooltip with a control's name and its key. */
+/**
+ * A tooltip with a control's name and its key; none on a coarse pointer, where a tap would focus
+ * the control and leave the tooltip open.
+ */
 export function Hint({
   label,
   shortcut,
@@ -91,6 +95,10 @@ export function Hint({
   readonly side?: 'top' | 'bottom' | 'left' | 'right';
   readonly children: ReactNode;
 }) {
+  const coarse = useCoarsePointer();
+
+  if (coarse) return children;
+
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>

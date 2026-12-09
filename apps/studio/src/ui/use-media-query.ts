@@ -15,6 +15,11 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+/** Whether the main pointer is a finger, where tooltips are not offered. */
+export function useCoarsePointer(): boolean {
+  return useMediaQuery('(pointer: coarse)');
+}
+
 /** Whether the viewport is laid out as a phone. */
 export function usePhoneLayout(): boolean {
   return useMediaQuery(PHONE_QUERY);
