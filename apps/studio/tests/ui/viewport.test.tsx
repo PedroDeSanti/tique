@@ -50,7 +50,7 @@ const RIGHT_BUTTON = 2;
 
 const grid = () => document.querySelector('[data-testid="pixel-grid"]');
 
-const gridOpacityNow = () => Number(grid()?.getAttribute('stroke-opacity'));
+const gridOpacityNow = () => Number(grid()?.getAttribute('data-opacity'));
 
 function mouse(type: string, button: number, at: ScreenPoint) {
   stage().dispatchEvent(

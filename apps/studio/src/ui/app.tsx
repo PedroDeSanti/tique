@@ -19,6 +19,7 @@ import { TooltipProvider } from './primitives/tooltip';
 import { usePhoneLayout } from './use-media-query';
 import { useViewport } from './use-viewport';
 import { useViewer } from './viewer';
+import { PixelGridLayer } from './pixel-grid-layer';
 import { ViewportStage } from './viewport-stage';
 import { WatchCanvas } from './watch-canvas';
 
@@ -45,6 +46,7 @@ export function App() {
   const preview = useViewer((s) => s.preview);
   const fonts = useViewer((s) => s.fonts);
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
+  const grid = useViewer((s) => s.view.grid);
   const hiddenLayers = useViewer((s) => s.view.hiddenLayers);
   const soloLayer = useViewer((s) => s.view.soloLayer);
   const layerView = { hiddenLayers, soloLayer };
@@ -69,8 +71,12 @@ export function App() {
     <TooltipProvider>
       <main className="fixed inset-0 overflow-hidden bg-background">
         {result ? (
-          <ViewportStage controls={viewport} content={BODY}>
-            <WatchCanvas result={result} outline={outline} scale={viewport.view?.scale ?? 1} />
+          <ViewportStage
+            controls={viewport}
+            content={BODY}
+            screen={grid && viewport.view ? <PixelGridLayer view={viewport.view} /> : null}
+          >
+            <WatchCanvas result={result} outline={outline} />
           </ViewportStage>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4">

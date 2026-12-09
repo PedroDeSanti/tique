@@ -6,15 +6,18 @@ import type { ViewportControls } from './use-viewport';
 
 /**
  * The stage a {@link ViewportControls} moves its content on: it fills its positioned parent and
- * takes the wheel and touches, and shows the content at the view's place and scale.
+ * takes the wheel and touches, and shows the content at the view's place and scale. `screen` is
+ * drawn over it unscaled, for marks that must stay one device pixel wide.
  */
 export function ViewportStage({
   controls,
   content,
+  screen,
   children,
 }: {
   readonly controls: ViewportControls;
   readonly content: Size;
+  readonly screen?: ReactNode;
   readonly children: ReactNode;
 }) {
   const { view, attach } = controls;
@@ -32,6 +35,7 @@ export function ViewportStage({
           {children}
         </div>
       ) : null}
+      {screen}
     </div>
   );
 }

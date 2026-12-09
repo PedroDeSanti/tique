@@ -3,7 +3,6 @@ import type { Area, RenderResult } from '@fit3/render';
 import { useEffect, useRef, type PointerEvent } from 'react';
 
 import { BODY, FRAME_WIDTH, GLASS, PANEL_INSET } from '@/lib/device';
-import { gridOpacity } from '@/lib/pixel-grid';
 
 import { PanelOverlay } from './panel-overlay';
 import { viewer, useViewer } from './viewer';
@@ -33,15 +32,11 @@ const reportPixel = (pixel: { x: number; y: number } | undefined) =>
 export function WatchCanvas({
   result,
   outline,
-  scale,
 }: {
   readonly result: RenderResult;
   readonly outline: Area | null;
-  /** How many screen pixels a panel pixel takes, which decides how strong the grid is. */
-  readonly scale: number;
 }) {
   const mask = useViewer((s) => s.view.mask);
-  const grid = useViewer((s) => s.view.grid);
   const activeArea = useViewer((s) => s.view.activeArea);
   const face = useRef<HTMLCanvasElement>(null);
 
@@ -84,12 +79,7 @@ export function WatchCanvas({
             aria-label="Watch face preview"
             className="absolute inset-0 size-full [image-rendering:pixelated]"
           />
-          <PanelOverlay
-            gridOpacity={grid ? gridOpacity(scale) : 0}
-            mask={mask}
-            activeArea={activeArea}
-            outline={outline}
-          />
+          <PanelOverlay mask={mask} activeArea={activeArea} outline={outline} />
         </div>
       </div>
     </div>
