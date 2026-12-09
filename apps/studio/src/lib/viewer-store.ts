@@ -59,6 +59,10 @@ export interface View {
   readonly pixel: { readonly x: number; readonly y: number } | undefined;
   /** The layer the pointer is over in the list, outlined on the canvas. */
   readonly hoverLayer: number | undefined;
+  /** The layers left out of the preview, by index; the face itself keeps them. */
+  readonly hiddenLayers: ReadonlySet<number>;
+  /** The one layer the preview shows, when one is soloed. */
+  readonly soloLayer: number | undefined;
 }
 
 /** The ROM font pack and whether the dev server or the user's file supplied it. */
@@ -87,10 +91,16 @@ export interface ViewerState {
   readonly setPreview: (patch: Partial<Omit<Preview, 'values'>>) => void;
   readonly setValues: (patch: Partial<PreviewValues>) => void;
   readonly setView: (patch: Partial<View>) => void;
+  /** Hide the layer at `index` from the preview, or show it again. */
+  readonly toggleHidden: (index: number) => void;
+  /** Show only the layer at `index`, or everything again when it is the soloed one. */
+  readonly toggleSolo: (index: number) => void;
   /** Move the animations by `deltaMs` and pause them. */
   readonly step: (deltaMs: number) => void;
   readonly setFonts: (fonts: Fonts) => void;
 }
+
+const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
 
 /** The preview a fresh viewer starts with: the emulator's defaults, plus a steps goal. */
 export const DEFAULT_PREVIEW: Preview = {
@@ -115,6 +125,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       activeArea: false,
       pixel: undefined,
       hoverLayer: undefined,
+      ...ALL_LAYERS_SHOWN,
     },
     fonts: undefined,
     request: 0,
@@ -131,7 +142,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
         busy: false,
         problems: [],
         preview: { ...get().preview, elapsedMs: 0 },
-        view: { ...get().view, hoverLayer: undefined },
+        view: { ...get().view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN },
       });
     },
     reload: (request, loaded) => {
@@ -141,10 +152,24 @@ export function createViewerStore(): StoreApi<ViewerState> {
     fail: (request, problems) => {
       if (request === get().request) set({ busy: false, problems });
     },
-    setPreview: (patch) => set({ preview: { ...get().preview, ...patch } }),
+    setPreview: (patch) => {
+      const { preview, view } = get();
+      const styleChanged = patch.aod !== undefined && patch.aod !== preview.aod;
+      set({
+        preview: { ...preview, ...patch },
+        view: styleChanged ? { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN } : view,
+      });
+    },
     setValues: (patch) =>
       set({ preview: { ...get().preview, values: { ...get().preview.values, ...patch } } }),
     setView: (patch) => set({ view: { ...get().view, ...patch } }),
+    toggleHidden: (index) => {
+      const hiddenLayers = new Set(get().view.hiddenLayers);
+      if (!hiddenLayers.delete(index)) hiddenLayers.add(index);
+      get().setView({ hiddenLayers });
+    },
+    toggleSolo: (index) =>
+      get().setView({ soloLayer: get().view.soloLayer === index ? undefined : index }),
     step: (deltaMs) => {
       const { preview } = get();
       const elapsedMs = Math.max(0, preview.elapsedMs + deltaMs);
@@ -179,14 +204,30 @@ export function previewClock(preview: Preview, now: Date): string {
     : clockOf(preview.seconds);
 }
 
-/** The `render` options of `preview`; `now` stands for the clock in live mode. */
+/** Whether the layer at `index` is in the preview: the soloed one, else every one not hidden. */
+export function isLayerShown(
+  view: Pick<View, 'hiddenLayers' | 'soloLayer'>,
+  index: number
+): boolean {
+  return view.soloLayer === undefined ? !view.hiddenLayers.has(index) : view.soloLayer === index;
+}
+
+const showsEveryLayer = (view: Pick<View, 'hiddenLayers' | 'soloLayer'>) =>
+  view.soloLayer === undefined && view.hiddenLayers.size === 0;
+
+/**
+ * The `render` options of `preview`; `now` stands for the clock in live mode, and `layers` says
+ * which layers are shown.
+ */
 export function renderOptions(
   preview: Preview,
   fonts: Fonts | undefined,
-  now: Date
+  now: Date,
+  layers: Pick<View, 'hiddenLayers' | 'soloLayer'> = ALL_LAYERS_SHOWN
 ): RenderOptions {
   const { values } = preview;
   return {
+    ...(showsEveryLayer(layers) ? {} : { visible: (index: number) => isLayerShown(layers, index) }),
     aod: preview.aod,
     time: previewClock(preview, now),
     date: preview.live ? dayOf(now) : preview.date,

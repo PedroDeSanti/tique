@@ -5,6 +5,7 @@ import {
   clockOf,
   createViewerStore,
   DEFAULT_PREVIEW,
+  isLayerShown,
   renderOptions,
   shownStyle,
   type Loaded,
@@ -88,6 +89,49 @@ describe('the viewer store', () => {
     const { face } = openBin(stock ?? new Uint8Array());
     expect(shownStyle(face, { aod: false })?.path).toMatch(/style0\.bin$/);
     expect(shownStyle(face, { aod: true })?.path).toMatch(/aod\.bin$/);
+  });
+});
+
+describe('layer visibility', () => {
+  test('hides and soloes layers in the view only, and forgets them with a new face or style', () => {
+    const store = createViewerStore();
+    const request = store.getState().begin();
+    store.getState().show(request, loaded('a.bin'));
+    const before = store.getState().loaded;
+    store.getState().toggleHidden(2);
+    store.getState().toggleHidden(4);
+    store.getState().toggleHidden(4);
+    expect([...store.getState().view.hiddenLayers]).toEqual([2]);
+    expect([0, 1, 2].map((i) => isLayerShown(store.getState().view, i))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+
+    store.getState().toggleSolo(1);
+    expect([0, 1, 2].map((i) => isLayerShown(store.getState().view, i))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    store.getState().toggleSolo(1);
+    expect(store.getState().view.soloLayer).toBeUndefined();
+    expect(store.getState().loaded).toBe(before);
+
+    store.getState().toggleSolo(3);
+    store.getState().setPreview({ aod: true });
+    expect(store.getState().view).toMatchObject({ soloLayer: undefined, hiddenLayers: new Set() });
+  });
+
+  test('renderOptions passes visibility to render only when a layer is left out', () => {
+    const now = new Date();
+    const everything = renderOptions(DEFAULT_PREVIEW, undefined, now);
+    expect(everything.visible).toBeUndefined();
+    const soloed = renderOptions(DEFAULT_PREVIEW, undefined, now, {
+      hiddenLayers: new Set(),
+      soloLayer: 5,
+    });
+    expect([4, 5].map((i) => soloed.visible?.(i))).toEqual([false, true]);
   });
 });
 

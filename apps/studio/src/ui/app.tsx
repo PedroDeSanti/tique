@@ -139,6 +139,9 @@ export function App() {
   const preview = useViewer((s) => s.preview);
   const fonts = useViewer((s) => s.fonts);
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
+  const hiddenLayers = useViewer((s) => s.view.hiddenLayers);
+  const soloLayer = useViewer((s) => s.view.soloLayer);
+  const layerView = { hiddenLayers, soloLayer };
   const problems = useViewer((s) => s.problems);
   const now = useNow(preview.live);
   const dragging = useDropOpen();
@@ -148,7 +151,9 @@ export function App() {
   const viewport = useViewport({ content: BODY, insets: DESKTOP_INSETS });
   useShortcuts(viewport);
 
-  const out = loaded ? renderSafely(loaded.face, renderOptions(preview, fonts, now)) : undefined;
+  const out = loaded
+    ? renderSafely(loaded.face, renderOptions(preview, fonts, now, layerView))
+    : undefined;
   const result = typeof out === 'object' ? out : undefined;
   const outline = hoverLayer === undefined ? null : (result?.boxes[hoverLayer] ?? null);
 

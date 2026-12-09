@@ -1,75 +1,15 @@
 import type { Area } from '@fit3/render';
 import { useState } from 'react';
 
-import { boxSize, layersOf, type Layer } from '@/lib/layers';
-
-import { useShownStyle } from './hooks';
-import { CheckCircle, Stack, Warning, WarningCircle } from './icons';
-import { Panel, PanelHeading } from './island';
+import { CheckCircle, Warning, WarningCircle } from './icons';
+import { Panel } from './island';
+import { LayersPanel } from './layers-panel';
 import { cn } from './primitives/utils';
-import { viewer, useViewer } from './viewer';
+import { useViewer } from './viewer';
 
 interface Finding {
   readonly severity: 'error' | 'warning';
   readonly text: string;
-}
-
-function layerDetails(layer: Layer): string {
-  const size = layer.box && boxSize(layer.box);
-  return [
-    layer.id ? layer.type : undefined,
-    layer.source,
-    layer.frames > 1 ? `${layer.frames} frames` : undefined,
-    size ? `${size.width}×${size.height}` : undefined,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-function Layers({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
-  const project = useViewer((s) => s.loaded?.project);
-  const aod = useViewer((s) => s.preview.aod);
-  const hover = useViewer((s) => s.view.hoverLayer);
-  const style = useShownStyle();
-  if (!style) return null;
-  const elements = aod ? project?.aod : project?.style;
-  const layers = layersOf(
-    style,
-    boxes,
-    elements?.map((e) => e.id)
-  );
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PanelHeading aside={<span className="font-mono tabular-nums">{layers.length}</span>}>
-        <Stack /> {aod ? 'AOD layers' : 'Layers'}
-      </PanelHeading>
-      <ol className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5" aria-label="Layers">
-        {layers.toReversed().map((layer) => (
-          <li
-            key={layer.index}
-            onPointerEnter={() => viewer.getState().setView({ hoverLayer: layer.index })}
-            onPointerLeave={() => viewer.getState().setView({ hoverLayer: undefined })}
-            className={cn(
-              'grid grid-cols-[1.5rem_1fr_auto] items-baseline gap-x-2 rounded-[10px] px-2 py-1.5 text-[13px]',
-              hover === layer.index && 'bg-accent'
-            )}
-          >
-            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-              {layer.index}
-            </span>
-            <span className="truncate font-medium">{layer.id ?? layer.type}</span>
-            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-              {layer.box ? `${layer.box.x1},${layer.box.y1}` : ''}
-            </span>
-            <span />
-            <span className="col-span-2 truncate text-[12px] text-muted-foreground">
-              {layerDetails(layer)}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
 }
 
 function Validation() {
@@ -142,7 +82,7 @@ export function Sidebar({
 }) {
   return (
     <Panel className={className} aria-label="Face">
-      <Layers boxes={boxes} />
+      <LayersPanel boxes={boxes} />
       <Validation />
     </Panel>
   );
