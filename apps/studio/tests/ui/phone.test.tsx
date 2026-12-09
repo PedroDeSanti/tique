@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import { App } from '@/ui/app';
@@ -59,7 +59,7 @@ afterAll(async () => {
 
 describe('the phone layout', () => {
   test.each(PHONES)(
-    'fits $width × $height with 44 px targets and a layers sheet',
+    'fits $width × $height with 44 px targets, a zoom menu and a layers sheet',
     async (phone) => {
       await page.viewport(phone.width, phone.height);
       const screen = await render(<App />);
@@ -73,6 +73,14 @@ describe('the phone layout', () => {
       const panel = faceCanvas().getBoundingClientRect();
       expect(panel.left).toBeGreaterThanOrEqual(0);
       expect(panel.right).toBeLessThanOrEqual(phone.width);
+
+      await screen.getByTestId('zoom').click();
+      const zoomItems = screen.getByRole('menuitem');
+      await expect.element(zoomItems.first()).toBeVisible();
+      await expect.poll(() => smallTargets(zoomItems.elements())).toEqual([]);
+      expect(overflowingElements()).toEqual([]);
+      await userEvent.keyboard('{Escape}');
+      await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
 
       await screen.getByRole('button', { name: 'Layers' }).click();
       const sheet = screen.getByRole('dialog', { name: 'Layers' });

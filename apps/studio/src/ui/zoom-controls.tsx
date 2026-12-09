@@ -1,16 +1,22 @@
-import { CornersOut } from './icons';
+import { CaretDown, CornersOut } from './icons';
 import { Hint, IslandButton } from './island';
-import { ToggleGroup, ToggleGroupItem } from './primitives/toggle-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from './primitives/dropdown-menu';
 import type { ViewportControls } from './use-viewport';
+import { FIT_COMMAND, PRESET_COMMANDS, STEP_COMMANDS, type ZoomCommand } from './zoom-commands';
 
-const TOGGLE = 'h-9 min-w-9 rounded-[10px] data-[state=on]:bg-accent max-md:h-11 max-md:min-w-11';
-
-const PRESET_ZOOMS = [1, 2, 3] as const;
+const MENU_ITEM = 'text-[13px] max-md:min-h-11';
 
 /** The button that fits the content again, pressed while the view follows the fit. */
 export function FitButton({ controls }: { readonly controls: ViewportControls }) {
   return (
-    <Hint label="Fit" shortcut="0">
+    <Hint label={FIT_COMMAND.label} shortcut={FIT_COMMAND.shortcut}>
       <IslandButton
         aria-label="Fit"
         aria-pressed={controls.fitted}
@@ -24,52 +30,59 @@ export function FitButton({ controls }: { readonly controls: ViewportControls })
   );
 }
 
-/** The zoom as a whole percentage. */
-export function ZoomReadout({ controls }: { readonly controls: ViewportControls }) {
-  return (
-    <span
-      className="w-12 text-center font-mono text-[11px] text-muted-foreground tabular-nums"
-      data-testid="zoom"
+function ZoomItems({
+  commands,
+  controls,
+}: {
+  readonly commands: readonly ZoomCommand[];
+  readonly controls: ViewportControls;
+}) {
+  return commands.map((command) => (
+    <DropdownMenuItem
+      key={command.label}
+      className={MENU_ITEM}
+      onSelect={() => command.run(controls)}
     >
-      {Math.round((controls.view?.scale ?? 1) * 100)}%
-    </span>
+      {command.label}
+      <DropdownMenuShortcut className="font-mono">{command.shortcut}</DropdownMenuShortcut>
+    </DropdownMenuItem>
+  ));
+}
+
+/** The zoom as a whole percentage, opening the menu of zoom commands. */
+export function ZoomMenu({ controls }: { readonly controls: ViewportControls }) {
+  const percent = Math.round((controls.view?.scale ?? 1) * 100);
+  return (
+    <DropdownMenu>
+      <Hint label="Zoom">
+        <DropdownMenuTrigger asChild>
+          <IslandButton
+            aria-label={`Zoom ${percent}%`}
+            className="w-[4.75rem] justify-between gap-0.5 font-mono text-[12px] text-muted-foreground tabular-nums has-[>svg]:px-2"
+            data-testid="zoom"
+          >
+            {percent}%
+            <CaretDown className="size-3" />
+          </IslandButton>
+        </DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent side="top" align="center" className="min-w-44 rounded-[12px]">
+        <ZoomItems commands={[FIT_COMMAND]} controls={controls} />
+        <DropdownMenuSeparator />
+        <ZoomItems commands={PRESET_COMMANDS} controls={controls} />
+        <DropdownMenuSeparator />
+        <ZoomItems commands={STEP_COMMANDS} controls={controls} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-/** The 1×, 2× and 3× zooms, the one in force pressed. */
-export function PresetZooms({ controls }: { readonly controls: ViewportControls }) {
-  const preset = PRESET_ZOOMS.find((zoom) => zoom === controls.view?.scale);
-  return (
-    <ToggleGroup
-      type="single"
-      aria-label="Zoom"
-      value={preset === undefined ? '' : String(preset)}
-      onValueChange={(value) => {
-        if (value) controls.zoomTo(Number(value));
-      }}
-      className="gap-0.5"
-    >
-      {PRESET_ZOOMS.map((zoom) => (
-        <ToggleGroupItem
-          key={zoom}
-          value={String(zoom)}
-          className={`${TOGGLE} font-mono text-[12px]`}
-          aria-label={`${zoom}×`}
-        >
-          {zoom}×
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
-/** Fit, the preset zooms and the zoom readout of a viewport. */
+/** Fit and the zoom menu of a viewport. */
 export function ZoomControls({ controls }: { readonly controls: ViewportControls }) {
   return (
     <>
       <FitButton controls={controls} />
-      <PresetZooms controls={controls} />
-      <ZoomReadout controls={controls} />
+      <ZoomMenu controls={controls} />
     </>
   );
 }

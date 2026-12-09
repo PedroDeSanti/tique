@@ -11,7 +11,7 @@ import { cn } from './primitives/utils';
 import { Sidebar } from './sidebar';
 import type { ViewportControls } from './use-viewport';
 import { useViewer } from './viewer';
-import { FitButton, PresetZooms, ZoomReadout } from './zoom-controls';
+import { ZoomControls } from './zoom-controls';
 
 type SheetName = 'layers' | 'preview' | 'view';
 
@@ -83,8 +83,7 @@ export function PhoneChrome({
           <Island>
             <Transport />
             <IslandSeparator />
-            <FitButton controls={viewport} />
-            <ZoomReadout controls={viewport} />
+            <ZoomControls controls={viewport} />
           </Island>
           <Island className="grid w-full grid-cols-3">
             {SHEET_TABS.map((tab) => (
@@ -113,8 +112,6 @@ export function PhoneChrome({
           <FrameCorners /> View
         </PanelHeading>
         <div className="flex flex-wrap items-center gap-1 px-2 pb-3">
-          <PresetZooms controls={viewport} />
-          <IslandSeparator />
           <ViewToggles />
         </div>
       </PhoneSheet>

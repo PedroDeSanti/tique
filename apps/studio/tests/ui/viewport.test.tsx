@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import { App } from '@/ui/app';
+import { ZOOM_COMMANDS } from '@/ui/zoom-commands';
 import '@/ui/styles.css';
 
 import { faceCanvas, openPhosphor } from './phosphor';
@@ -55,7 +56,8 @@ describe('the viewport', () => {
   test('zooms at the cursor with Ctrl and the wheel, and the readout follows the transform', async () => {
     const screen = await render(<App />);
     await openPhosphor('phosphor-zoom');
-    await screen.getByRole('radio', { name: '2×' }).click();
+    await screen.getByTestId('zoom').click();
+    await screen.getByRole('menuitem', { name: '200%' }).click();
     await expect.element(screen.getByTestId('zoom')).toHaveTextContent('200%');
 
     const cursor = screenPointOfPixel(40, 300);
@@ -77,5 +79,37 @@ describe('the viewport', () => {
     await expect.element(screen.getByTestId('zoom')).toHaveTextContent('300%');
     await screen.getByRole('button', { name: 'Fit' }).click();
     await expect.poll(panelScale).toBeLessThan(3);
+  });
+
+  test('lists every zoom with the key that does it', async () => {
+    const screen = await render(<App />);
+    await openPhosphor('phosphor-zoom-menu');
+    const zoom = screen.getByTestId('zoom');
+    const choose = async (name: string) => {
+      await zoom.click();
+      await screen.getByRole('menuitem', { name }).click();
+      await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+    };
+    await zoom.click();
+    const items = screen.getByRole('menuitem');
+    await expect.element(items.first()).toBeVisible();
+    expect(items.elements().map((item) => item.textContent)).toEqual(
+      ZOOM_COMMANDS.map((command) => `${command.label}${command.shortcut}`)
+    );
+    await userEvent.keyboard('{Escape}');
+    await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+
+    await choose('800%');
+    await expect.element(zoom).toHaveTextContent('800%');
+    await choose('Zoom out');
+    await expect.element(zoom).toHaveTextContent('640%');
+    await userEvent.keyboard('4');
+    await expect.element(zoom).toHaveTextContent('400%');
+    await userEvent.keyboard('+');
+    await expect.element(zoom).toHaveTextContent('500%');
+    await choose('Zoom to fit');
+    await expect
+      .element(screen.getByRole('button', { name: 'Fit' }))
+      .toHaveAttribute('aria-pressed', 'true');
   });
 });

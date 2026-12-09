@@ -18,8 +18,7 @@ import { shownStyle } from '@/lib/viewer-store';
 import { openDropped } from './open-files';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
-
-const KEY_ZOOM_FACTOR = 1.25;
+import { zoomCommandFor } from './zoom-commands';
 
 const POLL_MS = 700;
 
@@ -124,19 +123,13 @@ function keyAction(key: string, viewport: ViewportControls): (() => void) | fals
   const actions: Record<string, () => void> = {
     arrowright: () => stepFrames(1),
     arrowleft: () => stepFrames(-1),
-    '0': viewport.fit,
-    '1': () => viewport.zoomTo(1),
-    '2': () => viewport.zoomTo(2),
-    '3': () => viewport.zoomTo(3),
-    '+': () => viewport.zoomBy(KEY_ZOOM_FACTOR),
-    '=': () => viewport.zoomBy(KEY_ZOOM_FACTOR),
-    '-': () => viewport.zoomBy(1 / KEY_ZOOM_FACTOR),
     a: () => s.setPreview({ aod: !s.preview.aod }),
     m: () => s.setView({ mask: !s.view.mask }),
     g: () => s.setView({ grid: !s.view.grid }),
     o: () => s.setView({ activeArea: !s.view.activeArea }),
   };
-  return actions[key] ?? false;
+  const zoom = zoomCommandFor(key);
+  return actions[key] ?? (zoom ? () => zoom.run(viewport) : false);
 }
 
 const togglePlaying = () => {
@@ -145,7 +138,7 @@ const togglePlaying = () => {
 };
 
 /**
- * Space plays (unless it was held to drag the view), arrows step, 0 fits, 1–3, + and − zoom, and
+ * Space plays (unless it was held to drag the view), arrows step, the zoom menu's keys zoom, and
  * A, M, G and O toggle the AOD, mask, grid and active area.
  */
 export function useShortcuts(viewport: ViewportControls): void {
