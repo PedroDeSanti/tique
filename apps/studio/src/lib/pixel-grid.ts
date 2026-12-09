@@ -4,8 +4,10 @@
  * @module
  */
 
-/** The zoom, in screen pixels per panel pixel, from which the pixel grid shows, as in Photoshop. */
-export const GRID_MIN_SCALE = 6;
+import { CRISP_MIN_SCALE } from './viewport';
+
+/** The zoom from which the pixel grid shows, as in Photoshop; pixels are drawn crisp from there. */
+export const GRID_MIN_SCALE = CRISP_MIN_SCALE;
 
 /** The zoom at which the pixel grid has faded in to full strength. */
 const GRID_FULL_SCALE = 12;

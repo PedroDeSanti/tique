@@ -3,13 +3,19 @@ import { useEffect, useRef } from 'react';
 
 import { FRAME_WIDTH, PANEL_INSET } from '@/lib/device';
 import { gridOpacity } from '@/lib/pixel-grid';
-import type { Viewport } from '@/lib/viewport';
+import { crispView, type Viewport } from '@/lib/viewport';
 
 /** The panel's top-left corner in the drawn body, in body pixels. */
 const PANEL_ORIGIN = { x: FRAME_WIDTH + PANEL_INSET.x, y: FRAME_WIDTH + PANEL_INSET.top };
 
-function drawGrid(canvas: HTMLCanvasElement, view: Viewport, opacity: number) {
+/** About one CSS pixel, and never thinner than a device pixel. */
+const lineWidth = (ratio: number) => Math.max(1, Math.round(ratio));
+
+function drawGrid(canvas: HTMLCanvasElement, placed: Viewport, opacity: number) {
   const ratio = window.devicePixelRatio;
+  const view = crispView(placed, ratio);
+  const width = lineWidth(ratio);
+  const onEdge = (devicePixels: number) => devicePixels - Math.floor(width / 2);
   canvas.width = Math.round(canvas.clientWidth * ratio);
   canvas.height = Math.round(canvas.clientHeight * ratio);
   const context = canvas.getContext('2d');
@@ -25,15 +31,15 @@ function drawGrid(canvas: HTMLCanvasElement, view: Viewport, opacity: number) {
 
   context.fillStyle = `rgb(128 128 128 / ${opacity})`;
   for (let column = 1; column < PANEL_WIDTH; column++) {
-    context.fillRect(toDevice(panelLeft + column * view.scale), top, 1, columnHeight);
+    context.fillRect(onEdge(toDevice(panelLeft + column * view.scale)), top, width, columnHeight);
   }
   for (let row = 1; row < PANEL_HEIGHT; row++) {
-    context.fillRect(left, toDevice(panelTop + row * view.scale), rowWidth, 1);
+    context.fillRect(left, onEdge(toDevice(panelTop + row * view.scale)), rowWidth, width);
   }
 }
 
 /**
- * The pixel grid in screen space, one device pixel wide at every zoom, as in Photoshop. It sits
+ * The pixel grid in screen space, about one CSS pixel wide at every zoom, as in Photoshop. It sits
  * outside the zoomed stage because the stage's CSS scale would thicken any line drawn inside it.
  */
 export function PixelGridLayer({ view }: { readonly view: Viewport }) {

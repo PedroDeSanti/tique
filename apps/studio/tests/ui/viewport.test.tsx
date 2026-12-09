@@ -84,8 +84,9 @@ describe('the viewport', () => {
     wheel(cursor, { deltaY: -200, ctrlKey: true });
     await expect.poll(panelScale).toBeGreaterThan(2);
     const after = panelPointAt(cursor);
-    expect(after.x).toBeCloseTo(before.x, 3);
-    expect(after.y).toBeCloseTo(before.y, 3);
+    const drawnOnDevicePixels = 1 / panelScale();
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(drawnOnDevicePixels);
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(drawnOnDevicePixels);
 
     hover(screenPointOfPixel(201, 17));
     await expect.element(screen.getByTestId('readout')).toHaveTextContent('201, 17');

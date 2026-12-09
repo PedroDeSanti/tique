@@ -165,3 +165,17 @@ export function openCentre(stage: Size, insets: Insets): Point {
   const open = openArea(stage, insets);
   return { x: open.x + open.width / 2, y: open.y + open.height / 2 };
 }
+
+/** The zoom from which panel pixels are drawn a whole number of device pixels wide. */
+export const CRISP_MIN_SCALE = 6;
+
+/**
+ * The view as drawn on a screen of `ratio` device pixels per CSS pixel: its corner on a device
+ * pixel and, from {@link CRISP_MIN_SCALE}, each content pixel a whole number of device pixels,
+ * so that pixel edges, and a pixel grid drawn on them, fall exactly between device pixels.
+ */
+export function crispView(view: Viewport, ratio: number): Viewport {
+  const onDevicePixel = (cssPixels: number) => Math.round(cssPixels * ratio) / ratio;
+  const scale = view.scale >= CRISP_MIN_SCALE ? onDevicePixel(view.scale) : view.scale;
+  return { scale, x: onDevicePixel(view.x), y: onDevicePixel(view.y) };
+}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { Size } from '@/lib/viewport';
+import { crispView, type Size } from '@/lib/viewport';
 
 import type { ViewportControls } from './use-viewport';
 
@@ -20,7 +20,8 @@ export function ViewportStage({
   readonly screen?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { view, attach } = controls;
+  const { view: placed, attach } = controls;
+  const view = placed && crispView(placed, window.devicePixelRatio);
   return (
     <div ref={attach} className="absolute inset-0 touch-none overflow-hidden" data-testid="stage">
       {view ? (
