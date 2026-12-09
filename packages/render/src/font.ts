@@ -1,4 +1,4 @@
-import type { Glyph, LvFont } from './lvgl.ts';
+import type { Glyph, LvFont } from './text.ts';
 
 /**
  * The ROM fonts the firmware draws Pair/Comp text with, as extracted by tools/emu/extract_fonts.py.

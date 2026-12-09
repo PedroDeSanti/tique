@@ -14,19 +14,13 @@ import {
   type StyleEntry,
 } from '../../format/src/index.ts';
 import { approxFont, packFont, type FontPack } from './font.ts';
-import {
-  drawArc,
-  drawImg,
-  drawLabel,
-  drawLine,
-  drawRect,
-  newCtx,
-  radiusMask,
-  type Area,
-  type Ctx,
-  type LvFont,
-  type LvImage,
-} from './lvgl.ts';
+import { drawArc } from './arc.ts';
+import { newCtx, type Area, type Ctx } from './core.ts';
+import { drawImg, type LvImage } from './img.ts';
+import { drawLine } from './line.ts';
+import { radiusMask } from './mask-radius.ts';
+import { drawRect } from './rect.ts';
+import { drawLabel, type LvFont } from './text.ts';
 
 export type { FontPack, PackFont } from './font.ts';
 

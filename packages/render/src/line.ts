@@ -1,0 +1,140 @@
+// Lines: lv_draw_sw_line.c, without dashes (the firmware never sets them).
+import {
+  OPA_MIN,
+  div,
+  fillMasked,
+  intersect,
+  withClip,
+  withMasks,
+  type Ctx,
+  type Mask,
+} from './core.ts';
+import { BOTTOM, LEFT, RIGHT, TOP, lineMask } from './mask-line.ts';
+import { RADIUS_CIRCLE, drawRect } from './rect.ts';
+
+export interface LineDsc {
+  width: number;
+  color: number;
+  opa?: number;
+  roundStart: boolean;
+  roundEnd: boolean;
+}
+
+const WCORR = [
+  128, 128, 128, 129, 129, 130, 130, 131, 132, 133, 134, 135, 137, 138, 140, 141, 143, 145, 147,
+  149, 151, 153, 155, 158, 160, 162, 165, 167, 170, 173, 175, 178, 181,
+];
+
+export function drawLine(
+  ctx: Ctx,
+  d: LineDsc,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): void {
+  const opa = d.opa ?? 255;
+  if (d.width === 0 || opa <= OPA_MIN) return;
+  if (x1 === x2 && y1 === y2) return;
+  const hw = div(d.width, 2);
+  const clip = intersect(
+    {
+      x1: Math.min(x1, x2) - hw,
+      x2: Math.max(x1, x2) + hw,
+      y1: Math.min(y1, y2) - hw,
+      y2: Math.max(y1, y2) + hw,
+    },
+    ctx.clip
+  );
+  if (!clip) return;
+  withClip(ctx, clip, () => {
+    const lw = d.width - 1;
+    const h0 = lw >> 1;
+    const h1 = h0 + (lw & 1);
+    if (y1 === y2)
+      fillMasked(
+        ctx,
+        { x1: Math.min(x1, x2), x2: Math.max(x1, x2) - 1, y1: y1 - h1, y2: y1 + h0 },
+        d.color,
+        opa
+      );
+    else if (x1 === x2)
+      fillMasked(
+        ctx,
+        { x1: x1 - h1, x2: x1 + h0, y1: Math.min(y1, y2), y2: Math.max(y1, y2) - 1 },
+        d.color,
+        opa
+      );
+    else lineSkew(ctx, d, opa, x1, y1, x2, y2);
+    if (d.roundStart || d.roundEnd) {
+      const r = d.width >> 1;
+      const rc = d.width & 1 ? 0 : 1;
+      const cap = (x: number, y: number) =>
+        drawRect(
+          ctx,
+          { radius: RADIUS_CIRCLE, bgColor: d.color, bgOpa: opa },
+          {
+            x1: x - r,
+            y1: y - r,
+            x2: x + r - rc,
+            y2: y + r - rc,
+          }
+        );
+      if (d.roundStart) cap(x1, y1);
+      if (d.roundEnd) cap(x2, y2);
+    }
+  });
+}
+
+function lineSkew(
+  ctx: Ctx,
+  d: LineDsc,
+  opa: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): void {
+  const [p1x, p1y, p2x, p2y] = ay < by ? [ax, ay, bx, by] : [bx, by, ax, ay];
+  const xd = p2x - p1x;
+  const yd = p2y - p1y;
+  const flat = Math.abs(xd) > Math.abs(yd);
+  const wi = flat ? div(Math.abs(yd) << 5, Math.abs(xd)) : div(Math.abs(xd) << 5, Math.abs(yd));
+  const lw = (d.width * WCORR[wi]! + 63) >> 7;
+  const h0 = lw >> 1;
+  const h1 = h0 + (lw & 1);
+  const area = intersect(
+    {
+      x1: Math.min(p1x, p2x) - lw,
+      x2: Math.max(p1x, p2x) + lw,
+      y1: Math.min(p1y, p2y) - lw,
+      y2: Math.max(p1y, p2y) + lw,
+    },
+    ctx.clip
+  );
+  if (!area) return;
+  const masks: Mask[] = [];
+  if (flat) {
+    if (xd > 0) {
+      masks.push(
+        lineMask(p1x, p1y - h0, p2x, p2y - h0, LEFT),
+        lineMask(p1x, p1y + h1, p2x, p2y + h1, RIGHT)
+      );
+    } else {
+      masks.push(
+        lineMask(p1x, p1y + h1, p2x, p2y + h1, LEFT),
+        lineMask(p1x, p1y - h0, p2x, p2y - h0, RIGHT)
+      );
+    }
+  } else {
+    masks.push(
+      lineMask(p1x + h1, p1y, p2x + h1, p2y, LEFT),
+      lineMask(p1x - h0, p1y, p2x - h0, p2y, RIGHT)
+    );
+  }
+  masks.push(
+    lineMask(p1x, p1y, p1x - yd, p1y + xd, BOTTOM),
+    lineMask(p2x, p2y, p2x - yd, p2y + xd, TOP)
+  );
+  withMasks(ctx, masks, () => fillMasked(ctx, area, d.color, opa));
+}
