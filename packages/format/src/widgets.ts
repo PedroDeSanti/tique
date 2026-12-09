@@ -3,26 +3,42 @@ import { FormatError } from './errors.ts';
 import { WidgetType, type CompPart, type Widget } from './model.ts';
 
 type Kind = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'ptr';
-type Field = readonly [name: string, offset: number, kind: Kind];
 
-interface Layout {
+/** The widget of type `T`. */
+type WidgetOf<T extends Widget['type']> = Extract<Widget, { type: T }>;
+
+/** `W`'s numeric fields that sit at a type-specific offset (the 16-byte record head is shared). */
+type FieldName<W> = Exclude<
+  { [K in keyof W]-?: W[K] extends number ? K : never }[keyof W],
+  'type' | 'source' | 'globalIndex'
+> &
+  string;
+
+type Field<W> = readonly [name: FieldName<W>, offset: number, kind: Kind];
+
+interface Layout<W> {
   /** Exact size, or the size before the pointer table. */
   size: number;
-  fields: readonly Field[];
+  fields: readonly Field<W>[];
   /** Frame-pointer table: u8 count at `count`, u32 pointers from `size`. */
   tableCount?: number;
   /** [primary, copy] pairs the firmware keeps equal (copy unread). */
   copies?: readonly (readonly [number, number, Kind])[];
 }
 
-const XY: readonly Field[] = [
+const XY: readonly Field<{ x: number; y: number }>[] = [
   ['x', 0x18, 'i16'],
   ['y', 0x1a, 'i16'],
 ];
-const BOX: readonly Field[] = [...XY, ['width', 0x1c, 'i16'], ['height', 0x1e, 'i16']];
-const INERT: Layout = { size: 0x10, fields: [] };
+const BOX: readonly Field<{ x: number; y: number; width: number; height: number }>[] = [
+  ...XY,
+  ['width', 0x1c, 'i16'],
+  ['height', 0x1e, 'i16'],
+];
+const INERT = { size: 0x10, fields: [] };
 
-export const LAYOUTS: Record<number, Layout> = {
+/** Each widget type's record layout, its field names checked against the model. */
+export const LAYOUTS: { [T in Widget['type']]: Layout<WidgetOf<T>> } = {
   1: {
     size: 40,
     fields: [
@@ -163,11 +179,21 @@ function set(v: DataView, off: number, kind: Kind, value: number): void {
   else v.setUint32(off, value >>> 0, true);
 }
 
+type AnyLayout = (typeof LAYOUTS)[Widget['type']];
+const LAYOUT_BY_TYPE = new Map<number, AnyLayout>(
+  Object.entries(LAYOUTS).map(([type, layout]) => [Number(type), layout])
+);
+
+/** True when `w` holds every field its type's layout names, as readWidget builds it. */
+const isWidget = (w: Record<string, unknown>): w is Record<string, unknown> & Widget =>
+  typeof w.type === 'number' &&
+  !!LAYOUT_BY_TYPE.get(w.type)?.fields.every(([name]) => typeof w[name] === 'number');
+
 /** Parse one record. `toIndex` maps an image-section byte offset to an image index. */
 export function readWidget(rec: Uint8Array, toIndex: (ptr: number) => number): Widget {
   const v = view(rec);
   const type = v.getUint32(0, true);
-  const layout = LAYOUTS[type];
+  const layout = LAYOUT_BY_TYPE.get(type);
   if (!layout) throw new FormatError(`unknown widget type ${type}`);
   if (rec.length < layout.size) throw new FormatError(`type ${type} record is ${rec.length} bytes`);
   const w: Record<string, unknown> = {
@@ -196,8 +222,8 @@ export function readWidget(rec: Uint8Array, toIndex: (ptr: number) => number): W
       numberFormat: v.getUint8(b + 9),
     }));
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- built field by field from LAYOUTS[type]
-  return w as unknown as Widget;
+  if (!isWidget(w)) throw new FormatError(`type ${type} record is missing fields`);
+  return w;
 }
 
 /** Image references a widget holds, in pointer-map order (§8.4). */
@@ -209,21 +235,20 @@ export function widgetImages(w: Widget): number[] {
 
 /** Encode one record. `toPtr` maps an image index to its image-section byte offset. */
 export function writeWidget(w: Widget, toPtr: (index: number) => number): Uint8Array {
-  const layout = LAYOUTS[w.type];
+  const layout = LAYOUT_BY_TYPE.get(w.type);
   if (!layout) throw new FormatError(`unknown widget type ${w.type}`);
   const frames = 'frames' in w ? w.frames : undefined;
   const size = frames ? layout.size + 4 * frames.length : (w.raw?.length ?? layout.size);
   const out = new Uint8Array(size);
   if (w.raw) out.set(w.raw.subarray(0, frames ? layout.size : size));
   const v = view(out);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- LAYOUTS names this type's numeric fields
-  const rec = w as unknown as Record<string, number>;
   v.setUint32(0, w.type, true);
   v.setUint32(4, w.source >>> 0, true);
   v.setUint16(0x0c, size, true);
   v.setUint16(0x0e, w.globalIndex, true);
   for (const [name, off, kind] of layout.fields) {
-    const value = rec[name] ?? 0;
+    const field: unknown = Reflect.get(w, name);
+    const value = typeof field === 'number' ? field : 0;
     if (kind === 'ptr') v.setUint32(off, toPtr(value), true);
     else set(v, off, kind, value);
   }
