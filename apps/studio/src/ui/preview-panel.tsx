@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 
 import { clockOf, type PreviewValues } from '@/lib/viewer-store';
 
-import { useNow } from './hooks';
 import {
   BatteryHigh,
   Broadcast,
@@ -77,19 +76,21 @@ const SLIDERS: readonly {
 ];
 
 /** The preview inputs: time and date (or live), the AOD, and the values the face reads. */
-export function PreviewPanel({ className }: { readonly className?: string }) {
+export function PreviewPanel({
+  className,
+  clock,
+}: {
+  readonly className?: string;
+  readonly clock: string;
+}) {
   const preview = useViewer((s) => s.preview);
-  const now = useNow(preview.live);
   const set = viewer.getState().setPreview;
-  const shown = preview.live
-    ? clockOf(now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds())
-    : clockOf(preview.seconds);
   return (
     <Panel className={className} aria-label="Preview">
       <PanelHeading
         aside={
           <span className="font-mono text-[12px] text-foreground tabular-nums" data-testid="clock">
-            {shown}
+            {clock}
           </span>
         }
       >

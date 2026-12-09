@@ -1,12 +1,14 @@
-import { animationFrames } from '@/lib/layers';
-import { shownStyle, type Zoom } from '@/lib/viewer-store';
+import { animationFrame } from '@fit3/render';
 
-import { useFps } from './hooks';
+import { leadAnimation } from '@/lib/layers';
+import type { Zoom } from '@/lib/viewer-store';
+
+import { useShownStyle } from './hooks';
 import { GridFour, Moon, Pause, Play, Selection, SkipBack, SkipForward } from './icons';
 import { Hint, Island, IslandButton, IslandSeparator } from './island';
 import { Toggle } from './primitives/toggle';
 import { ToggleGroup, ToggleGroupItem } from './primitives/toggle-group';
-import { viewer, useViewer } from './viewer';
+import { stepFrames, viewer, useViewer } from './viewer';
 
 const ZOOMS: readonly Zoom[] = [1, 2, 3];
 
@@ -16,28 +18,26 @@ const TOGGLE = 'h-9 min-w-9 rounded-[10px] data-[state=on]:bg-accent';
 export function Playback() {
   const preview = useViewer((s) => s.preview);
   const view = useViewer((s) => s.view);
-  const face = useViewer((s) => s.loaded?.face);
-  const fps = useFps();
-  const frames = face ? animationFrames(shownStyle(face, preview)) : 0;
+  const lead = leadAnimation(useShownStyle());
   const s = viewer.getState();
   return (
     <Island>
       <Hint label="Previous frame" shortcut="←">
-        <IslandButton aria-label="Previous frame" disabled={!frames} onClick={() => s.step(-1)}>
+        <IslandButton aria-label="Previous frame" disabled={!lead} onClick={() => stepFrames(-1)}>
           <SkipBack />
         </IslandButton>
       </Hint>
       <Hint label={preview.playing ? 'Pause' : 'Play'} shortcut="Space">
         <IslandButton
           aria-label={preview.playing ? 'Pause' : 'Play'}
-          disabled={!frames}
+          disabled={!lead}
           onClick={() => s.setPreview({ playing: !preview.playing })}
         >
           {preview.playing ? <Pause /> : <Play />}
         </IslandButton>
       </Hint>
       <Hint label="Next frame" shortcut="→">
-        <IslandButton aria-label="Next frame" disabled={!frames} onClick={() => s.step(1)}>
+        <IslandButton aria-label="Next frame" disabled={!lead} onClick={() => stepFrames(1)}>
           <SkipForward />
         </IslandButton>
       </Hint>
@@ -45,8 +45,8 @@ export function Playback() {
         className="w-32 px-1 text-center whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums"
         data-testid="frame"
       >
-        {frames
-          ? `${(preview.frame % frames) + 1}/${frames} · ${fps ? Math.round(fps) : 0} fps`
+        {lead
+          ? `${animationFrame(lead, preview) + 1}/${lead.frames.length} · ${Math.round(1000 / lead.periodMs)} fps`
           : 'no animation'}
       </span>
       <IslandSeparator />

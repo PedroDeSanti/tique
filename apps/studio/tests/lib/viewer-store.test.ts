@@ -15,16 +15,14 @@ import { corpusFace } from '../support';
 
 const stock = corpusFace(69);
 
-const loaded = (name: string): Loaded => {
-  const bytes = stock ?? new Uint8Array();
-  return {
-    source: { kind: 'bin', name },
-    ...openBin(bytes),
-    bytes,
-    project: undefined,
-    warnings: [],
-  };
-};
+const loaded = (name: string): Loaded => ({
+  source: { kind: 'bin', name },
+  face: { version: 4, headerReserved: new Uint8Array(14), entries: [] },
+  issues: [],
+  bytes: new Uint8Array(),
+  project: undefined,
+  warnings: [],
+});
 
 describe('the viewer store', () => {
   test('starts empty with the default preview', () => {
@@ -33,13 +31,13 @@ describe('the viewer store', () => {
     expect(s.preview).toEqual(DEFAULT_PREVIEW);
   });
 
-  test('step moves the frame, never below 0, and pauses', () => {
+  test('step moves the animations, never before the start, and pauses them', () => {
     const store = createViewerStore();
-    store.getState().step(1);
-    store.getState().step(1);
-    expect(store.getState().preview).toMatchObject({ frame: 2, playing: false });
-    store.getState().step(-5);
-    expect(store.getState().preview.frame).toBe(0);
+    store.getState().step(83);
+    store.getState().step(83);
+    expect(store.getState().preview).toMatchObject({ elapsedMs: 166, playing: false });
+    store.getState().step(-500);
+    expect(store.getState().preview.elapsedMs).toBe(0);
   });
 
   test('setValues merges into the values', () => {
@@ -50,35 +48,45 @@ describe('the viewer store', () => {
 
   test('fail keeps the face and begin marks it busy', () => {
     const store = createViewerStore();
-    store.getState().begin();
+    const request = store.getState().begin();
     expect(store.getState().busy).toBe(true);
-    store.getState().fail(['broken']);
+    store.getState().fail(request, ['broken']);
     expect(store.getState()).toMatchObject({ busy: false, problems: ['broken'] });
   });
 
-  test.skipIf(!stock)(
-    'show clears problems; a new face restarts the animation, a reload does not',
-    () => {
-      const store = createViewerStore();
-      store.getState().fail(['old']);
-      store.getState().setPreview({ frame: 7 });
-      store.getState().setView({ hoverLayer: 3 });
-      store.getState().show(loaded('a.bin'));
-      expect(store.getState()).toMatchObject({
-        problems: [],
-        preview: { frame: 0 },
-        view: { hoverLayer: undefined },
-      });
-      store.getState().setPreview({ frame: 7 });
-      store.getState().show(loaded('a.bin'));
-      expect(store.getState().preview.frame).toBe(7);
-      store.getState().show(loaded('b.bin'));
-      expect(store.getState().preview.frame).toBe(0);
-    }
-  );
+  test('a later open drops what an earlier one shows or fails', () => {
+    const store = createViewerStore();
+    const earlier = store.getState().begin();
+    const later = store.getState().begin();
+    store.getState().show(later, loaded('later.bin'));
+    store.getState().show(earlier, loaded('earlier.bin'));
+    store.getState().fail(earlier, ['too late']);
+    store.getState().reload(earlier, loaded('earlier.bin'));
+    expect(store.getState()).toMatchObject({
+      problems: [],
+      loaded: { source: { name: 'later.bin' } },
+    });
+  });
+
+  test('show clears problems and restarts the animation; reload keeps it playing', () => {
+    const store = createViewerStore();
+    const request = store.getState().begin();
+    store.getState().fail(request, ['old']);
+    store.getState().setPreview({ elapsedMs: 700 });
+    store.getState().setView({ hoverLayer: 3 });
+    store.getState().show(request, loaded('a.bin'));
+    expect(store.getState()).toMatchObject({
+      problems: [],
+      preview: { elapsedMs: 0 },
+      view: { hoverLayer: undefined },
+    });
+    store.getState().setPreview({ elapsedMs: 700 });
+    store.getState().reload(request, loaded('a.bin'));
+    expect(store.getState().preview.elapsedMs).toBe(700);
+  });
 
   test.skipIf(!stock)('shownStyle picks the AOD only when asked', () => {
-    const { face } = loaded('a.bin');
+    const { face } = openBin(stock ?? new Uint8Array());
     expect(shownStyle(face, { aod: false })?.path).toMatch(/style0\.bin$/);
     expect(shownStyle(face, { aod: true })?.path).toMatch(/aod\.bin$/);
   });
@@ -89,7 +97,7 @@ describe('renderOptions', () => {
 
   test('uses the scrubbed time and date, the values and the steps goal', () => {
     const o = renderOptions(
-      { ...DEFAULT_PREVIEW, seconds: 23 * 3600 + 59 * 60 + 30, frame: 4 },
+      { ...DEFAULT_PREVIEW, seconds: 23 * 3600 + 59 * 60 + 30, elapsedMs: 4 },
       undefined,
       now
     );
@@ -99,7 +107,7 @@ describe('renderOptions', () => {
       date: '2023-12-28',
       values: { hr: 89, steps: 3457, battery: 75, kcal: 120 },
       goals: { steps: 6000 },
-      animFrame: 4,
+      elapsedMs: 4,
     });
   });
 

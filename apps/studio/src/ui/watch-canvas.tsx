@@ -1,8 +1,8 @@
 import { CORNER, PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
-import type { RenderResult } from '@fit3/render';
+import type { Area, RenderResult } from '@fit3/render';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
-import type { Bounds } from '@/lib/layers';
+import { boxSize } from '@/lib/layers';
 
 import { useViewer } from './viewer';
 
@@ -28,7 +28,7 @@ function drawOverlay(
   zoom: number,
   mask: boolean,
   grid: boolean,
-  outline: Bounds | undefined
+  outline: Area | null
 ) {
   const dpr = window.devicePixelRatio || 1;
   const s = zoom * dpr;
@@ -55,7 +55,8 @@ function drawOverlay(
     ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
     ctx.strokeStyle = 'rgb(56, 189, 248)';
     ctx.lineWidth = dpr;
-    const r = [outline.x * s, outline.y * s, outline.width * s, outline.height * s] as const;
+    const { width, height } = boxSize(outline);
+    const r = [outline.x1 * s, outline.y1 * s, width * s, height * s] as const;
     ctx.fillRect(...r);
     ctx.strokeRect(r[0] + dpr / 2, r[1] + dpr / 2, r[2] - dpr, r[3] - dpr);
   }
@@ -71,7 +72,7 @@ export function WatchCanvas({
   outline,
 }: {
   readonly result: RenderResult;
-  readonly outline: Bounds | undefined;
+  readonly outline: Area | null;
 }) {
   const zoom = useViewer((s) => s.view.zoom);
   const mask = useViewer((s) => s.view.mask);

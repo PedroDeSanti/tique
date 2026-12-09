@@ -1,80 +1,69 @@
 /**
- * Opening faces into the viewer store: a project folder, a `.bin` or a stock face. Each reports
- * failure through the store and keeps the face on screen.
+ * Opening faces into the viewer store: a project folder, a `.bin` or a stock face. Each open takes
+ * a request from the store, so a slower earlier open cannot replace a later one; a failure keeps
+ * the face on screen.
  *
  * @module
  */
 
+import { errorMessage } from '@fit3/format';
 import type { StoreApi } from 'zustand/vanilla';
 
 import { folderReader } from './folder.ts';
-import { loadProject, openBin, ProjectLoadError, type ReadFile } from './project.ts';
+import { loadProject, openBin, ProjectLoadError } from './project.ts';
 import { fetchStock } from './stock.ts';
-import type { ViewerState } from './viewer-store.ts';
+import type { FaceSource, Loaded, ViewerState } from './viewer-store.ts';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+async function showsFolder(loaded: Loaded | undefined, handle: FileSystemDirectoryHandle) {
+  return loaded?.source.kind === 'project' && loaded.source.handle.isSameEntry(handle);
+}
 
-/** Compile the project `read` reaches and show it as `name`. */
-export async function openProject(
+function binLoaded(source: FaceSource, bytes: Uint8Array): Loaded {
+  return { source, bytes, ...openBin(bytes), project: undefined, warnings: [] };
+}
+
+export function openFolder(store: StoreApi<ViewerState>, handle: FileSystemDirectoryHandle) {
+  return reloadFolder(store, handle, store.getState().begin());
+}
+
+/**
+ * Compile the project folder `handle` and show it for the open `request`, without marking the
+ * viewer busy. The face keeps playing where it was when it is the folder already on screen.
+ */
+export async function reloadFolder(
   store: StoreApi<ViewerState>,
-  name: string,
-  read: ReadFile,
-  handle?: FileSystemDirectoryHandle
+  handle: FileSystemDirectoryHandle,
+  request: number
 ) {
-  store.getState().begin();
   try {
-    const out = await loadProject(read, fetchStock);
-    store.getState().show({
-      source: handle ? { kind: 'project', name, handle } : { kind: 'project', name },
-      face: out.face,
-      bytes: out.bytes,
-      project: out.project,
-      issues: out.issues,
-      warnings: out.warnings,
-    });
+    const compiled = await loadProject(folderReader(handle), fetchStock);
+    const loaded: Loaded = { source: { kind: 'project', name: handle.name, handle }, ...compiled };
+    const sameFolder = await showsFolder(store.getState().loaded, handle);
+    if (sameFolder) store.getState().reload(request, loaded);
+    else store.getState().show(request, loaded);
   } catch (e) {
-    store.getState().fail(e instanceof ProjectLoadError ? e.problems : [message(e)]);
+    const problems = e instanceof ProjectLoadError ? e.problems : [errorMessage(e)];
+    store.getState().fail(request, problems);
   }
 }
 
-/** Open the project folder `handle`. */
-export function openFolder(store: StoreApi<ViewerState>, handle: FileSystemDirectoryHandle) {
-  return openProject(store, handle.name, folderReader(handle), handle);
-}
-
-/** Show `.bin` `bytes` as `name`. */
 export function openBinBytes(store: StoreApi<ViewerState>, name: string, bytes: Uint8Array) {
+  const request = store.getState().begin();
   try {
-    const { face, issues } = openBin(bytes);
-    store.getState().show({
-      source: { kind: 'bin', name },
-      face,
-      bytes,
-      project: undefined,
-      issues,
-      warnings: [],
-    });
+    store.getState().show(request, binLoaded({ kind: 'bin', name }, bytes));
   } catch (e) {
-    store.getState().fail([`${name}: ${message(e)}`]);
+    store.getState().fail(request, [`${name}: ${errorMessage(e)}`]);
   }
 }
 
 /** Fetch stock face `id` through the dev proxy and show it. */
 export async function openStock(store: StoreApi<ViewerState>, id: number, name = '') {
-  store.getState().begin();
+  const request = store.getState().begin();
   try {
     const bytes = await fetchStock(id);
-    const { face, issues } = openBin(bytes);
     const label = `${String(id).padStart(5, '0')}${name ? ` ${name}` : ''}`;
-    store.getState().show({
-      source: { kind: 'stock', id, name: label },
-      face,
-      bytes,
-      project: undefined,
-      issues,
-      warnings: [],
-    });
+    store.getState().show(request, binLoaded({ kind: 'stock', id, name: label }, bytes));
   } catch (e) {
-    store.getState().fail([`stock face ${id}: ${message(e)}`]);
+    store.getState().fail(request, [`stock face ${id}: ${errorMessage(e)}`]);
   }
 }

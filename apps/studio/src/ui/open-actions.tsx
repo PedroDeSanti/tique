@@ -1,3 +1,4 @@
+import { errorMessage } from '@fit3/format';
 import { useRef, useState } from 'react';
 
 import { readFontPack } from '@/lib/fontpack';
@@ -20,9 +21,7 @@ export function StockPicker({ children }: { readonly children: React.ReactNode }
     setOpen(next);
     if (next && !Array.isArray(faces)) {
       setFaces(undefined);
-      fetchCatalogue().then(setFaces, (e: unknown) =>
-        setFaces(e instanceof Error ? e.message : String(e))
-      );
+      fetchCatalogue().then(setFaces, (e: unknown) => setFaces(errorMessage(e)));
     }
   };
   const pick = (id: number, name?: string) => {
@@ -148,11 +147,11 @@ export function FontPackButton() {
           e.target.value = '';
           if (f)
             readFontPack(f).then(
-              (pack) => viewer.getState().setFonts(pack, 'file'),
-              (err: unknown) =>
-                viewer
-                  .getState()
-                  .fail([`${f.name}: ${err instanceof Error ? err.message : String(err)}`])
+              (pack) => viewer.getState().setFonts({ pack, from: 'file' }),
+              (err: unknown) => {
+                const { fail, request } = viewer.getState();
+                fail(request, [`${f.name}: ${errorMessage(err)}`]);
+              }
             );
         }}
       />

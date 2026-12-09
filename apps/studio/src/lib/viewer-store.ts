@@ -11,30 +11,21 @@ import type { Project } from '@fit3/project';
 import type { FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-/** Where the face on screen came from. */
 export type FaceSource =
-  | {
-      readonly kind: 'project';
-      readonly name: string;
-      /** The folder, when opened with the File System Access API: polled for changes. */
-      readonly handle?: FileSystemDirectoryHandle;
-    }
+  | { readonly kind: 'project'; readonly name: string; readonly handle: FileSystemDirectoryHandle }
   | { readonly kind: 'bin'; readonly name: string }
   | { readonly kind: 'stock'; readonly id: number; readonly name: string };
 
-/** The face on screen. */
 export interface Loaded {
   readonly source: FaceSource;
   readonly face: Face;
   readonly bytes: Uint8Array;
   readonly project: Project | undefined;
-  /** `validate` of the bytes. */
   readonly issues: readonly Issue[];
   /** The compiler's warnings (projects only). */
   readonly warnings: readonly string[];
 }
 
-/** The values the sliders set. */
 export interface PreviewValues {
   readonly hr: number;
   readonly steps: number;
@@ -43,7 +34,6 @@ export interface PreviewValues {
   readonly stepsGoal: number;
 }
 
-/** What the face is rendered with. */
 export interface Preview {
   readonly aod: boolean;
   /** Follow the clock instead of {@link Preview.seconds} and {@link Preview.date}. */
@@ -53,15 +43,13 @@ export interface Preview {
   /** `YYYY-MM-DD`. */
   readonly date: string;
   readonly values: PreviewValues;
-  /** The animation step. */
-  readonly frame: number;
+  /** How far the animations have played. */
+  readonly elapsedMs: number;
   readonly playing: boolean;
 }
 
-/** Zoom factors of the canvas. */
 export type Zoom = 1 | 2 | 3;
 
-/** How the canvas shows the face. */
 export interface View {
   readonly zoom: Zoom;
   /** Black out the panel's rounded corners. */
@@ -72,28 +60,35 @@ export interface View {
   readonly hoverLayer: number | undefined;
 }
 
-/** The viewer's state and actions. */
+/** The ROM font pack and whether the dev server or the user's file supplied it. */
+export interface Fonts {
+  readonly pack: FontPack;
+  readonly from: 'dev' | 'file';
+}
+
 export interface ViewerState {
   readonly loaded: Loaded | undefined;
-  /** The face is being opened. */
   readonly busy: boolean;
   /** Why the last open or reload failed; the last good face stays on screen. */
   readonly problems: readonly string[];
   readonly preview: Preview;
   readonly view: View;
-  readonly fonts: FontPack | undefined;
-  /** Where the font pack came from. */
-  readonly fontsFrom: 'dev' | 'file' | undefined;
+  readonly fonts: Fonts | undefined;
+  /** The latest open: what an earlier one shows or fails is stale and dropped. */
+  readonly request: number;
 
-  readonly begin: () => void;
-  readonly show: (loaded: Loaded) => void;
-  readonly fail: (problems: readonly string[]) => void;
+  readonly begin: () => number;
+  /** Show a new face from the open `request`, its animation from the start. */
+  readonly show: (request: number, loaded: Loaded) => void;
+  /** Show a new build of the face on screen from the open `request`, its animation where it was. */
+  readonly reload: (request: number, loaded: Loaded) => void;
+  readonly fail: (request: number, problems: readonly string[]) => void;
   readonly setPreview: (patch: Partial<Omit<Preview, 'values'>>) => void;
   readonly setValues: (patch: Partial<PreviewValues>) => void;
   readonly setView: (patch: Partial<View>) => void;
-  /** Move the animation by `delta` frames and pause it. */
-  readonly step: (delta: number) => void;
-  readonly setFonts: (fonts: FontPack, from: 'dev' | 'file') => void;
+  /** Move the animations by `deltaMs` and pause them. */
+  readonly step: (deltaMs: number) => void;
+  readonly setFonts: (fonts: Fonts) => void;
 }
 
 /** The preview a fresh viewer starts with: the emulator's defaults, plus a steps goal. */
@@ -103,11 +98,10 @@ export const DEFAULT_PREVIEW: Preview = {
   seconds: 10 * 3600 + 8 * 60,
   date: '2023-12-28',
   values: { hr: 89, steps: 3457, battery: 75, kcal: 120, stepsGoal: 6000 },
-  frame: 0,
+  elapsedMs: 0,
   playing: true,
 };
 
-/** A new viewer store. */
 export function createViewerStore(): StoreApi<ViewerState> {
   return createStore<ViewerState>()((set, get) => ({
     loaded: undefined,
@@ -116,31 +110,40 @@ export function createViewerStore(): StoreApi<ViewerState> {
     preview: DEFAULT_PREVIEW,
     view: { zoom: 2, mask: false, grid: true, hoverLayer: undefined },
     fonts: undefined,
-    fontsFrom: undefined,
+    request: 0,
 
-    begin: () => set({ busy: true }),
-    show: (loaded) => {
-      const same = get().loaded?.source;
-      const reload =
-        same !== undefined && same.kind === loaded.source.kind && same.name === loaded.source.name;
+    begin: () => {
+      const request = get().request + 1;
+      set({ busy: true, request });
+      return request;
+    },
+    show: (request, loaded) => {
+      if (request !== get().request) return;
       set({
         loaded,
         busy: false,
         problems: [],
-        preview: reload ? get().preview : { ...get().preview, frame: 0 },
+        preview: { ...get().preview, elapsedMs: 0 },
         view: { ...get().view, hoverLayer: undefined },
       });
     },
-    fail: (problems) => set({ busy: false, problems }),
+    reload: (request, loaded) => {
+      if (request !== get().request) return;
+      set({ loaded, busy: false, problems: [], view: { ...get().view, hoverLayer: undefined } });
+    },
+    fail: (request, problems) => {
+      if (request === get().request) set({ busy: false, problems });
+    },
     setPreview: (patch) => set({ preview: { ...get().preview, ...patch } }),
     setValues: (patch) =>
       set({ preview: { ...get().preview, values: { ...get().preview.values, ...patch } } }),
     setView: (patch) => set({ view: { ...get().view, ...patch } }),
-    step: (delta) => {
+    step: (deltaMs) => {
       const { preview } = get();
-      set({ preview: { ...preview, playing: false, frame: Math.max(0, preview.frame + delta) } });
+      const elapsedMs = Math.max(0, preview.elapsedMs + deltaMs);
+      set({ preview: { ...preview, playing: false, elapsedMs } });
     },
-    setFonts: (fonts, from) => set({ fonts, fontsFrom: from }),
+    setFonts: (fonts) => set({ fonts }),
   }));
 }
 
@@ -151,7 +154,7 @@ export function fitZoom(height: number): Zoom {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** `HH:MM:SS` of `seconds` since midnight. */
+/** `HH:MM:SS` of `seconds` since midnight, wrapped to one day. */
 export function clockOf(seconds: number): string {
   const s = ((Math.trunc(seconds) % 86400) + 86400) % 86400;
   return `${pad(Math.trunc(s / 3600))}:${pad(Math.trunc(s / 60) % 60)}:${pad(s % 60)}`;
@@ -167,22 +170,27 @@ export function shownStyle(face: Face, preview: Pick<Preview, 'aod'>): StyleEntr
   return (preview.aod ? aod(face) : undefined) ?? styles(face)[0];
 }
 
+/** The `HH:MM:SS` the preview shows: `now`'s in live mode, else the scrubbed time. */
+export function previewClock(preview: Preview, now: Date): string {
+  return preview.live
+    ? clockOf(now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds())
+    : clockOf(preview.seconds);
+}
+
 /** The `render` options of `preview`; `now` stands for the clock in live mode. */
 export function renderOptions(
   preview: Preview,
-  fonts: FontPack | undefined,
+  fonts: Fonts | undefined,
   now: Date
 ): RenderOptions {
   const { values } = preview;
   return {
     aod: preview.aod,
-    time: preview.live
-      ? clockOf(now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds())
-      : clockOf(preview.seconds),
+    time: previewClock(preview, now),
     date: preview.live ? dayOf(now) : preview.date,
     values: { hr: values.hr, steps: values.steps, battery: values.battery, kcal: values.kcal },
     goals: { steps: values.stepsGoal },
-    animFrame: preview.frame,
-    ...(fonts ? { fonts } : {}),
+    elapsedMs: preview.elapsedMs,
+    ...(fonts ? { fonts: fonts.pack } : {}),
   };
 }

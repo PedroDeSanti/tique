@@ -1,25 +1,25 @@
 /**
  * The viewer's clocks and watchers: the live clock, the animation, the folder poll, the dev font
- * pack and the keyboard.
+ * pack, the keyboard and drops.
  *
  * @module
  */
 
+import { errorMessage, type StyleEntry } from '@fit3/format';
+import { animationFrame } from '@fit3/render';
 import { useEffect, useState } from 'react';
 
 import { fetchDevFontPack } from '@/lib/fontpack';
 import { folderSignature } from '@/lib/folder';
-import { animationFps } from '@/lib/layers';
-import { openFolder } from '@/lib/open';
+import { playingAnimations } from '@/lib/layers';
+import { reloadFolder } from '@/lib/open';
 import { shownStyle, type Zoom } from '@/lib/viewer-store';
 
 import { openDropped } from './open-files';
-import { viewer, useViewer } from './viewer';
+import { stepFrames, viewer, useViewer } from './viewer';
 
-/** The zoom of each digit key. */
 const ZOOMS = { '1': 1, '2': 2, '3': 3 } as const satisfies Record<string, Zoom>;
 
-/** How often a project folder is checked for changes. */
 const POLL_MS = 700;
 
 /** The current time, ticking every second while `live`; a fixed instant otherwise. */
@@ -33,54 +33,73 @@ export function useNow(live: boolean): Date {
   return now;
 }
 
-/** The shown style's animation rate, `undefined` when it has no Animation. */
-export function useFps(): number | undefined {
+/** The style on screen: the AOD when the preview asks for it, else style 0. */
+export function useShownStyle(): StyleEntry | undefined {
   const face = useViewer((s) => s.loaded?.face);
   const aod = useViewer((s) => s.preview.aod);
-  return face ? animationFps(shownStyle(face, { aod })) : undefined;
+  return face && shownStyle(face, { aod });
 }
 
-/** Advance the animation frame at the face's fps while playing. */
+/** Play the shown style's animations from the frame clock, each by its own period. */
 export function useAnimation(): void {
   const playing = useViewer((s) => s.preview.playing);
-  const fps = useFps();
+  const style = useShownStyle();
   useEffect(() => {
-    if (!playing || fps === undefined) return undefined;
-    const timer = setInterval(() => {
-      const { preview, setPreview } = viewer.getState();
-      setPreview({ frame: preview.frame + 1 });
-    }, 1000 / fps);
-    return () => clearInterval(timer);
-  }, [playing, fps]);
+    const animations = playingAnimations(style);
+    if (!playing || animations.length === 0) return undefined;
+    const framesAt = (elapsedMs: number) => animations.map((w) => animationFrame(w, { elapsedMs }));
+    const resumedFromMs = viewer.getState().preview.elapsedMs;
+    let firstFrameAt: number | undefined;
+    let frameRequest = 0;
+    const advance = (now: number) => {
+      firstFrameAt ??= now;
+      const elapsedMs = resumedFromMs + now - firstFrameAt;
+      const shownFrames = framesAt(viewer.getState().preview.elapsedMs);
+      const changed = framesAt(elapsedMs).some((frame, i) => frame !== shownFrames[i]);
+      if (changed) viewer.getState().setPreview({ elapsedMs });
+      frameRequest = requestAnimationFrame(advance);
+    };
+    frameRequest = requestAnimationFrame(advance);
+    return () => cancelAnimationFrame(frameRequest);
+  }, [playing, style]);
 }
 
-/** Recompile the open project folder whenever a file in it changes. */
+/** Whether a folder error means the folder is gone for good: deleted, or its permission revoked. */
+function isFolderGone(e: unknown): boolean {
+  return e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'NotAllowedError');
+}
+
+/**
+ * Recompile the open project folder whenever a file in it changes. A new open cancels the watch; a
+ * folder that is gone stops it with one error.
+ */
 export function useFolderWatch(): void {
   const source = useViewer((s) => s.loaded?.source);
+  const request = useViewer((s) => s.request);
   const handle = source?.kind === 'project' ? source.handle : undefined;
   useEffect(() => {
     if (!handle) return undefined;
-    let last: string | undefined;
-    let stopped = false;
+    let lastSignature: string | undefined;
+    let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const now = await folderSignature(handle);
-        if (last !== undefined && now !== last) await openFolder(viewer, handle);
-        last = now;
+        const signature = await folderSignature(handle);
+        const changed = lastSignature !== undefined && signature !== lastSignature;
+        lastSignature = signature;
+        if (changed && !cancelled) await reloadFolder(viewer, handle, request);
       } catch (e) {
-        viewer
-          .getState()
-          .fail([`watching ${handle.name}: ${e instanceof Error ? e.message : String(e)}`]);
+        viewer.getState().fail(request, [`watching ${handle.name}: ${errorMessage(e)}`]);
+        if (isFolderGone(e)) return;
       }
-      if (!stopped) timer = setTimeout(() => void poll(), POLL_MS);
+      if (!cancelled) timer = setTimeout(() => void poll(), POLL_MS);
     };
     void poll();
     return () => {
-      stopped = true;
+      cancelled = true;
       clearTimeout(timer);
     };
-  }, [handle]);
+  }, [handle, request]);
 }
 
 /** Load the dev server's font pack once, if it has one. */
@@ -88,7 +107,7 @@ export function useDevFontPack(): void {
   useEffect(() => {
     fetchDevFontPack().then(
       (pack) => {
-        if (pack && !viewer.getState().fonts) viewer.getState().setFonts(pack, 'dev');
+        if (pack && !viewer.getState().fonts) viewer.getState().setFonts({ pack, from: 'dev' });
       },
       () => undefined
     );
@@ -108,8 +127,8 @@ export function useShortcuts(): void {
       const s = viewer.getState();
       const key = event.key.toLowerCase();
       if (key === ' ') s.setPreview({ playing: !s.preview.playing });
-      else if (key === 'arrowright') s.step(1);
-      else if (key === 'arrowleft') s.step(-1);
+      else if (key === 'arrowright') stepFrames(1);
+      else if (key === 'arrowleft') stepFrames(-1);
       else if (key === '1' || key === '2' || key === '3') s.setView({ zoom: ZOOMS[key] });
       else if (key === 'a') s.setPreview({ aod: !s.preview.aod });
       else if (key === 'm') s.setView({ mask: !s.view.mask });

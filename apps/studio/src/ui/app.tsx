@@ -1,7 +1,7 @@
+import { errorMessage } from '@fit3/format';
 import { render, type RenderResult } from '@fit3/render';
 
-import { layersOf } from '@/lib/layers';
-import { renderOptions, shownStyle } from '@/lib/viewer-store';
+import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import {
   useAnimation,
@@ -29,7 +29,7 @@ function renderSafely(...args: Parameters<typeof render>): RenderResult | string
   try {
     return render(...args);
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorMessage(e);
   }
 }
 
@@ -51,9 +51,7 @@ function TitleIsland() {
               : loaded
                 ? [
                     SOURCE_KIND[loaded.source.kind],
-                    loaded.source.kind === 'project' && loaded.source.handle
-                      ? 'watching'
-                      : undefined,
+                    loaded.source.kind === 'project' ? 'watching' : undefined,
                     `${(loaded.bytes.length / 1024).toFixed(0)} KiB`,
                   ]
                     .filter(Boolean)
@@ -70,7 +68,7 @@ function TitleIsland() {
 
 /** The status island: the font pack and whether the render is approximate. */
 function StatusIsland({ result }: { readonly result: RenderResult | undefined }) {
-  const fontsFrom = useViewer((s) => s.fontsFrom);
+  const fontsFrom = useViewer((s) => s.fonts?.from);
   const reasons = [...new Set(result?.approximate ?? [])];
   return (
     <Island className="absolute top-4 right-4 px-2">
@@ -147,9 +145,7 @@ export function App() {
 
   const out = loaded ? renderSafely(loaded.face, renderOptions(preview, fonts, now)) : undefined;
   const result = typeof out === 'object' ? out : undefined;
-  const style = loaded ? shownStyle(loaded.face, preview) : undefined;
-  const outline =
-    style && hoverLayer !== undefined ? layersOf(style)[hoverLayer]?.bounds : undefined;
+  const outline = hoverLayer === undefined ? null : (result?.boxes[hoverLayer] ?? null);
 
   return (
     <TooltipProvider>
@@ -170,8 +166,11 @@ export function App() {
         <StatusIsland result={result} />
         {loaded ? (
           <>
-            <Sidebar className="absolute top-20 bottom-4 left-4 w-72" />
-            <PreviewPanel className="absolute top-20 right-4 w-72" />
+            <Sidebar className="absolute top-20 bottom-4 left-4 w-72" boxes={result?.boxes ?? []} />
+            <PreviewPanel
+              className="absolute top-20 right-4 w-72"
+              clock={previewClock(preview, now)}
+            />
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
               <Playback />
             </div>

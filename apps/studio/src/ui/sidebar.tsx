@@ -1,33 +1,44 @@
+import type { Area } from '@fit3/render';
 import { useState } from 'react';
 
-import { layersOf } from '@/lib/layers';
-import { shownStyle } from '@/lib/viewer-store';
+import { boxSize, layersOf, type Layer } from '@/lib/layers';
 
+import { useShownStyle } from './hooks';
 import { CheckCircle, Stack, Warning, WarningCircle } from './icons';
 import { Panel, PanelHeading } from './island';
 import { cn } from './primitives/utils';
 import { viewer, useViewer } from './viewer';
 
-/** One finding of the validation summary. */
 interface Finding {
   readonly severity: 'error' | 'warning';
   readonly text: string;
 }
 
-/** The layers of the shown style; hovering one outlines its bounds on the canvas. */
-function Layers() {
-  const loaded = useViewer((s) => s.loaded);
+function describe(layer: Layer): string {
+  const size = layer.box && boxSize(layer.box);
+  return [
+    layer.id ? layer.type : undefined,
+    layer.source,
+    layer.frames > 1 ? `${layer.frames} frames` : undefined,
+    size ? `${size.width}×${size.height}` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The layers of the shown style; hovering one outlines its box on the canvas. */
+function Layers({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
+  const project = useViewer((s) => s.loaded?.project);
   const aod = useViewer((s) => s.preview.aod);
   const hover = useViewer((s) => s.view.hoverLayer);
-  if (!loaded) return null;
-  const style = shownStyle(loaded.face, { aod });
-  const elements = aod ? loaded.project?.aod : loaded.project?.style;
-  const layers = style
-    ? layersOf(
-        style,
-        elements?.map((e) => e.id)
-      )
-    : [];
+  const style = useShownStyle();
+  if (!style) return null;
+  const elements = aod ? project?.aod : project?.style;
+  const layers = layersOf(
+    style,
+    boxes,
+    elements?.map((e) => e.id)
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PanelHeading aside={<span className="font-mono tabular-nums">{layers.length}</span>}>
@@ -49,18 +60,11 @@ function Layers() {
             </span>
             <span className="truncate font-medium">{layer.id ?? layer.type}</span>
             <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-              {layer.bounds ? `${layer.bounds.x},${layer.bounds.y}` : ''}
+              {layer.box ? `${layer.box.x1},${layer.box.y1}` : ''}
             </span>
             <span />
             <span className="col-span-2 truncate text-[12px] text-muted-foreground">
-              {[
-                layer.id ? layer.type : undefined,
-                layer.source,
-                layer.frames > 1 ? `${layer.frames} frames` : undefined,
-                layer.bounds ? `${layer.bounds.width}×${layer.bounds.height}` : undefined,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {describe(layer)}
             </span>
           </li>
         ))}
@@ -130,11 +134,17 @@ function Validation() {
   );
 }
 
-/** The left panel: layers above the validation summary. */
-export function Sidebar({ className }: { readonly className?: string }) {
+/** The left panel: the layers, boxed by the render's `boxes`, above the validation summary. */
+export function Sidebar({
+  className,
+  boxes,
+}: {
+  readonly className?: string;
+  readonly boxes: readonly (Area | null)[];
+}) {
   return (
     <Panel className={className} aria-label="Face">
-      <Layers />
+      <Layers boxes={boxes} />
       <Validation />
     </Panel>
   );
