@@ -15,7 +15,6 @@ function PopoverAnchor({ ...props }: React.ComponentProps<typeof PopoverPrimitiv
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
 }
 
-/** A panel by its trigger: 16 px corners, the island shadow, the panels' layer. */
 function PopoverContent({
   className,
   align = 'center',

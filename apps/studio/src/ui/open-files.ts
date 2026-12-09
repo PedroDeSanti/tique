@@ -17,7 +17,6 @@ export async function pickFolder(): Promise<void> {
   if (handle) await openFolder(viewer, handle);
 }
 
-/** Open a dropped or picked `.bin` file. */
 export async function openBinFile(file: File): Promise<void> {
   openBinBytes(viewer, file.name, new Uint8Array(await file.arrayBuffer()));
 }

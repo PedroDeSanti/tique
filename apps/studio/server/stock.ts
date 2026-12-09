@@ -44,7 +44,6 @@ export function parseCatalogue(text: string): CatalogFace[] {
   );
 }
 
-/** The stock face store of the dev server: corpus first, then cache, then Samsung. */
 export function stockStore(dirs: StockDirs, net = { fetchCatalogue, downloadContainer }) {
   const find = (name: string) =>
     [...dirs.corpus, dirs.cache].map((d) => join(d, name)).find((f) => existsSync(f));

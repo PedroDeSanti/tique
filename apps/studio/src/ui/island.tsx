@@ -4,7 +4,6 @@ import { Button } from '@/ui/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/primitives/tooltip';
 import { cn } from '@/ui/primitives/utils';
 
-/** A floating island: card surface, 14 px corners, 4 px padding, a hairline ring and a shadow. */
 export function Island({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
@@ -30,7 +29,6 @@ export function Panel({ className, ...props }: ComponentProps<'section'>) {
   );
 }
 
-/** A panel section's heading row. */
 export function PanelHeading({
   children,
   aside,
@@ -46,7 +44,6 @@ export function PanelHeading({
   );
 }
 
-/** A ghost button inside an island: 36 px tall, 10 px corners, and a small press. */
 export function IslandButton({
   className,
   variant = 'ghost',
@@ -64,7 +61,6 @@ export function IslandButton({
   );
 }
 
-/** A 1 × 20 px separator between groups of an island. */
 export function IslandSeparator() {
   return <span aria-hidden className="mx-1 h-5 w-px flex-none bg-border" />;
 }

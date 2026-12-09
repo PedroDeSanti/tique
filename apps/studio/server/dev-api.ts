@@ -18,7 +18,6 @@ import { parseStockId, stockStore, type StockDirs } from './stock.ts';
 
 /** Where the API reads from. */
 export interface DevApiOptions {
-  /** The font pack file. */
   readonly fontPack: string;
   readonly stock: StockDirs;
 }

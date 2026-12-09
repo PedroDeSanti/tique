@@ -13,11 +13,12 @@ export function folderReader(root: FileSystemDirectoryHandle): ReadFile {
   return async (path) => {
     const parts = path.split('/').filter((p) => p && p !== '.');
     if (parts.includes('..')) throw new Error(`${path} leaves the project folder`);
-    let dir = root;
-    for (const part of parts.slice(0, -1)) {
-      // oxlint-disable-next-line no-await-in-loop -- each folder is found in the one before it
-      dir = await dir.getDirectoryHandle(part);
-    }
+    const dir = await parts
+      .slice(0, -1)
+      .reduce(
+        async (parent, part) => (await parent).getDirectoryHandle(part),
+        Promise.resolve(root)
+      );
     const file = await (await dir.getFileHandle(parts.at(-1) ?? '')).getFile();
     return new Uint8Array(await file.arrayBuffer());
   };

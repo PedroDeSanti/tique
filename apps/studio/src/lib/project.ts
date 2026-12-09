@@ -22,7 +22,6 @@ export interface CompiledProject {
   readonly project: Project;
   readonly bytes: Uint8Array;
   readonly face: Face;
-  /** The compiler's warnings. */
   readonly warnings: readonly string[];
   /** `validate` of the compiled bytes. */
   readonly issues: readonly Issue[];

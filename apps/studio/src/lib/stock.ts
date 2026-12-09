@@ -4,7 +4,6 @@
  * @module
  */
 
-/** A face of the catalogue. */
 export interface StockFace {
   readonly id: string;
   readonly name: string;
@@ -26,7 +25,6 @@ async function ok(res: Response): Promise<Response> {
   return res;
 }
 
-/** Stock face `id`'s `.bin`. */
 export async function fetchStock(id: number): Promise<Uint8Array<ArrayBuffer>> {
   const res = await ok(await fetch(`/api/stock/${id}`));
   return new Uint8Array(await res.arrayBuffer());
