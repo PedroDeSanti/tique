@@ -39,6 +39,7 @@ const out = serialize(face); // offsets, sizes and both CRC layers recomputed
 - **`validate(bytes | face)`** checks the §10 limits and the §12 pre-flight list. Given raw bytes, it also checks the CRCs and packing.
   - Errors block: over 4 MiB, face ID outside 1–255, more than 255 Animation/Sprite frames, a flat Rule stroke past the top/bottom edge (this boot-looped a watch), picture memory ≥ 3 MiB, and a broken structure.
   - Warnings: an ID outside 201–250, picture memory over 800 KiB, more than one Animation, unknown alignment codes, dictionary or font indices out of range, and similar.
+- **Structural edits** (§13): `removeWidget(style, i)` (refuses if a later record aligns to it; renumbers, drops the images only it used), `appendImages(style, rasters)` + `addWidget(style, w)` (always on top, images after every existing one), `keepStyles(face, n)` (drops styles and their preview frames, as FitFace's custom template does), `setPreview(face, i, render256x402)`. Builders `pair({...})` and `animation({...})` fill the canonical defaults.
 - **`DataSource`** is a numeric enum of the §9 live-data IDs. `dataSourceName(29)` returns `'Steps'`.
 
 ## Format notes
@@ -48,7 +49,7 @@ const out = serialize(face); // offsets, sizes and both CRC layers recomputed
 - Colour "copy" words (Arc `+0x38`/`+0x46`, Rule `+0x2C`) follow their primary only if they matched it in `raw`.
 - `replaceImage` scales a Hand's pivot with its image.
 - Per the spec (§13.2), resizing a Sprite by appending private frame copies was ignored by the watch. Prefer replacing frames in place.
-- No stock face contains an Animation widget. To get one, append it (§13.3); the tests cover the round trip.
+- No stock face contains an Animation widget. To get one, append it with `animation()` (§13.3); the tests cover the round trip.
 
 ## Scripts (repo root)
 

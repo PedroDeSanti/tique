@@ -7,7 +7,20 @@ export {
   rasterSize,
 } from './container.ts';
 export { crc16 } from './crc16.ts';
-export { aod, replaceImage, setFaceId, setting, styles } from './edit.ts';
+export {
+  addWidget,
+  animation,
+  aod,
+  appendImages,
+  keepStyles,
+  pair,
+  removeWidget,
+  replaceImage,
+  setFaceId,
+  setPreview,
+  setting,
+  styles,
+} from './edit.ts';
 export { FormatError } from './errors.ts';
 export { decodeRaster, encodeRaster, type RgbaImage } from './image.ts';
 export * from './model.ts';
