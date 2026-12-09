@@ -36,6 +36,13 @@ describe('decodePng', () => {
     expect((await decodePng(new Uint8Array(png))).data).toEqual(data);
   });
 
+  test('stops inflating once the pixel data outgrows the header', async () => {
+    const png = new Uint8Array(encodePng({ width: 2, height: 2, data: new Uint8ClampedArray(16) }));
+    const IHDR_HEIGHT = 20;
+    new DataView(png.buffer).setUint32(IHDR_HEIGHT, 1);
+    await expect(decodePng(png)).rejects.toThrow('2×1 needs 9');
+  });
+
   test('refuses what is not a PNG', async () => {
     await expect(decodePng(new Uint8Array(16))).rejects.toThrow('not a PNG');
   });
