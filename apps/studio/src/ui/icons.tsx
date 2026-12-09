@@ -39,7 +39,6 @@ function Glyph({
   );
 }
 
-/** Phosphor's `arrow-clockwise`. */
 export function ArrowClockwise(props: IconProps) {
   return (
     <Glyph
@@ -49,7 +48,6 @@ export function ArrowClockwise(props: IconProps) {
   );
 }
 
-/** Phosphor's `battery-high`. */
 export function BatteryHigh(props: IconProps) {
   return (
     <Glyph
@@ -59,7 +57,6 @@ export function BatteryHigh(props: IconProps) {
   );
 }
 
-/** Phosphor's `broadcast`. */
 export function Broadcast(props: IconProps) {
   return (
     <Glyph
@@ -69,7 +66,6 @@ export function Broadcast(props: IconProps) {
   );
 }
 
-/** Phosphor's `caret-down`. */
 export function CaretDown(props: IconProps) {
   return (
     <Glyph
@@ -79,7 +75,6 @@ export function CaretDown(props: IconProps) {
   );
 }
 
-/** Phosphor's `check-circle`. */
 export function CheckCircle(props: IconProps) {
   return (
     <Glyph
@@ -89,7 +84,6 @@ export function CheckCircle(props: IconProps) {
   );
 }
 
-/** Phosphor's `clock`. */
 export function Clock(props: IconProps) {
   return (
     <Glyph
@@ -99,7 +93,6 @@ export function Clock(props: IconProps) {
   );
 }
 
-/** Phosphor's `cloud-arrow-down`. */
 export function CloudArrowDown(props: IconProps) {
   return (
     <Glyph
@@ -109,7 +102,6 @@ export function CloudArrowDown(props: IconProps) {
   );
 }
 
-/** Phosphor's `crosshair`. */
 export function Crosshair(props: IconProps) {
   return (
     <Glyph
@@ -119,7 +111,6 @@ export function Crosshair(props: IconProps) {
   );
 }
 
-/** Phosphor's `file-arrow-up`. */
 export function FileArrowUp(props: IconProps) {
   return (
     <Glyph
@@ -129,7 +120,6 @@ export function FileArrowUp(props: IconProps) {
   );
 }
 
-/** Phosphor's `film-strip`. */
 export function FilmStrip(props: IconProps) {
   return (
     <Glyph
@@ -139,7 +129,6 @@ export function FilmStrip(props: IconProps) {
   );
 }
 
-/** Phosphor's `fire`. */
 export function Fire(props: IconProps) {
   return (
     <Glyph
@@ -149,7 +138,6 @@ export function Fire(props: IconProps) {
   );
 }
 
-/** Phosphor's `flag-checkered`. */
 export function FlagCheckered(props: IconProps) {
   return (
     <Glyph
@@ -159,7 +147,6 @@ export function FlagCheckered(props: IconProps) {
   );
 }
 
-/** Phosphor's `folder-open`. */
 export function FolderOpen(props: IconProps) {
   return (
     <Glyph
@@ -169,7 +156,6 @@ export function FolderOpen(props: IconProps) {
   );
 }
 
-/** Phosphor's `footprints`. */
 export function Footprints(props: IconProps) {
   return (
     <Glyph
@@ -179,7 +165,6 @@ export function Footprints(props: IconProps) {
   );
 }
 
-/** Phosphor's `grid-four`. */
 export function GridFour(props: IconProps) {
   return (
     <Glyph
@@ -189,7 +174,6 @@ export function GridFour(props: IconProps) {
   );
 }
 
-/** Phosphor's `heartbeat`. */
 export function Heartbeat(props: IconProps) {
   return (
     <Glyph
@@ -199,7 +183,6 @@ export function Heartbeat(props: IconProps) {
   );
 }
 
-/** Phosphor's `info`. */
 export function Info(props: IconProps) {
   return (
     <Glyph
@@ -209,7 +192,6 @@ export function Info(props: IconProps) {
   );
 }
 
-/** Phosphor's `moon`. */
 export function Moon(props: IconProps) {
   return (
     <Glyph
@@ -219,7 +201,6 @@ export function Moon(props: IconProps) {
   );
 }
 
-/** Phosphor's `pause`. */
 export function Pause(props: IconProps) {
   return (
     <Glyph
@@ -229,7 +210,6 @@ export function Pause(props: IconProps) {
   );
 }
 
-/** Phosphor's `play`. */
 export function Play(props: IconProps) {
   return (
     <Glyph
@@ -239,7 +219,6 @@ export function Play(props: IconProps) {
   );
 }
 
-/** Phosphor's `selection`. */
 export function Selection(props: IconProps) {
   return (
     <Glyph
@@ -249,7 +228,6 @@ export function Selection(props: IconProps) {
   );
 }
 
-/** Phosphor's `skip-back`. */
 export function SkipBack(props: IconProps) {
   return (
     <Glyph
@@ -259,7 +237,6 @@ export function SkipBack(props: IconProps) {
   );
 }
 
-/** Phosphor's `skip-forward`. */
 export function SkipForward(props: IconProps) {
   return (
     <Glyph
@@ -269,7 +246,6 @@ export function SkipForward(props: IconProps) {
   );
 }
 
-/** Phosphor's `stack`. */
 export function Stack(props: IconProps) {
   return (
     <Glyph
@@ -279,7 +255,6 @@ export function Stack(props: IconProps) {
   );
 }
 
-/** Phosphor's `storefront`. */
 export function Storefront(props: IconProps) {
   return (
     <Glyph
@@ -289,7 +264,6 @@ export function Storefront(props: IconProps) {
   );
 }
 
-/** Phosphor's `text-aa`. */
 export function TextAa(props: IconProps) {
   return (
     <Glyph
@@ -299,7 +273,6 @@ export function TextAa(props: IconProps) {
   );
 }
 
-/** Phosphor's `warning`. */
 export function Warning(props: IconProps) {
   return (
     <Glyph
@@ -309,7 +282,6 @@ export function Warning(props: IconProps) {
   );
 }
 
-/** Phosphor's `warning-circle`. */
 export function WarningCircle(props: IconProps) {
   return (
     <Glyph
@@ -319,7 +291,6 @@ export function WarningCircle(props: IconProps) {
   );
 }
 
-/** Phosphor's `watch`. */
 export function Watch(props: IconProps) {
   return (
     <Glyph
@@ -329,7 +300,6 @@ export function Watch(props: IconProps) {
   );
 }
 
-/** Phosphor's `x`. */
 export function X(props: IconProps) {
   return (
     <Glyph

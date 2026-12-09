@@ -119,7 +119,7 @@ export function iconsModule(): string {
       line.length <= LINE_WIDTH
         ? line
         : `  return (\n    <Glyph\n      d="${d}"\n      {...props}\n    />\n  );`;
-    return `\n/** Phosphor's \`${fileName(name)}\`. */\nexport function ${name}(props: IconProps) {\n${body}\n}\n`;
+    return `\nexport function ${name}(props: IconProps) {\n${body}\n}\n`;
   });
   return `${HEADER}${icons.join('')}`;
 }
