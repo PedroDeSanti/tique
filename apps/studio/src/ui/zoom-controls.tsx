@@ -8,6 +8,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from './primitives/dropdown-menu';
+import { useCoarsePointer } from './use-media-query';
 import type { ViewportControls } from './use-viewport';
 import { FIT_COMMAND, PRESET_COMMANDS, STEP_COMMANDS, type ZoomCommand } from './zoom-commands';
 
@@ -37,6 +38,7 @@ function ZoomItems({
   readonly commands: readonly ZoomCommand[];
   readonly controls: ViewportControls;
 }) {
+  const showsKeys = !useCoarsePointer();
   return commands.map((command) => (
     <DropdownMenuItem
       key={command.label}
@@ -44,7 +46,9 @@ function ZoomItems({
       onSelect={() => command.run(controls)}
     >
       {command.label}
-      <DropdownMenuShortcut className="font-mono">{command.shortcut}</DropdownMenuShortcut>
+      {showsKeys ? (
+        <DropdownMenuShortcut className="font-mono">{command.shortcut}</DropdownMenuShortcut>
+      ) : null}
     </DropdownMenuItem>
   ));
 }
