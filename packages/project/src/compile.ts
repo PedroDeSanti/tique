@@ -38,6 +38,7 @@ import {
 } from '../../format/src/index.ts';
 import {
   parseColor,
+  ruleLeavesPanel,
   sourceId,
   validateProject,
   type Align,
@@ -52,6 +53,11 @@ export type Assets = (path: string) => RgbaImage;
 export interface CompileOptions {
   /** Draws a 256×402 picker thumbnail when the project has no `preview`. */
   renderPreview?: (face: Face) => RgbaImage;
+  /**
+   * Allow picture memory over 800 KiB per style/AOD (vendor max 725,188 B; the 3 MiB heap is shared
+   * with LVGL, so more is unproven). Default false: compile refuses.
+   */
+  allowBigMemory?: boolean;
 }
 
 export interface CompileResult {
@@ -221,6 +227,13 @@ export function compile(
         continue;
       }
       const widget = w ?? fresh(e, refs);
+      if (
+        e.kind === 'rule' &&
+        w?.type === WidgetType.Rule &&
+        ruleLeavesPanel(e.y, e.y2, e.thickness) &&
+        [w.x1, w.y1, w.x2, w.y2, w.thickness].join() !== [e.x, e.y, e.x2, e.y2, e.thickness].join()
+      )
+        problems.push(`${at(e)}: a Rule stroke must stay inside rows 0–401 (boot loop, §8.3)`);
       applyFields(e, widget, bindings, (m) => problems.push(`${at(e)}: ${m}`));
       if (!w) addWidget(style, widget);
       if (e === elements[0] && e.kind === 'image') {
@@ -255,7 +268,14 @@ export function compile(
   const bytes = serialize(face);
   const issues = validate(bytes);
   for (const i of issues)
-    (i.severity === 'error' ? problems : warnings).push(`validate ${i.code}: ${i.message}`);
+    // Stricter than validate(): a font index past the style's bindings and picture memory over
+    // 800 KiB are refusals here, not warnings.
+    (i.severity === 'error' ||
+    i.code === 'font_index' ||
+    (i.code === 'picture_memory' && !options.allowBigMemory)
+      ? problems
+      : warnings
+    ).push(`validate ${i.code}: ${i.message}`);
   const back = parse(bytes);
   if (!eq(serialize(parse(serialize(back))), bytes))
     problems.push('round trip is not byte-identical');
@@ -350,7 +370,7 @@ function applyFields(
       y2: e.y2,
       color: parseColor(e.color),
       thickness: e.thickness,
-      rounded: e.rounded ? 1 : 0,
+      rounded: typeof e.rounded === 'number' ? e.rounded : e.rounded ? 1 : 0,
       source: src,
     });
   }

@@ -36,8 +36,12 @@ reached, and the measurements of the day, are in the git history of this file.
 - **Unchanged pixels keep the skeleton's raster bytes.** Re-encoding an `indexed8` raster requantises its palette, so
   only a slot whose pixels or format changed is re-encoded. This makes decompile → compile byte-identical on all 99
   stock faces and on our own.
-- **The preview comes from the project when it has one.** Otherwise the CLI draws a rough thumbnail with
-  `faces/lib/render.ts` until `packages/render` replaces it.
+- **The preview comes from the project when it has one.** Otherwise the CLI renders one with `@fit3/render`
+  (with the local font pack when it has been extracted).
+- **Picture memory over 800 KiB is a refusal**, lifted only by `allowBigMemory`: the proven ceiling is the vendor
+  max (725,188 B), and the 3 MiB heap is shared with LVGL.
+- **Rules: conservative edges.** No endpoint's stroke may leave rows 0–401 unless it is a vendor Rule reused
+  unchanged; only the flat case is proven to boot-loop, the rest is caution.
 
 ## PHOSPHOR
 

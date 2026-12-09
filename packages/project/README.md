@@ -22,7 +22,7 @@ const { project: p2, assets: a2 } = decompile(bytes, { skeleton: 'skeleton.bin' 
 ```
 
 - **`validateProject(json) → ProjectIssue[]`** checks what the file alone can tell, with JSON paths (`$.style[3].source`). `parseProject(text)` parses and throws `ProjectError`.
-- **`compile(project, assets, skeleton, { renderPreview? })`** returns `{ bytes, face, warnings }`. It throws `CompileError` when the schema fails, an asset does not fit its slot, or a safety check fails (below).
+- **`compile(project, assets, skeleton, { renderPreview? })`** returns `{ bytes, face, warnings }`; `allowBigMemory` lifts the 800 KiB refusal. It throws `CompileError` when the schema fails, an asset does not fit its slot, or a safety check fails (below).
 - **`decompile(bytes, { skeleton, faceId?, name? })`** returns `{ project, assets }`, where assets is a `Map<path, RgbaImage>`.
 - **`fitfaceZip(bytes, faceId, name, tool)`** builds the FitFace import package (`assets/SM-R390_<id>_256x402.bin` plus `fitface/project.json`).
 
@@ -34,7 +34,7 @@ const { project: p2, assets: a2 } = decompile(bytes, { skeleton: 'skeleton.bin' 
 | `name`              | Display name (FitFace project name; not written into the `.bin`)                                                                                                     |
 | `faceId`            | 201–250, the custom range (§11). A new id installs beside the others; the same id replaces                                                                           |
 | `skeleton`          | The stock face compiled onto: its id (from `corpus/stock`, see `bun run fetch-stock`) or a `.bin` path in the folder. **69 ("Bold digital") is proven on the watch** |
-| `preview`           | Optional picker thumbnail under `assets/`, 178×280 (stored as is) or 256×402 (downsampled). Without it the CLI draws a rough one                                     |
+| `preview`           | Optional picker thumbnail under `assets/`, 178×280 (stored as is) or 256×402 (downsampled). Without it the CLI renders one with `@fit3/render` at 10:08              |
 | `style`             | The one selectable style, as an ordered element list. Order is draw order: later is on top                                                                           |
 | `aod`               | The always-on display, the same element kinds. It must reuse every skeleton AOD widget; it cannot gain or lose any                                                   |
 | `notes`             | Free text                                                                                                                                                            |
@@ -158,7 +158,10 @@ The full files are in [`projects/phosphor-status`](../../projects/phosphor-statu
 
 - Keep one style (FitFace's custom template) and the skeleton's header, directory order, font bindings, locale tables and `setting.bin`. Only the face id, style count and default style may change.
 - Leave the AOD's widget count, raster count, raster formats and font count unchanged.
-- Pass `validate` (§10–§12) with no errors. That rules out over 4 MiB, picture memory ≥ 3 MiB, more than 255 frames, and a flat Rule stroke past the top/bottom edge (which boot-looped a watch; the schema also checks it).
+- Pass `validate` (§10–§12) with no errors. That rules out over 4 MiB, picture memory ≥ 3 MiB, more than 255 frames, and a flat Rule stroke past the top/bottom edge (which boot-looped a watch).
+- Stricter than `validate`: picture memory over 800 KiB per style/AOD is refused (vendor max is 725,188 B and the heap is shared with LVGL) unless `allowBigMemory` / `--allow-big-memory`; a Pair font index past the style's bindings is refused.
+- No Rule stroke may leave rows 0–401 at either endpoint, at any slope. Only a vendor Rule reused with its geometry unchanged is exempt (00066 and 00089 ship such diagonals).
+- On disk (`loadProject`): the skeleton and every asset path must stay inside the project folder, and PNGs must be valid, at most 256×402, with exactly the pixel data their header needs (bounded inflate).
 - Round-trip byte-identically through parse and serialize.
 - Use one Animation per face: several drift apart on the watch.
 - Warning: an image lights the panel's rounded corners (`CORNER`, the mask that 31 stock backgrounds blank).

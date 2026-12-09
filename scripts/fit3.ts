@@ -21,7 +21,9 @@ import {
   validate,
   WidgetType,
   type Face,
-  type FontBindingEntry,
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  type RgbaImage,
   type StyleEntry,
 } from '../packages/format/src/index.ts';
 import { loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
@@ -33,7 +35,7 @@ import {
   fitfaceZip,
   validateProject,
 } from '../packages/project/src/index.ts';
-import { blank, renderStyle } from '../faces/lib/render.ts';
+import { render, type FontPack } from '../packages/render/src/index.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const EMU = join(ROOT, 'tools/emu/emu-render');
@@ -44,7 +46,9 @@ const HELP = `fit3 <command> [options]   (add --json for machine-readable output
                        start a project; default --from 69 (stock "Bold digital", proven skeleton)
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
-  build <dir> [-o out.bin]       compile; default <dir>/dist/<faceId>.bin
+  build <dir> [-o out.bin] [--allow-big-memory]
+                       compile; default <dir>/dist/<faceId>.bin. Picture memory over 800 KiB
+                       per style/AOD is refused unless --allow-big-memory (also for validate/export/emu)
   validate <dir|bin>             schema + compile checks for a project, §10–§12 checks for a .bin
   export <dir> --zip|--bin [-o path]   FitFace import ZIP or the bare .bin
   emu <dir|bin> -o out.png [--time 10:08 --date 2026-12-09 --hr 72 --steps 4321 --battery 69 --aod --anim-frame N]
@@ -69,6 +73,7 @@ const { values: opt, positionals } = parseArgs({
     battery: { type: 'string' },
     aod: { type: 'boolean' },
     'anim-frame': { type: 'string' },
+    'allow-big-memory': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -107,35 +112,28 @@ const summary = (face: Face, bytes: Uint8Array) => {
   };
 };
 
-/** A rough thumbnail (faces/lib/render.ts: approximate text, no arcs); black if the face has widgets it cannot draw. */
-const renderPreview = (face: Face) => {
-  const fonts = face.entries.filter((e): e is FontBindingEntry => e.kind === 'fontBinding');
-  const digits: Record<number, number> = {
-    2: 1,
-    3: 0,
-    10: 0,
-    11: 8,
-    19: 0,
-    20: 9,
-    21: 11,
-    25: 2,
-    26: 0,
-    27: 2,
-    28: 6,
-  };
-  try {
-    return renderStyle(styles(face)[0]!, fonts, {
-      value: (s) => digits[s] ?? 0,
-      fraction: () => 0.69,
-    });
-  } catch {
-    return blank();
-  }
+/** The picker thumbnail when the project has none: @fit3/render at 10:08, with the local font pack if extracted. */
+const FONTPACK = join(ROOT, 'packages/render/data/fontpack.json');
+const renderPreview = (face: Face): RgbaImage => {
+  if (!existsSync(FONTPACK)) return toImage(render(face).rgba);
+  const fonts: FontPack = JSON.parse(readFileSync(FONTPACK, 'utf8'));
+  return toImage(render(face, { fonts }).rgba);
 };
+const toImage = (data: Uint8ClampedArray): RgbaImage => ({
+  width: PANEL_WIDTH,
+  height: PANEL_HEIGHT,
+  data,
+});
 
 function build(dir: string) {
   const p = loadProject(dir);
-  return { ...p, ...compile(p.project, p.assets, p.skeleton, { renderPreview }) };
+  return {
+    ...p,
+    ...compile(p.project, p.assets, p.skeleton, {
+      renderPreview,
+      allowBigMemory: opt['allow-big-memory'] === true,
+    }),
+  };
 }
 
 /** A project folder or a .bin: the .bin's bytes, building the project if needed. */
@@ -150,16 +148,14 @@ function cmdDecompile(bin: string, dir: string, stockId?: number) {
   const id = stockId ?? Number(setting(parse(bytes))?.faceId);
   // A stock face keeps its corpus skeleton; anything else is copied in as its own skeleton.
   const stock = existsSync(stockPath(id)) && Buffer.from(readFileSync(stockPath(id))).equals(bytes);
-  if (!stock) {
-    mkdirSync(dir, { recursive: true });
-    copyFileSync(bin, join(dir, 'skeleton.bin'));
-  }
   const { project, assets } = decompile(bytes, {
     skeleton: stock ? id : 'skeleton.bin',
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
+  // Write only once decompile has succeeded, so a bad .bin leaves no half-made folder.
   saveProject(dir, project, assets);
+  if (!stock) copyFileSync(bin, join(dir, 'skeleton.bin'));
   const kinds: Record<string, number> = {};
   for (const e of [...project.style, ...project.aod]) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
   report(

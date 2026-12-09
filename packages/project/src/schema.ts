@@ -115,7 +115,8 @@ export interface RuleElement extends Base, Placed {
   y2: number;
   thickness: number;
   color: string;
-  rounded: boolean;
+  /** Round caps. A number is the raw u16 (the firmware tests low byte == 1); decompile keeps odd values. */
+  rounded: boolean | number;
 }
 
 /** A looping animation (type 4). One per face: several drift apart on the watch. */
@@ -193,6 +194,14 @@ export const formatColor = (argb: number): string =>
   argb >>> 24 === 0xff
     ? `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`
     : `#${(argb >>> 0).toString(16).padStart(8, '0')}`;
+
+/**
+ * §8.3 type 7: a flat stroke crossing the top/bottom edge boot-looped a watch. Conservatively, no
+ * endpoint's stroke, at any slope, may leave rows 0–401. Only vendor Rules reused with their
+ * geometry unchanged are exempt (the compiler checks that; 00066 and 00089 ship such diagonals).
+ */
+export const ruleLeavesPanel = (y1: number, y2: number, thickness: number): boolean =>
+  Math.min(y1, y2) - (thickness >> 1) < 0 || Math.max(y1, y2) + ((thickness - 1) >> 1) >= 402;
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -340,13 +349,19 @@ export function validateProject(json: unknown): ProjectIssue[] {
             typeof e.color === 'string' && COLOR.test(e.color),
             'must be #RRGGBB or #AARRGGBB'
           );
-          need('rounded', typeof e.rounded === 'boolean', 'must be a boolean');
-          if (e.y === e.y2 && int(e.y) && int(e.thickness, 1, 255)) {
-            const [t, y] = [e.thickness, e.y];
-            // §8.3 type 7: a flat stroke crossing the top/bottom edge boot-looped a watch.
-            if (y - (t >> 1) < 0 || y + ((t - 1) >> 1) >= 402)
-              bad(`${at}.y`, 'a flat Rule stroke must stay inside rows 0–401 (boot loop, §8.3)');
-          }
+          need(
+            'rounded',
+            typeof e.rounded === 'boolean' || int(e.rounded, 0, 0xffff),
+            'must be a boolean or a u16'
+          );
+          if (
+            e.reuse === undefined &&
+            int(e.y) &&
+            int(e.y2) &&
+            int(e.thickness, 1, 255) &&
+            ruleLeavesPanel(e.y, e.y2, e.thickness)
+          )
+            bad(`${at}.y`, 'a Rule stroke must stay inside rows 0–401 (boot loop, §8.3)');
           break;
       }
     });

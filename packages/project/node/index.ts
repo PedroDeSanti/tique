@@ -1,6 +1,6 @@
 // Node-side project I/O: a project is a folder with face.json and assets/ (PNGs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { RgbaImage } from '../../format/src/index.ts';
 import { parseProject, type Assets, type Project } from '../src/index.ts';
 import { decodePng, encodePng } from './png.ts';
@@ -11,6 +11,15 @@ export const CORPUS = resolve(import.meta.dirname, '../../../corpus/stock');
 /** Path of stock face `id` in the corpus. */
 export const stockPath = (id: number) =>
   join(CORPUS, `SM-R390_${String(id).padStart(5, '0')}_256x402.bin`);
+
+/** `path` resolved under `base`; throws if it is absolute or climbs out of it (`..`). */
+export function inside(base: string, path: string): string {
+  const full = resolve(base, path);
+  const rel = relative(resolve(base), full);
+  if (isAbsolute(path) || !rel || rel.startsWith('..') || isAbsolute(rel))
+    throw new Error(`${path} must be a file inside ${base}`);
+  return full;
+}
 
 export interface LoadedProject {
   dir: string;
@@ -29,7 +38,7 @@ export function loadProject(dir: string): LoadedProject {
   const skel =
     typeof project.skeleton === 'number'
       ? stockPath(project.skeleton)
-      : join(dir, project.skeleton);
+      : inside(dir, project.skeleton);
   if (!existsSync(skel))
     throw new Error(
       `skeleton ${skel} not found${typeof project.skeleton === 'number' ? ' (run `bun run fetch-stock`)' : ''}`
@@ -38,7 +47,7 @@ export function loadProject(dir: string): LoadedProject {
   const assets: Assets = (path) => {
     let img = cache.get(path);
     if (!img) {
-      const f = join(dir, 'assets', path);
+      const f = inside(join(dir, 'assets'), path);
       if (!existsSync(f)) throw new Error(`asset ${path} not found in ${join(dir, 'assets')}`);
       img = decodePng(readFileSync(f));
       cache.set(path, img);
@@ -53,7 +62,7 @@ export function saveProject(dir: string, project: Project, assets: Map<string, R
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'face.json'), `${JSON.stringify(project, null, 2)}\n`);
   for (const [path, img] of assets) {
-    const f = join(dir, 'assets', path);
+    const f = inside(join(dir, 'assets'), path);
     mkdirSync(dirname(f), { recursive: true });
     writeFileSync(f, encodePng(img));
   }

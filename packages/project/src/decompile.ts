@@ -3,6 +3,7 @@
 // semantically is listed in ../README.md ("Decompile").
 import {
   aod,
+  FormatError,
   dataSourceName,
   decodeRaster,
   entryName,
@@ -58,6 +59,10 @@ const align = (code: number, target: number): Align =>
 export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompiled {
   const face = parse(bytes);
   const faceId = Number(setting(face)?.faceId ?? 0);
+  const style0 = styles(face)[0];
+  const aodStyle = aod(face);
+  if (!style0 || !aodStyle)
+    throw new FormatError(`not a face: it has no ${style0 ? 'aod.bin' : 'style0.bin'}`);
   const assets = new Map<string, RgbaImage>();
   const bindings = new Map(
     face.entries
@@ -165,7 +170,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             y2: w.y2,
             thickness: w.thickness,
             color: formatColor(w.color),
-            rounded: (w.rounded & 0xff) === 1,
+            rounded: w.rounded === 0 || w.rounded === 1 ? w.rounded === 1 : w.rounded,
           };
         default:
           return { kind: 'keep', id, reuse, type };
@@ -179,8 +184,8 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
     name: options.name ?? `face ${faceId}`,
     faceId: options.faceId ?? (faceId >= 201 && faceId <= 250 ? faceId : 201),
     skeleton: options.skeleton,
-    style: list('style', styles(face)[0]!),
-    aod: list('aod', aod(face)!),
+    style: list('style', style0),
+    aod: list('aod', aodStyle),
   };
   const preview = face.entries.find((e): e is PreviewEntry => e.kind === 'preview')?.frames[0];
   if (preview) {

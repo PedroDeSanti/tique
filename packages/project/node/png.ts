@@ -5,6 +5,10 @@ import type { RgbaImage } from '../../format/src/index.ts';
 
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 4: 2, 6: 4 };
 
+/** Largest PNG accepted: the panel. Faces never hold bigger rasters, and it bounds a zlib bomb. */
+export const MAX_PNG = { width: 256, height: 402 };
+
+/** Decode a PNG to RGBA. Throws on anything malformed, truncated or larger than `MAX_PNG`. */
 export function decodePng(b: Uint8Array): RgbaImage {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let width = 0;
@@ -24,9 +28,15 @@ export function decodePng(b: Uint8Array): RgbaImage {
     } else if (t === 'IDAT') idat.push(d);
     i += 12 + n;
   }
+  if (!(width >= 1 && height >= 1 && width <= MAX_PNG.width && height <= MAX_PNG.height))
+    throw new Error(`PNG is ${width}×${height}; at most ${MAX_PNG.width}×${MAX_PNG.height}`);
   const bpp = CHANNELS[type]!;
-  const raw = inflateSync(Buffer.concat(idat));
   const stride = width * bpp;
+  const expected = height * (stride + 1);
+  // One byte past the expected size is enough to tell "too long" without inflating a bomb.
+  const raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected + 1 });
+  if (raw.length !== expected)
+    throw new Error(`PNG pixel data is ${raw.length} bytes; ${width}×${height} needs ${expected}`);
   const px = new Uint8Array(height * stride);
   for (let y = 0, p = 0; y < height; y++) {
     const f = raw[p++]!;
