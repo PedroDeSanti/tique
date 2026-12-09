@@ -22,7 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_IMAGE = os.path.join(HERE, "..", "..", "local", "re", "main-stock.bin")
 FLASH, ALIAS, RAM, RAM_SIZE = 0x2c080000, 0x0c080000, 0x20000000, 0x800000
 STACK_TOP = RAM + RAM_SIZE - 0x1000           # stack grows down from here
-HEAP_BASE, HEAP_END = RAM + 0x400000, RAM + 0x7c0000   # bump allocator area (the firmware's own statics live below 0x20140000)
+# bump allocator area (the firmware's own statics live below 0x20140000); fit3emu.Watch bumps its own heap from 0x20600000
+HEAP_BASE, HEAP_END = RAM + 0x400000, RAM + 0x600000
 RET_ADDR = 0x20000100                          # return trap: calls end when pc reaches it (inside RAM, never used by firmware)
 FW_ALLOC, FW_REALLOC, FW_FREE = 0x2c14a7e4, 0x2c14a7ec, 0x2c14a7fe
 ARGS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
