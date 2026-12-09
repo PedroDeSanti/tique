@@ -23,7 +23,7 @@ export {
   setting,
   styles,
 } from './edit.ts';
-export { FormatError } from './errors.ts';
+export { errorMessage, FormatError } from './errors.ts';
 export { decodeRaster, encodeRaster, type RgbaImage } from './image.ts';
 export * from './model.ts';
 export { DataSource, dataSourceName } from './sources.ts';

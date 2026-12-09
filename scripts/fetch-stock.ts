@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { errorMessage } from '../packages/format/src/index.ts';
 
 const BASE = 'https://vas.samsungapps.com/vas';
 const OUT = join(import.meta.dirname, '..', 'corpus', 'stock');
@@ -127,7 +128,7 @@ for (const face of faces.toSorted((a, b) => a.id.localeCompare(b.id))) {
     ok++;
     console.log(`${face.id} ${face.name}: ${bin.length} bytes`);
   } catch (e) {
-    console.error(`${face.id} ${face.name}: ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`${face.id} ${face.name}: ${errorMessage(e)}`);
   }
 }
 console.log(`${ok} containers in ${OUT}`);

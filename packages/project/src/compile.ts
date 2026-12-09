@@ -10,6 +10,7 @@ import {
   decodeRaster,
   encodeRaster,
   entryName,
+  errorMessage,
   fontBindings,
   ImageFormat,
   keepStyles,
@@ -106,8 +107,6 @@ const alignWords = (a: Align | undefined): [number, number] =>
 
 const sameRgba = (a: RgbaImage, b: RgbaImage) =>
   a.width === b.width && a.height === b.height && a.data.every((v, i) => v === b.data[i]);
-
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 

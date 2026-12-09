@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   aod,
+  errorMessage,
   parse,
   pictureMemory,
   setting,
@@ -305,7 +306,7 @@ try {
       ? err.problems
       : err instanceof ProjectError
         ? err.issues.map((i) => `${i.path}: ${i.message}`)
-        : [err instanceof Error ? err.message : String(err)];
+        : [errorMessage(err)];
   if (opt.json) console.log(JSON.stringify({ ok: false, errors }, null, 2));
   else
     console.error([...errors.map((e) => `error: ${e}`), ...(usage ? ['', HELP] : [])].join('\n'));
