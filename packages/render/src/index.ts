@@ -85,6 +85,11 @@ export interface RenderOptions {
   fonts?: FontPack;
   /** Locale table to take dictionary strings from ("en" → font_en.bin). Default "en", else the first table. */
   locale?: string;
+  /**
+   * Which widgets reach the frame, by index; default all. A hidden widget is still laid out, so its box and the
+   * boxes aligned against it stay where they are, but its pixels are dropped.
+   */
+  visible?: (index: number) => boolean;
 }
 
 export interface RenderResult {
@@ -459,10 +464,21 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     [WidgetType.Inert15]: inert,
   };
 
+  const frame = ctx.buf;
+  let offscreen: Uint16Array | undefined;
+  const drawOffscreen = (draw: () => Area | null) => {
+    ctx.buf = offscreen ??= new Uint16Array(frame.length);
+    try {
+      return draw();
+    } finally {
+      ctx.buf = frame;
+    }
+  };
   style.widgets.forEach((wd, i) => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DRAW[wd.type] takes wd; TS cannot correlate the unions
     const draw = DRAW[wd.type] as ((w: Widget, i: number) => Area | null) | undefined;
-    if (draw) boxes[i] = draw(wd, i);
+    if (draw)
+      boxes[i] = opts.visible?.(i) === false ? drawOffscreen(() => draw(wd, i)) : draw(wd, i);
     else {
       boxes[i] = null;
       approximate.push(`widget ${i}: type ${wd.type} is not drawn`);
@@ -472,7 +488,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     width: PANEL_WIDTH,
     height: PANEL_HEIGHT,
     rgba: toRgba(ctx),
-    rgb565: ctx.buf,
+    rgb565: frame,
     approximate,
     boxes,
   };

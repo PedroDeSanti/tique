@@ -236,4 +236,25 @@ describe('render() on a synthetic face', () => {
     const out = render(redThenGreen, { elapsedMs: 120 });
     expect([px(out, 0, 0), px(out, 10, 0)]).toEqual([GREEN, RED]);
   });
+
+  it('drops the pixels of hidden widgets but keeps their boxes and what aligns to them', () => {
+    const anchor: Widget = {
+      ...base,
+      type: WidgetType.Static,
+      x: 10,
+      y: 20,
+      alignCode: 0,
+      alignTarget: 0,
+      image: 0,
+      interaction: 0,
+    };
+    const alignedToAnchor: Widget = { ...anchor, x: 2, y: 5, alignCode: ALIGN_TOP_RIGHT, image: 1 };
+    const twoStatics = face([anchor, alignedToAnchor], [raster(4, 4, RED), raster(4, 4, GREEN)]);
+    const everything = render(twoStatics);
+    const anchorHidden = render(twoStatics, { visible: (i) => i !== 0 });
+
+    expect(anchorHidden.boxes).toEqual(everything.boxes);
+    expect([px(anchorHidden, 10, 20), px(anchorHidden, 12, 25)]).toEqual([0, GREEN]);
+    expect(render(twoStatics, { visible: () => true }).rgb565).toEqual(everything.rgb565);
+  });
 });
