@@ -23,6 +23,7 @@ import {
   validate,
 } from '../../format/src/index.ts';
 import { decodePng, encodePng, loadProject, stockPath } from '../node/index.ts';
+import { isStoreUrl } from '../node/stock.ts';
 import {
   compile,
   CompileError,
@@ -425,5 +426,18 @@ describe('CLI (bun fit3)', () => {
     expect(r.status).toBe(1);
     expect(JSON.parse(r.out).ok).toBe(false);
     expect(fit3('frobnicate').status).toBe(2);
+  });
+});
+
+describe('stock store', () => {
+  it.each([
+    ['https://vas.samsungapps.com/vas/x', true],
+    ['https://samsungapps.com/', true],
+    ['https://evilsamsungapps.com/', false],
+    ['https://samsungapps.com.evil.io/', false],
+    ['http://vas.samsungapps.com/', false],
+    ['not a url', false],
+  ])('isStoreUrl(%s) is %s', (url, ok) => {
+    expect(isStoreUrl(url)).toBe(ok);
   });
 });

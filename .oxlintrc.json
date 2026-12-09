@@ -37,7 +37,7 @@
       }
     },
     {
-      "files": ["scripts/**", "packages/*/test/**", "*.config.ts"],
+      "files": ["scripts/**", "packages/project/node/**", "packages/*/test/**", "*.config.ts"],
       "env": { "node": true },
       "rules": { "no-await-in-loop": "off" }
     }
