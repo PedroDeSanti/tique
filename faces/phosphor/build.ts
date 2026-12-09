@@ -1,6 +1,7 @@
-// Builds PHOSPHOR v2.2 "PHOSPHOR bitmap" (face 201) on stock face 00069 "Bold digital" as skeleton.
+// Builds PHOSPHOR v2.2 on stock face 00069 "Bold digital" as skeleton, in two faces with one top half:
+// "PHOSPHOR bitmap" (201, vim statusline block) and "PHOSPHOR linhas" (202, v2.1's terminal rows).
 // Usage: node faces/phosphor/render.mjs && bun faces/phosphor/build.ts   (needs corpus/stock from scripts/fetch-stock.ts)
-// The jbm variant (202) stopped at v2.1 (git cfbd28f); faces/phosphor-blocos builds on v2.1 too.
+// The jbm variant stopped at v2.1 (git cfbd28f) and 202 went to linhas; faces/phosphor-blocos builds on v2.1.
 //
 // Every step is a device-proven edit (spec §13): keep one style (FitFace's custom template),
 // remove widgets (§13.4), resize the shipped rasters in place without changing their count
@@ -32,10 +33,10 @@ import { emit, fail, fonts, shape, SHIPPED, tubeGlow } from '../lib/skeleton69.t
 
 const HERE = import.meta.dirname;
 const DIST = join(HERE, 'dist');
-const DIR = join(HERE, 'out', 'bitmap');
 const SKELETON = join(HERE, '../../corpus/stock/SM-R390_00069_256x402.bin');
 /** Statusline text: dark ink on the bright P1 bar (render.mjs DARK). */
 const DARK = 0xff06220e;
+const GREEN = 0xff46ff7a;
 /** Roboto Medium 16 (selector 3): font_2.bin as 00069 binds it. */
 const VALUE_FONT = 2;
 /** Opaque-patch pixels fainter than this stay see-through (palette entry 0). */
@@ -71,20 +72,23 @@ interface Layout {
   style: Record<string, Box>;
   values: Record<'hr' | 'steps', { x: number; y: number }>;
   bg: Box;
+  rule?: { x1: number; x2: number; y: number; th: number };
   aod: { hour_units: Box; colon: Box; slots: number[]; y: number };
 }
-const L: Layout = JSON.parse(readFileSync(join(HERE, 'layout.json'), 'utf8'));
-const at = (id: string) => L.style[id] ?? fail(`layout.json has no ${id}`);
-const png = (f: string) => decodePng(readFileSync(join(DIR, f)));
+const LAYOUTS: Record<string, Layout> = JSON.parse(readFileSync(join(HERE, 'layout.json'), 'utf8'));
 const pad = (n: number, w: number) => String(n).padStart(w, '0');
 
 /** Weekday name, date Comp, three Arcs, AM/PM and the battery Pair go; highest index first. */
 const REMOVED = [13, 12, 9, 8, 7, 6, 5];
 
-function build(): Uint8Array {
+function build(name: 'bitmap' | 'linhas', faceId: number): Uint8Array {
+  const L = LAYOUTS[name] ?? fail(`layout.json has no ${name}`);
+  const at = (k: string) => L.style[k] ?? fail(`layout.json ${name} has no ${k}`);
+  const png = (f: string) => decodePng(readFileSync(join(HERE, 'out', name, f)));
+  const lin = name === 'linhas';
   const face = parse(readFileSync(SKELETON));
   keepStyles(face, 1);
-  setFaceId(face, 201);
+  setFaceId(face, faceId);
   const style = styles(face)[0]!;
   if (JSON.stringify(shape(style)) !== JSON.stringify(SHIPPED))
     fail(`00069 style0 is ${JSON.stringify(shape(style))}, not the table this recipe expects`);
@@ -105,7 +109,7 @@ function build(): Uint8Array {
     Object.assign(w, { x: at(id).x, y: at(id).y });
   });
 
-  // HR and steps on the statusline: dark ROM text. Align code 1, target 0: panel coordinates,
+  // HR and steps: dark ROM text on the statusline, or green in linhas' rows. Align code 1, target 0: panel coordinates,
   // left-justified (§8.2); for Roboto 16 the Pair's y is its ink top (emulator), x - 1 its bearing.
   const [steps, hr] = style.widgets.slice(5, 7);
   for (const [p, key, source, width] of [
@@ -120,9 +124,9 @@ function build(): Uint8Array {
       y: L.values[key].y,
       width,
       height: 21,
-      color: DARK,
+      color: lin ? GREEN : DARK,
       font: VALUE_FONT,
-      numberFormat: 0,
+      numberFormat: lin && key === 'hr' ? 3 : 0, // linhas: "056" then the baked "bpm"
       source,
     });
   }
@@ -178,6 +182,25 @@ function build(): Uint8Array {
       opaque(at('battery'))
     )
   );
+  if (lin) {
+    // v2.1's bars: Sprite 29 / 37 ×11 (firmware-bucketed) over baked brackets, HR a Rule (00107 ships one).
+    const bars = frames([...Array(11).keys()].map((n) => `bar_${pad(n, 2)}.png`));
+    sprite('bar_steps', 29, bars);
+    sprite('bar_batt', 37, bars);
+    const r = L.rule ?? fail('linhas has no rule');
+    addWidget(style, {
+      type: WidgetType.Rule,
+      source: 41,
+      globalIndex: 0,
+      x1: r.x1,
+      y1: r.y,
+      x2: r.x2,
+      y2: r.y,
+      color: GREEN,
+      thickness: r.th,
+      rounded: 0,
+    });
+  }
   const donut = at('donut');
   const donutFrames = frames(
     [...Array(36).keys()].map((i) => `donut_${pad(i, 3)}.png`),
@@ -209,7 +232,14 @@ function build(): Uint8Array {
 }
 
 mkdirSync(DIST, { recursive: true });
-if (!emit(DIST, 'PHOSPHOR-bitmap', 'bitmap', 201, build(), parse(readFileSync(SKELETON)), SAMPLE)) {
+const skeleton = parse(readFileSync(SKELETON));
+let failed = false;
+for (const [name, id] of [
+  ['bitmap', 201],
+  ['linhas', 202],
+] as const)
+  if (!emit(DIST, `PHOSPHOR-${name}`, name, id, build(name, id), skeleton, SAMPLE)) failed = true;
+if (failed) {
   console.error('\nFAILED');
   process.exit(1);
 }
