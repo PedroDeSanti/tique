@@ -23,7 +23,7 @@ import {
   validate,
 } from '../../format/src/index.ts';
 import { decodePng, encodePng, loadProject, stockPath } from '../node/index.ts';
-import { isStoreUrl } from '../node/stock.ts';
+import { isStoreUrl, storeHash } from '../node/stock.ts';
 import {
   compile,
   CompileError,
@@ -439,5 +439,11 @@ describe('stock store', () => {
     ['not a url', false],
   ])('isStoreUrl(%s) is %s', (url, ok) => {
     expect(isStoreUrl(url)).toBe(ok);
+  });
+
+  it('signs a request with base64(SHA1(appId + "GALAXYAPPSAPI"))', () => {
+    expect(storeHash('com.samsung.fit3watchface.sm_r390_0069')).toBe(
+      'vDCk0sXZTwrRgYdcnFNrv/fPrJQ='
+    );
   });
 });
