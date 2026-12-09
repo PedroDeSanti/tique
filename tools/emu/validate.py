@@ -4,11 +4,11 @@
 
 preview.bin holds one 178x280 thumbnail per style, drawn with the demo values 10:08:30, 2023-12-28, 89 bpm, 3457 steps, battery 100 %, 23 degrees.
 The render is box-downscaled to 178x280 and compared per pixel; a side-by-side PNG (render | preview | |diff| x4) is written per style."""
-import os, struct, sys, calendar
+import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image
-from fit3emu import render, unpack, to_png
+from fit3emu import epoch, render, unpack, to_png
 
 
 def previews(face: bytes):
@@ -29,7 +29,7 @@ def previews(face: bytes):
 def compare(face_path, outdir):
     face = open(face_path, "rb").read(); name = os.path.basename(face_path).split("_")[1]; rows = []
     for style, pv in enumerate(previews(face)):
-        _, px = render(face, style, epoch=calendar.timegm((2023, 12, 28, 10, 8, 30)), steps=3457, hr=89, battery=100, temp_c=23)
+        _, px = render(face, style, epoch=epoch("10:08:30", "2023-12-28"), steps=3457, hr=89, battery=100, temp_c=23)
         full = to_png(px, os.path.join(outdir, "%s-s%d.png" % (name, style)))
         small = np.asarray(full.resize((pv.shape[1], pv.shape[0]), Image.BOX)).astype(int); d = np.abs(small - pv.astype(int))
         mae = d.mean(); close = (d.max(2) <= 24).mean() * 100

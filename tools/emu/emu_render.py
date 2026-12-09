@@ -3,25 +3,24 @@
     emu-render <face.bin> [--style N] [--aod] [--time HH:MM[:SS]] [--date YYYY-MM-DD] [--hr 72] [--steps 7500]
                [--battery 75] [--anim-frame K] [--scale S] -o out.png
 
-Defaults are the vendor preview values: 10:08:00, 2023-12-28, 89 bpm, 3457 steps, battery 75 %."""
-import argparse, calendar, os, sys
+Defaults are the vendor preview values, fit3emu.DEFAULTS."""
+import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fit3emu import render, to_png
+from fit3emu import DEFAULTS, epoch, render, to_png
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="emu-render", description=__doc__.split("\n")[0])
     p.add_argument("face"); p.add_argument("-o", "--out", required=True)
     p.add_argument("--style", type=int, default=0); p.add_argument("--aod", action="store_true")
-    p.add_argument("--time", default="10:08"); p.add_argument("--date", default="2023-12-28")
-    p.add_argument("--hr", type=int, default=89, help="0 = no reading (the face shows its placeholder)")
-    p.add_argument("--steps", type=int, default=3457); p.add_argument("--battery", type=int, default=75)
+    p.add_argument("--time", default=DEFAULTS["time"]); p.add_argument("--date", default=DEFAULTS["date"])
+    p.add_argument("--hr", type=int, default=DEFAULTS["hr"], help="0 = no reading (the face shows its placeholder)")
+    p.add_argument("--steps", type=int, default=DEFAULTS["steps"]); p.add_argument("--battery", type=int, default=DEFAULTS["battery"])
     p.add_argument("--anim-frame", type=int, default=0, help="advance Animation widgets K timer periods")
     p.add_argument("--scale", type=int, default=1, help="nearest-neighbour upscale of the PNG")
     a = p.parse_args(argv)
-    hms = [int(x) for x in a.time.split(":")] + [0]; y, mo, d = (int(x) for x in a.date.split("-"))
     if not (0 <= a.hr <= 255 and 0 <= a.battery <= 100 and a.steps >= 0): p.error("hr 0..255, battery 0..100, steps >= 0")
-    w, px = render(open(a.face, "rb").read(), a.style, a.aod, calendar.timegm((y, mo, d, hms[0], hms[1], hms[2])),
+    w, px = render(open(a.face, "rb").read(), a.style, a.aod, epoch(a.time, a.date),
                    steps=a.steps, hr=a.hr, battery=a.battery, anim_frame=a.anim_frame)
     im = to_png(px, a.out)
     if a.scale > 1:

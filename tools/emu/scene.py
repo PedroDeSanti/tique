@@ -7,9 +7,9 @@ One line per child of the screen, in draw order: LVGL class (by instance size), 
 constructor set, and the class fields that decide what is drawn (image source + crc32 of its data, rotation and pivot;
 label text and long mode; arc angles and value; line points; bar value). Layouts are LVGL 8.3 with 32-bit lv_coord_t,
 LV_USE_USER_DATA and LV_USE_ASSERT_STYLE, as this firmware builds it."""
-import argparse, calendar, json, os, struct, sys, zlib
+import argparse, json, os, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fit3emu import Watch, A, unpack, EVENTS
+from fit3emu import DEFAULTS, epoch, prepare
 
 PROPS = {1: "width", 4: "height", 7: "x", 8: "y", 9: "align", 11: "radius", 16: "padTop", 17: "padBottom", 18: "padLeft",
          19: "padRight", 22: "baseDir", 32: "bgColor", 33: "bgOpa", 40: "bgImgSrc", 41: "bgImgOpa", 70: "imgOpa", 73: "lineWidth",
@@ -62,21 +62,13 @@ def obj(e, o):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("face"); p.add_argument("--style", type=int, default=0); p.add_argument("--aod", action="store_true")
-    p.add_argument("--time", default="10:08"); p.add_argument("--date", default="2023-12-28")
-    for k, v in (("hr", 89), ("steps", 3457), ("battery", 75), ("kcal", None), ("anim-frame", 0)): p.add_argument("--" + k, type=int, default=v)
+    p.add_argument("--time", default=DEFAULTS["time"]); p.add_argument("--date", default=DEFAULTS["date"])
+    for k in ("hr", "steps", "battery"): p.add_argument("--" + k, type=int, default=DEFAULTS[k])
+    p.add_argument("--kcal", type=int); p.add_argument("--anim-frame", type=int, default=0)
     a = p.parse_args(argv)
-    hms = [int(x) for x in a.time.split(":")] + [0]; y, mo, d = (int(x) for x in a.date.split("-"))
-    w = Watch(); e = w.e; w.boot("en"); w.install(unpack(open(a.face, "rb").read()), a.style)
-    w.set_time(calendar.timegm((y, mo, d, hms[0], hms[1], hms[2])))
-    scr = e.call(A["obj_create"], 0)
-    e.call(A["set_bg_color"], scr, 0, 0); e.call(A["clear_flag"], scr, 0x10); e.call(A["set_border_side"], scr, 0, 0); e.call(A["set_scrollbar_mode"], scr, 0)
-    e.call(A["wf_render"], scr, 0 if a.aod else 1, max_insns=2_000_000_000)
-    e.call(A["time_refresh"], max_insns=10**9)
-    w.set_health(steps=a.steps, hr=a.hr, battery=a.battery, kcal=a.kcal)
-    for ev in EVENTS: e.call(A["broadcast"], ev, max_insns=10**9)
-    e.call(A["scr_load"], scr)
-    for _ in range(a.anim_frame): w.step()
-    sa = e.u32(scr + 8)
+    w, scr = prepare(open(a.face, "rb").read(), a.style, a.aod, epoch(a.time, a.date), steps=a.steps, hr=a.hr,
+                     battery=a.battery, kcal=a.kcal, anim_frame=a.anim_frame)
+    e = w.e; sa = e.u32(scr + 8)
     for i in range(e.u32(sa + 4) if sa else 0): print(json.dumps(obj(e, e.u32(e.u32(sa) + 4 * i))))
 
 

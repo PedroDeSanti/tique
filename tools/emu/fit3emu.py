@@ -4,13 +4,15 @@ The real firmware code does everything that matters: the language-pack fonts, th
 the per-widget constructors (17-slot dispatch at 0x2c2dfae4), image decoding and LVGL's software renderer. Python only
 stands in for the OS: a file system that serves the unpacked face, the tick, the heaps, and the watch-face manager's
 "which face/style is current" record."""
-import os, struct, sys, zipfile, io
+import calendar, io, os, struct, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fw_emu import FwEmu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FW_DIR = os.environ.get("FIT3_FW_DIR", os.path.join(HERE, "..", "..", "..", "firmware"))
 W, H = 256, 402
+# the vendor preview values: what emu-render, scene.py and goldens.py show unless told otherwise
+DEFAULTS = dict(time="10:08", date="2023-12-28", hr=89, steps=3457, battery=75)
 
 # .data: the reset handler at image+0x10 copies [0x2c3a03a4 ..) to [0x200e7688, 0x200fe2dc) (literals at image+0x58)
 DATA_LMA, DATA_VMA, DATA_END = 0x2c3a03a4, 0x200e7688, 0x200fe2dc
@@ -116,7 +118,7 @@ class Watch:
         e.uc.hook_add(UC_HOOK_CODE, rom, begin=0, end=0x0bffffff)
         if trace: e.trace(trace if isinstance(trace, int) and trace > 1 else 200)
 
-    # ---- heap
+    # heap
     def _malloc(self, em): return self._alloc(em.arg(0))
     def _alloc(self, n):
         a = self.heap; self.heap += (max(n, 1) + 15) & ~15; assert self.heap < 0x207c0000, "emulated heap exhausted"
@@ -126,37 +128,38 @@ class Watch:
         if p: self.e.write(q, self.e.read(p, min(n, self.sizes.get(p, n))))
         return q
 
-    # ---- files: everything is served by basename from self.files
+    # files: everything is served by basename from self.files; both file APIs share the fd table
     def _lookup(self, path):
         self.log.append(path); return self.files.get(os.path.basename(path))
+    def _fd(self, data):
+        fd = self.nextfd; self.nextfd += 1; self.fds[fd] = [data, 0]; return fd
+    def _pull(self, h, buf, n):
+        n = min(n, len(h[0]) - h[1]); self.e.write(buf, h[0][h[1]:h[1] + n]); h[1] += n; return n
+    def _seek(self, h, off, whence):
+        h[1] = off if whence == 0 else h[1] + off if whence == 1 else len(h[0]) + off; return h[1]
     def _open(self, em):
         data = self._lookup(self.e.cstr(em.arg(0)))
-        if data is None: return 0xffffffff
-        fd = self.nextfd; self.nextfd += 1; self.fds[fd] = [data, 0]; return fd
-    def _read(self, em):
-        h = self.fds[em.arg(0)]; n = min(em.arg(2), len(h[0]) - h[1]); self.e.write(em.arg(1), h[0][h[1]:h[1] + n]); h[1] += n; return n
+        return 0xffffffff if data is None else self._fd(data)
+    def _read(self, em): return self._pull(self.fds[em.arg(0)], em.arg(1), em.arg(2))
     def _lseek(self, em):                                          # (fd, off64 in r2:r3, whence on stack) -> off64 in r0:r1
-        h = self.fds[em.arg(0)]; off = em.arg(2) | em.arg(3) << 32; wh = em.arg(4)
-        h[1] = off if wh == 0 else h[1] + off if wh == 1 else len(h[0]) + off
         from unicorn.arm_const import UC_ARM_REG_R1
-        self.e.uc.reg_write(UC_ARM_REG_R1, 0); return h[1]
+        pos = self._seek(self.fds[em.arg(0)], em.arg(2) | em.arg(3) << 32, em.arg(4))
+        self.e.uc.reg_write(UC_ARM_REG_R1, 0); return pos
     def _fsize(self, em):
         from unicorn.arm_const import UC_ARM_REG_R1
         self.e.uc.reg_write(UC_ARM_REG_R1, 0); return len(self.fds[em.arg(0)][0])
     def _lvopen(self, em):                                         # lv_fs_open(file_t*, path, mode)
         data = self._lookup(self.e.cstr(em.arg(1)))
         if data is None: return 2                                  # LV_FS_RES_NOT_EX
-        fd = self.nextfd; self.nextfd += 1; self.fds[fd] = [data, 0]
-        self.e.w32(em.arg(0), fd); self.e.w32(em.arg(0) + 4, 1); return 0
+        self.e.w32(em.arg(0), self._fd(data)); self.e.w32(em.arg(0) + 4, 1); return 0
     def _lvread(self, em):                                         # (file_t*, buf, n, &read)
-        h = self.fds[self.e.u32(em.arg(0))]; n = min(em.arg(2), len(h[0]) - h[1]); self.e.write(em.arg(1), h[0][h[1]:h[1] + n]); h[1] += n
+        n = self._pull(self.fds[self.e.u32(em.arg(0))], em.arg(1), em.arg(2))
         if em.arg(3): self.e.w32(em.arg(3), n)
         return 0
     def _lvseek(self, em):
-        h = self.fds[self.e.u32(em.arg(0))]; pos, wh = em.arg(1), em.arg(2)
-        h[1] = pos if wh == 0 else h[1] + pos if wh == 1 else len(h[0]) + pos; return 0
+        self._seek(self.fds[self.e.u32(em.arg(0))], em.arg(1), em.arg(2)); return 0
 
-    # ---- display: a replay of disp_init with our buffers; flush copies into self.fb
+    # display: a replay of disp_init with our buffers; flush copies into self.fb
     def display(self):
         e = self.e; e.call(A["lv_init"])
         buf = e.alloc(W * H * 4, 0); dsc = e.alloc(64, 0); drv = e.alloc(0x80, 0); flush = 0x20000200
@@ -234,9 +237,15 @@ class Watch:
 EVENTS = (2, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 17, 18, 19, 23, 24, 25, 26)  # widget update events (0x2c108b02..); 26 = all
 
 
-def render(face: bytes, style=0, aod=False, epoch=None, steps=None, hr=None, battery=None, kcal=None, distance_km=None,
-           temp_c=None, anim_frame=0, lang="en"):
-    """-> (Watch, list of 256*402 RGB565 values)"""
+def epoch(time=DEFAULTS["time"], date=DEFAULTS["date"]):
+    """"HH:MM[:SS]" and "YYYY-MM-DD" -> seconds since 1970 (the RTC runs in local time, so no zone)"""
+    hms = [int(x) for x in time.split(":")] + [0]; y, mo, d = (int(x) for x in date.split("-"))
+    return calendar.timegm((y, mo, d, hms[0], hms[1], hms[2]))
+
+
+def prepare(face: bytes, style=0, aod=False, epoch=None, steps=None, hr=None, battery=None, kcal=None, distance_km=None,
+            temp_c=None, anim_frame=0, lang="en"):
+    """build the face on a screen the way the watch does, with live values set and animations advanced -> (Watch, screen)"""
     w = Watch(); e = w.e; w.boot(lang)
     w.install(unpack(face), style)
     if epoch is not None: w.set_time(epoch)
@@ -252,6 +261,12 @@ def render(face: bytes, style=0, aod=False, epoch=None, steps=None, hr=None, bat
     for ev in EVENTS: e.call(A["broadcast"], ev, max_insns=10**9)
     e.call(A["scr_load"], scr)
     for _ in range(anim_frame): w.step()
+    return w, scr
+
+
+def render(face: bytes, *args, **kw):
+    """prepare(...), then draw the screen -> (Watch, list of 256*402 RGB565 values)"""
+    w, scr = prepare(face, *args, **kw)
     w.draw(scr)
     return w, w.rgb565()
 
