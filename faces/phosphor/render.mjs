@@ -117,15 +117,15 @@ const R=[318,338,358],BX=62,VX=134;
 const bar=(c,n,y)=>{for(let i=0;i<10;i++)text(c,"f6x10",i<n?"#":".",BX+i*6,y+1,i<n?P.on:P.faint)};
 set("bar_",[...Array(11).keys()].map(n=>[String(n).padStart(2,"0"),n]),n=>glow(c=>bar(c,n,R[1])));
 LAY.style.bar_steps=BOX.bar_;LAY.style.bar_batt={...BOX.bar_,y:BOX.bar_.y+R[2]-R[1]};
-// battery: ROM digits with '%' right after them (each value is its own frame)
-set("bat_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),n]),n=>{const c=glow(c=>text(c,"f6x10","%",VX+1+9*String(n).length,R[2]+4,P.on));rom(c,String(n),VX,R[2],P.on);return c});
+// battery: ROM digits with a full-size '%' right after them (each value is its own frame)
+set("bat_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),n]),n=>{const c=glow(()=>{});pctRom(c,rom(c,String(n),VX,R[2],P.on)+1,R[2],P.on);return c});
 at("battery","bat_");
 LAY.values={hr:{x:VX,y:R[0]},steps:{x:VX,y:R[1]}};
 LAY.rule={x1:BX,x2:BX+60,y:R[0]+6,th:5};
 set("bg",[["",c=>{prompt(c,PX1,PY1,"date");prompt(c,X0,PY2,"./donut");
   cells(c,":",X0+12*TP,TY,TP,TD,1,P.on);
   [["hr",R[0]],["steps",R[1]],["batt",R[2]]].forEach(([k,y])=>{PR(c,k,X0,y-2,P.on);text(c,"f6x10","[",BX-6,y+1,P.on);text(c,"f6x10","]",BX+60,y+1,P.on)});
-  for(let i=0;i<10;i++)text(c,"f6x10",".",BX+i*6,R[0]+1,P.faint);text(c,"f6x10","bpm",VX+32,R[0]+4,P.on);
+  for(let i=0;i<10;i++)text(c,"f6x10",".",BX+i*6,R[0]+1,P.faint);PR(c,"bpm",VX+32,R[0]-2,P.on); // label font, on the value baseline like the row labels
   const x=prompt(c,8,378,"");c.fillStyle=P.on;c.fillRect(x+2,380,8,13)}]],glow);
 }
 LAY.bg=BOX.bg;
