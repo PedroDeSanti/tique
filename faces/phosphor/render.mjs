@@ -12,12 +12,11 @@ const GALLERY = join(HERE, '../../../design/gallery/r3-phosphor.html');
 const TMP = mkdtempSync(join(tmpdir(), 'phosphor-'));
 const html = readFileSync(GALLERY, 'utf8');
 const fontFace = html.match(/@font-face\{[^}]*\}/)[0];
-const script = html.slice(
-  html.indexOf('<script>') + 8,
-  html.indexOf('// ================= 2 CHUVA')
-);
+const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('// ================= 2 CHUVA'))
+  .replace('S=118', 'S=DONUT.S||118'); // v2.1 shrinks the donut's projection, same glyph grid
 // v2 rows: 18 px pitch so the watch's 16 px ROM numbers fit; values at VX, suffixes at SX (clear of 3 ROM digits)
-const ROW0 = 322, PITCH = 18, VX = 132, SX = 164;
+// v2.1 rows: 22 px pitch for the bigger labels and the 2x battery; the date is 2x (14 px advance)
+const ROW0 = 298, PITCH = 22, VX = 132, SX = 164, DADV = 14, DATE_Y = 104;
 const SAMPLE = { y: 2026, mo: 11, d: 9, h: 21, mi: 47 }; // Wed 09 DEZ 2026 21:47; hr 74, steps 6412, batt 87 (gallery defaults)
 
 function chrome(file, query, budget = 30000) {
@@ -44,6 +43,10 @@ const done =
 const PAGE = String.raw`
 const V=new URLSearchParams(location.search).get("v"),r1=V==="jbm",P=PHOS.P1,L=CRT.sutil;
 const T=(c,s,x,y,col,o)=>r1?stext(c,s,x,y-1,col,o):text(c,"f6x10",s,x,y,col,o);
+// v2.1: labels and date bigger (wrist test: only the time read)
+const LB=(c,s,x,y)=>r1?stext(c,s,x,y-2,P.on,{size:11}):text(c,"f6x13b",s,x,y-2,P.on);
+const D2=(c,s,x,y)=>r1?stext(c,s,x,y-3,P.on,{size:20,ls:2}):text(c,"f6x10",s,x,y,P.on,{s:2,ls:1});
+const BIG=(c,s,x,y)=>r1?stext(c,s,x,y-4,P.on,{size:24,ls:1}):text(c,"f6x13b",s,x,y,P.on,{s:2,ls:1});
 const prompt=(c,x,y,cmd)=>{x+=T(c,"santi@fit3",x,y,P.dim);return x+T(c,":~$ "+cmd,x,y,P.on)};
 const newC=()=>{const k=document.createElement("canvas");k.width=W;k.height=H;const c=k.getContext("2d");c.imageSmoothingEnabled=false;return c};
 // draw, optionally cut by scanlines (only the donut sits under them), then the gallery's own bloom + vignette.
@@ -61,22 +64,25 @@ const cellsAt=(c,s,x,y,off,col)=>{for(const q of cells57(s).cells){if(!q.on&&!of
 let CX=0;
 // bg is text only: build.ts lays it over a Bayer-dithered tube glow + scanlines (a smooth gradient bands in RGB565)
 set("bg",[["",c=>{
-  prompt(c,18,24,"date");prompt(c,18,128,"./donut");CX=prompt(c,18,${ROW0+3*PITCH+2},"");
-  ["hr   ","steps","batt "].forEach((k,i)=>{const y=${ROW0}+i*${PITCH};T(c,k+" [",18,y,P.dim);T(c,"] ",120,y,P.on)});
-  T(c,"bpm",${SX},${ROW0},P.on);T(c,"%",${SX},${ROW0+2*PITCH},P.on)}]],glow);
+  prompt(c,18,24,"date");prompt(c,18,132,"./donut");CX=prompt(c,18,${ROW0+3*PITCH+6},"");
+  ["hr","steps","batt"].forEach((k,i)=>{const y=${ROW0}+i*${PITCH};LB(c,k,18,y);T(c,"[",54,y,P.on);T(c,"]",120,y,P.on)});
+  T(c,"bpm",${SX},${ROW0},P.on)}]],glow);
 set("hour_d",DIG.map(d=>[d,c=>cellsAt(c,d,18,42,1,P.on)]),glow);
 set("min_d",DIG.map(d=>[d,c=>cellsAt(c,d,130,42,1,P.on)]),glow);
 set("colon",[["",c=>cellsAt(c,":",114,42,1,P.on)]],glow);
-set("weekday_",DAYS.map((s,i)=>[i,c=>T(c,s,18,108,P.on,{ls:1})]),glow);
-set("day_d",DIG.map(d=>[d,c=>T(c,d,46,108,P.on,{ls:1})]),glow);
-set("month_",MON.map((s,i)=>[i,c=>T(c,s,67,108,P.on,{ls:1})]),glow);
+set("weekday_",DAYS.map((s,i)=>[i,c=>D2(c,s,18,${DATE_Y})]),glow);
+set("day_d",DIG.map(d=>[d,c=>D2(c,d,18+4*${DADV},${DATE_Y})]),glow);
+set("month_",MON.map((s,i)=>[i,c=>D2(c,s,18+7*${DADV},${DATE_Y})]),glow);
+// battery %: Sprite 37 x101; the firmware shows frame floor(value*(n-1)/100), so frame n = n %
+set("batv_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),c=>BIG(c,n+"%",${VX},${ROW0+2*PITCH}-9)]),glow);
 set("bar_",[...Array(11)].map((_,n)=>[String(n).padStart(2,"0"),c=>{let x=60;if(n)x+=T(c,"#".repeat(n),x,${ROW0},P.on);if(n<10)T(c,".".repeat(10-n),x,${ROW0},P.faint)}]),glow);
 set("num_",[...DIG.map(d=>["d"+d,d]),["dot","."],["k","k"],["pct","%"]].map(([k,ch])=>[k,c=>T(c,ch,${VX},${ROW0},P.on)]),glow);
-set("donut_",[...Array(DONUT.N)].map((_,f)=>[String(f).padStart(3,"0"),c=>{const o=donutFrame(f),ox=Math.round((W-DONUT.W*DONUT.cw)/2),oy=140;
+DONUT.S=98; // 83 % of the gallery's 118: same glyph grid and ramp, a smaller ring
+set("donut_",[...Array(DONUT.N)].map((_,f)=>[String(f).padStart(3,"0"),c=>{const o=donutFrame(f),ox=Math.round((W-DONUT.W*DONUT.cw)/2),oy=136;
   if(r1){c.font="7.5px JBM";c.textBaseline="top"}
   for(let y=0;y<DONUT.H;y++)for(let x=0;x<DONUT.W;x++){const v=o[x+DONUT.W*y];if(v<0)continue;const col=ramp(P.ramp,v/11);
     if(r1){c.fillStyle=col;c.fillText(DCH[v],ox+x*DONUT.cw,oy+y*DONUT.ch-1)}else glyph(c,"f4x6",DCH[v],col,1,ox+x*DONUT.cw,oy+y*DONUT.ch)}}]),d=>layer(d,1));
-set("cursor_",[["on",c=>{c.fillStyle=P.on;c.fillRect(CX+2,${ROW0+3*PITCH+1},6,11)}],["off",c=>{}]],glow);
+set("cursor_",[["on",c=>{c.fillStyle=P.on;c.fillRect(CX+2,${ROW0+3*PITCH+5},6,11)}],["off",c=>{}]],glow);
 // AOD: on-dots only, dim phosphor, no glow, centred; one digit set for all four slots
 const AX=Math.round((W-199)/2),AY=Math.round((H-55)/2),plain=d=>{const c=newC();d(c);return c};
 set("aod_colon",[["",c=>cellsAt(c,":",AX+96,AY,0,P.dim)]],plain);
@@ -162,7 +168,7 @@ function layout(B) {
     glyphs: { '0-9': 'num_d{0-9}.png', '.': 'num_dot.png', k: 'num_k.png', '%': 'num_pct.png' },
     note: 'No per-digit source exists for this value (spec 9), so num_* glyphs cannot be bound by a Sprite. Fallback: Comp numeric text in a firmware font, colour #46ff7a. Glyph images are for a future skeleton/preview.',
   });
-  const yearDx = 95 - 46;
+  const yearDx = 7 * DADV;
   return {
     panel: [256, 402],
     design:
@@ -226,7 +232,7 @@ function layout(B) {
         { note: 'frames reordered SEG..SAB,DOM because the source counts from Monday' }
       ),
       dg('day_tens', B.day_d, 0, 19, 'day tens', 'day_d{}.png'),
-      dg('day_units', B.day_d, 7, 20, 'day units', 'day_d{}.png'),
+      dg('day_units', B.day_d, DADV, 20, 'day units', 'day_d{}.png'),
       sp(
         'month',
         B.month_,
@@ -244,11 +250,25 @@ function layout(B) {
         dg(
           `year_${['thousands', 'hundreds', 'tens', 'units'][i]}`,
           B.day_d,
-          yearDx + 7 * i,
+          yearDx + DADV * i,
           s,
           `year ${['thousands', 'hundreds', 'tens', 'units'][i]}`,
           'day_d{}.png'
         )
+      ),
+      sp(
+        'battery',
+        B.batv_,
+        0,
+        0,
+        'batv_{000..100}.png',
+        fr(
+          'batv_{}.png',
+          [...Array(101)].map((_, n) => String(n).padStart(3, '0'))
+        ),
+        37,
+        'battery %',
+        { note: 'frame = floor(value*(101-1)/100) = value (emulator)' }
       ),
       bar(0, 41, 'heart rate', '(hr-40)/120'),
       bar(1, 29, 'steps', 'steps/10000'),

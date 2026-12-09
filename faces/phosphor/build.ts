@@ -85,8 +85,8 @@ interface Layout {
 }
 const layout: Layout = JSON.parse(readFileSync(join(HERE, 'layout.json'), 'utf8'));
 
-/** Weekday name, date Comp, three Arcs and AM/PM go; highest index first so indices stay valid. */
-const REMOVED = [13, 9, 8, 7, 6, 5];
+/** Weekday name, date Comp, three Arcs, AM/PM and (v2.1) the battery Pair go; highest index first so indices stay valid. */
+const REMOVED = [13, 12, 9, 8, 7, 6, 5];
 
 const rgb565a = (img: RgbaImage) => encodeRaster(img, ImageFormat.RGB565A);
 
@@ -104,7 +104,7 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
   if (JSON.stringify(shape(style)) !== JSON.stringify(SHIPPED))
     fail(`00069 style0 is ${JSON.stringify(shape(style))}, not the table this recipe expects`);
   for (const i of REMOVED) removeWidget(style, i);
-  // Left: 0 bg Static, 1-4 time Sprites, 5 Pair steps, 6 Pair calories, 7 Pair battery.
+  // Left: 0 bg Static, 1-4 time Sprites, 5 Pair steps, 6 Pair calories.
 
   // Rows of the hr/steps/batt block: the lit '#' rows of the full bar give each row's centre.
   const bar10 = png('bar_10.png');
@@ -136,8 +136,8 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
   });
 
   // Numbers: the shipped Pairs, moved and recoloured; the calories one now reads heart rate.
-  const [steps, hr, batt] = style.widgets
-    .slice(5, 8)
+  const [steps, hr] = style.widgets
+    .slice(5, 7)
     .map((w) => (w.type === WidgetType.Pair ? w : fail('expected a Pair')));
   // Align code 1 → origin at record 0 (the full-panel bg, so panel coordinates) and
   // left-justified text (§8.2). v1 kept 00069's code 0, which centres: steps drifted right.
@@ -155,7 +155,6 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
     });
   place(steps!, 'bar_steps', 60, 0); // up to "12345" (45 px), no suffix
   place(hr!, 'bar_hr', 32, 3); // "074", then the baked "bpm" at render.mjs SX
-  place(batt!, 'bar_batt', 32, 3); // "087", then the baked '%' at render.mjs SX
   hr!.source = 41;
 
   // New widgets on top, each with its own appended rasters.
@@ -207,17 +206,31 @@ function build(variant: (typeof VARIANTS)[number]): { face: Face; bytes: Uint8Ar
   // The donut: faint pixels (alpha < DONUT_CLEAR) are see-through (palette entry 0), so the
   // watch shows its own bg there and no rectangle can appear; the rest is pre-blended onto the
   // exact RGB565 bg beneath and opaque. No partial palette alpha (untested on the watch).
-  const donut = at('donut');
   const under = decodeRaster(style.images[0]);
-  const donutFrames = [...Array(36).keys()].map((i) => {
-    const art = png(`donut_${String(i).padStart(3, '0')}.png`);
-    const patch = blank(donut.w, donut.h);
-    blit(patch, under, -donut.x, -donut.y);
+  const opaque = (box: Item, art: RgbaImage) => {
+    const patch = blank(box.w, box.h);
+    blit(patch, under, -box.x, -box.y);
     blit(patch, art, 0, 0);
     for (let p = 3; p < art.data.length; p += 4)
       if (art.data[p]! < DONUT_CLEAR) patch.data.fill(0, p - 3, p + 1);
     return encodeRaster(patch, ImageFormat.Indexed8);
-  });
+  };
+  // Battery % (v2.1): Sprite 37 ×101, frame n = n % (the emulator shows frame floor(value*(n-1)/100)).
+  // Same opaque Indexed8 patches as the donut: a fifth of RGB565+A's size for 101 frames.
+  const battery = at('battery');
+  const batFrames = [...Array(101).keys()].map((n) =>
+    opaque(battery, png(`batv_${String(n).padStart(3, '0')}.png`))
+  );
+  const firstBat = appendImages(style, batFrames);
+  sprite(
+    'battery',
+    37,
+    batFrames.map((_, i) => firstBat + i)
+  );
+  const donut = at('donut');
+  const donutFrames = [...Array(36).keys()].map((i) =>
+    opaque(donut, png(`donut_${String(i).padStart(3, '0')}.png`))
+  );
   const firstDonut = appendImages(style, donutFrames);
   addWidget(
     style,
