@@ -1,9 +1,9 @@
 import { CORNER, PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 import type { Area, RenderResult } from '@fit3/render';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { FRAME_WIDTH, PANEL_INSET } from '@/lib/device';
-import { gridOpacity } from '@/lib/pixel-grid';
+import { GRID_LINE_COLOURS, gridShade, showsGridAt } from '@/lib/pixel-grid';
 import type { Viewport } from '@/lib/viewport';
 
 /** The panel's top-left corner in the drawn body, in body pixels. */
@@ -13,12 +13,21 @@ const OUTLINE_COLOUR = 'rgb(56 189 248)';
 const ACTIVE_AREA_COLOUR = 'rgb(250 204 21 / 0.7)';
 const ACTIVE_AREA_DASH = [4, 3];
 
+/** The shade of a pixel that carries no grid line: one hidden by the corner mask. */
+const NO_LINE = 255;
+
 /** What the pixel view draws beside the face itself. */
 export interface PixelViewMarks {
   readonly grid: boolean;
   readonly mask: boolean;
   readonly activeArea: boolean;
   readonly outline: Area | null;
+}
+
+/** The face ready to draw: its pixels on a canvas and the grid shade over each. */
+interface PreparedPanel {
+  readonly image: OffscreenCanvas;
+  readonly shades: Uint8Array;
 }
 
 /** About one CSS pixel, and never thinner than a device pixel. */
@@ -28,6 +37,22 @@ function isMasked(column: number, row: number): boolean {
   const cornerRow = Math.min(row, PANEL_HEIGHT - 1 - row);
   const cut = CORNER[cornerRow] ?? 0;
   return column < cut || column >= PANEL_WIDTH - cut;
+}
+
+function preparePanel(face: RenderResult, mask: boolean): PreparedPanel {
+  const pixels = new Uint8ClampedArray(face.rgba);
+  const shades = new Uint8Array(PANEL_WIDTH * PANEL_HEIGHT);
+  for (let index = 0; index < shades.length; index++) {
+    const column = index % PANEL_WIDTH;
+    const at = index * 4;
+    const hidden = mask && isMasked(column, (index - column) / PANEL_WIDTH);
+    if (hidden) pixels.set([0, 0, 0, 255], at);
+    const [red = 0, green = 0, blue = 0] = pixels.subarray(at, at + 3);
+    shades[index] = hidden ? NO_LINE : gridShade(red, green, blue);
+  }
+  const image = new OffscreenCanvas(PANEL_WIDTH, PANEL_HEIGHT);
+  image.getContext('2d')?.putImageData(new ImageData(pixels, PANEL_WIDTH, PANEL_HEIGHT), 0, 0);
+  return { image, shades };
 }
 
 function visibleRange(start: number, cell: number, extent: number, count: number) {
@@ -59,41 +84,113 @@ function fitToElement(canvas: HTMLCanvasElement, ratio: number) {
   canvas.height = height;
 }
 
-function fillPixels(
-  context: CanvasRenderingContext2D,
-  face: RenderResult,
-  edges: Edges,
-  mask: boolean
-) {
+/** The visible rows, each column stretched to its device-pixel width; it only ever grows. */
+const columnStrips = new OffscreenCanvas(1, 1);
+
+function growToFit(canvas: OffscreenCanvas, width: number, height: number) {
+  if (canvas.width < width) canvas.width = width;
+  if (canvas.height < height) canvas.height = height;
+}
+
+/**
+ * Stretches the face onto the device-pixel edges in two passes, columns then rows, so every panel
+ * pixel lands exactly between its edges at a few hundred draws whatever the zoom.
+ */
+function drawPixels(context: CanvasRenderingContext2D, panel: PreparedPanel, edges: Edges) {
   const { columns, rows } = edges;
+  const left = edges.x(columns.first);
+  const width = edges.x(columns.end) - left;
+  const height = rows.end - rows.first;
+  if (width <= 0 || height <= 0) return;
+
+  growToFit(columnStrips, width, height);
+  const strips = columnStrips.getContext('2d');
+  if (!strips) return;
+  strips.imageSmoothingEnabled = false;
+  for (let column = columns.first; column < columns.end; column++) {
+    const x = edges.x(column);
+    const columnWidth = edges.x(column + 1) - x;
+    if (columnWidth > 0)
+      strips.drawImage(
+        panel.image,
+        column,
+        rows.first,
+        1,
+        height,
+        x - left,
+        0,
+        columnWidth,
+        height
+      );
+  }
+
+  context.imageSmoothingEnabled = false;
   for (let row = rows.first; row < rows.end; row++) {
-    const top = edges.y(row);
-    const height = edges.y(row + 1) - top;
-    for (let column = columns.first; column < columns.end; column++) {
-      const at = (row * PANEL_WIDTH + column) * 4;
-      context.fillStyle =
-        mask && isMasked(column, row)
-          ? '#000'
-          : `rgb(${face.rgba[at]} ${face.rgba[at + 1]} ${face.rgba[at + 2]})`;
-      const left = edges.x(column);
-      context.fillRect(left, top, edges.x(column + 1) - left, height);
-    }
+    const y = edges.y(row);
+    const rowHeight = edges.y(row + 1) - y;
+    if (rowHeight > 0)
+      context.drawImage(columnStrips, 0, row - rows.first, width, 1, left, y, width, rowHeight);
   }
 }
 
-function drawGrid(context: CanvasRenderingContext2D, edges: Edges, width: number, opacity: number) {
+/** Calls `emit` for each run of equal shades from `first` to `end`, skipping unlined ones. */
+function eachRun(
+  first: number,
+  end: number,
+  shadeAt: (index: number) => number,
+  emit: (from: number, to: number, shade: number) => void
+) {
+  let start = first;
+  for (let index = first + 1; index <= end; index++) {
+    const runGoesOn = index < end && shadeAt(index) === shadeAt(start);
+    if (runGoesOn) continue;
+    if (shadeAt(start) !== NO_LINE) emit(start, index, shadeAt(start));
+    start = index;
+  }
+}
+
+/**
+ * The grid between the panel's pixels: each pixel owns its left and top edge and shades them to
+ * contrast with itself, and runs of one shade are filled together, one fill per shade.
+ */
+function drawGrid(
+  context: CanvasRenderingContext2D,
+  panel: PreparedPanel,
+  edges: Edges,
+  width: number
+) {
   const { columns, rows } = edges;
+  const shadeOf = (column: number, row: number) =>
+    panel.shades[row * PANEL_WIDTH + column] ?? NO_LINE;
   const centredOn = (edge: number) => edge - Math.floor(width / 2);
-  const top = edges.y(rows.first);
-  const left = edges.x(columns.first);
-  const height = edges.y(rows.end) - top;
-  const span = edges.x(columns.end) - left;
-  context.fillStyle = `rgb(128 128 128 / ${opacity})`;
+  const lines = GRID_LINE_COLOURS.map((colour) => ({ colour, path: new Path2D() }));
+
   for (let column = Math.max(1, columns.first); column < columns.end; column++) {
-    context.fillRect(centredOn(edges.x(column)), top, width, height);
+    const x = centredOn(edges.x(column));
+    eachRun(
+      rows.first,
+      rows.end,
+      (row) => shadeOf(column, row),
+      (from, to, shade) => {
+        lines[shade]?.path.rect(x, edges.y(from), width, edges.y(to) - edges.y(from));
+      }
+    );
   }
   for (let row = Math.max(1, rows.first); row < rows.end; row++) {
-    context.fillRect(left, centredOn(edges.y(row)), span, width);
+    const y = centredOn(edges.y(row));
+    eachRun(
+      columns.first,
+      columns.end,
+      (column) => shadeOf(column, row),
+      (from, to, shade) => {
+        lines[shade]?.path.rect(edges.x(from), y, edges.x(to) - edges.x(from), width);
+      }
+    );
+  }
+
+  for (const { colour, path } of lines) {
+    context.fillStyle = colour;
+    context.fill(path);
   }
 }
 
@@ -107,7 +204,7 @@ const WHOLE_PANEL: Area = { x1: 0, y1: 0, x2: PANEL_WIDTH - 1, y2: PANEL_HEIGHT 
 
 function drawPixelView(
   canvas: HTMLCanvasElement,
-  face: RenderResult,
+  panel: PreparedPanel,
   view: Viewport,
   marks: PixelViewMarks
 ) {
@@ -119,8 +216,8 @@ function drawPixelView(
 
   const edges = pixelEdges(view, ratio, canvas);
   const width = lineWidth(ratio);
-  fillPixels(context, face, edges, marks.mask);
-  if (marks.grid) drawGrid(context, edges, width, gridOpacity(view.scale));
+  drawPixels(context, panel, edges);
+  if (marks.grid && showsGridAt(view.scale)) drawGrid(context, panel, edges, width);
 
   context.lineWidth = width;
   if (marks.activeArea) {
@@ -136,10 +233,10 @@ function drawPixelView(
 }
 
 /**
- * The face at high zoom drawn by the app, as Photoshop does: every panel pixel a rectangle between
+ * The face drawn by the app at any zoom, as Photoshop does: every panel pixel stretched between
  * device-pixel edges, with the pixel grid and the marks on those same edges, so they line up on
- * any screen. The browser's own scaling of the face underneath rounds pixel edges its own way,
- * which a separately drawn grid cannot follow.
+ * any screen. The browser's own scaling of a face rounds pixel edges its own way, which a
+ * separately drawn grid cannot follow.
  */
 export function PixelView({
   face,
@@ -151,11 +248,12 @@ export function PixelView({
   readonly marks: PixelViewMarks;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const panel = useMemo(() => preparePanel(face, marks.mask), [face, marks.mask]);
 
   useEffect(function redrawOnEveryRender() {
     const element = canvas.current;
     if (!element) return undefined;
-    const redraw = () => drawPixelView(element, face, view, marks);
+    const redraw = () => drawPixelView(element, panel, view, marks);
     redraw();
     const observer = new ResizeObserver(redraw);
     observer.observe(element);
@@ -165,9 +263,9 @@ export function PixelView({
   return (
     <canvas
       ref={canvas}
-      aria-hidden
+      aria-label="Watch face preview"
       data-testid="pixel-view"
-      data-grid-opacity={marks.grid ? gridOpacity(view.scale) : 0}
+      data-grid={marks.grid && showsGridAt(view.scale)}
       className="pointer-events-none absolute inset-0 size-full"
     />
   );

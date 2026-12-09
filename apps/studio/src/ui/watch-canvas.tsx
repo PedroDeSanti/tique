@@ -1,11 +1,10 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
-import type { Area, RenderResult } from '@fit3/render';
+import type { RenderResult } from '@fit3/render';
 import { useEffect, useRef, type PointerEvent } from 'react';
 
 import { BODY, FRAME_WIDTH, GLASS, PANEL_INSET } from '@/lib/device';
 
-import { PanelOverlay } from './panel-overlay';
-import { viewer, useViewer } from './viewer';
+import { viewer } from './viewer';
 
 /** The id of the canvas that holds the face at panel resolution, for tests and screenshots. */
 export const FACE_CANVAS_ID = 'face-canvas';
@@ -26,18 +25,11 @@ const reportPixel = (pixel: { x: number; y: number } | undefined) =>
 
 /**
  * The face in a Fit3 body drawn to scale, one CSS pixel per panel pixel: the metal frame, the
- * black glass and, inset in it, the render at panel resolution under the vector overlay. The
- * panel's black is the glass's, as on the AMOLED. Hovering reports the panel pixel to the store.
+ * black glass and, inset in it, the render at panel resolution, kept hidden as the pixel-exact
+ * copy while the pixel view shows it on screen. The panel's black is the glass's, as on the
+ * AMOLED. Hovering reports the panel pixel to the store.
  */
-export function WatchCanvas({
-  result,
-  outline,
-}: {
-  readonly result: RenderResult;
-  readonly outline: Area | null;
-}) {
-  const mask = useViewer((s) => s.view.mask);
-  const activeArea = useViewer((s) => s.view.activeArea);
+export function WatchCanvas({ result }: { readonly result: RenderResult }) {
   const face = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -76,10 +68,8 @@ export function WatchCanvas({
             ref={face}
             width={PANEL_WIDTH}
             height={PANEL_HEIGHT}
-            aria-label="Watch face preview"
-            className="absolute inset-0 size-full [image-rendering:pixelated]"
+            className="invisible absolute inset-0 size-full"
           />
-          <PanelOverlay mask={mask} activeArea={activeArea} outline={outline} />
         </div>
       </div>
     </div>

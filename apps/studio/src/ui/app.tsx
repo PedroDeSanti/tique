@@ -2,7 +2,6 @@ import { errorMessage } from '@fit3/format';
 import { render, type RenderResult } from '@fit3/render';
 
 import { BODY } from '@/lib/device';
-import { drawsPixelsAt } from '@/lib/pixel-grid';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';
@@ -78,7 +77,7 @@ export function App() {
             controls={viewport}
             content={BODY}
             screen={
-              viewport.view && drawsPixelsAt(viewport.view.scale) ? (
+              viewport.view ? (
                 <PixelView
                   face={result}
                   view={viewport.view}
@@ -87,7 +86,7 @@ export function App() {
               ) : null
             }
           >
-            <WatchCanvas result={result} outline={outline} />
+            <WatchCanvas result={result} />
           </ViewportStage>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4">
