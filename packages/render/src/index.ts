@@ -316,7 +316,11 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
               ? [t.m, 60]
               : wd.source === S.Second
                 ? [t.s, 60]
-                : [progress(wd.source), 100];
+                : wd.source === S.Weekday
+                  ? [(t.weekday + 1) % 7, 7] // Sunday = 0 here, unlike the dictionaries
+                  : wd.source === S.Month
+                    ? [t.month, 12]
+                    : [progress(wd.source), 100];
         let angle = wd.startAngle * 10 + div((wd.endAngle - wd.startAngle) * 10 * num, den);
         angle = ((angle % 3600) + 3600) % 3600;
         boxes[i] = image(r, x, y, { angle, pivotX: wd.pivotX, pivotY: wd.pivotY });
@@ -439,8 +443,15 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
         ctx.masks.length = n;
         break;
       }
+      case WidgetType.Inert8:
+      case WidgetType.Inert10:
+      case WidgetType.Inert11:
+      case WidgetType.Inert12:
+      case WidgetType.Inert14:
+      case WidgetType.Inert15:
+        break; // the firmware builds nothing for these either
       default:
-        break;
+        approximate.push(`widget ${i}: type ${wd.type} is not drawn`);
     }
   });
   return {

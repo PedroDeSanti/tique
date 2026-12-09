@@ -46,7 +46,7 @@ Without a pack, `render` draws a 3×5 block stand-in and adds an entry to `appro
 cd tools/emu && .venv/bin/python -I goldens.py ../../packages/render/test/cases.json ../../packages/render/data/goldens
 ```
 
-`test/golden.test.ts` compares each case with the emulator framebuffer. A case is skipped when its goldens, its faces or the font pack are missing. `test/render.test.ts` needs no Samsung data and always runs.
+`test/golden.test.ts` compares each case with the emulator framebuffer. A case is skipped when its goldens, its faces or the font pack are missing. Once `data/goldens/` exists (or with `FIT3_REQUIRE_GOLDENS=1`), a missing input fails the case instead. The NAND fonts are absent from the emulator, so the firmware draws text bound to them in LVGL's default font. The test masks every box such a label can occupy, and the rest of the frame must match within 0.2 %. `test/render.test.ts` needs no Samsung data and always runs.
 
 ## Fidelity
 
@@ -57,7 +57,7 @@ The table shows the share of pixels that differ from the firmware: first any dif
 | PHOSPHOR (bitmap, linhas): default, 2359, 1234, 0001, anim 1/5, AOD           | 16    | 0 %            | 0 %                |
 | Stock faces with all fonts available, normal + AOD                            | 21    | 0 %            | 0 %                |
 | Stock hand faces 00046, 00094                                                 | 3     | ≤ 0.013 %      | 0 %                |
-| Stock faces using NAND fonts (absent here, so the firmware draws a NULL font) | 14    | 0.8–3.4 %      | 0.8–3.4 %          |
+| Stock faces using NAND fonts (absent here): outside the masked NULL-font text | 14    | ≤ 0.18 %       | ≤ 0.18 %           |
 
 Rendering one face takes about 2–8 ms.
 
@@ -67,4 +67,4 @@ Rendering one face takes about 2–8 ms.
 - Rotated Comp text is drawn unrotated and flagged as approximate.
 - NAND Roboto fonts are only extracted when `firmware/nand-fonts` exists.
 - There is no data for weather or other sources not listed in `values`, so those draw as 0. Zone 2 sources and complication type 9 are not drawn.
-- The distance format and AmPm without a dictionary (`a.m.`/`p.m.`) are guesses.
+- Distance text lacks the firmware's unit suffix (`0` vs `0m`, 00028). The distance format and AmPm without a dictionary (`a.m.`/`p.m.`) are guesses.

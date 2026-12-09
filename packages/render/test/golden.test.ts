@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { parse } from '../../format/src/index.ts';
+import { aod, DataSource, parse, styles, type Widget } from '../../format/src/index.ts';
 import { render, type FontPack } from '../src/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,16 +26,25 @@ interface Case {
   animFrame?: number;
 }
 
+// with a data dir (or FIT3_REQUIRE_GOLDENS=1) the corpus is set up here: a missing input fails instead of skipping
+/** Sources from Steps on are health data; the ones before are clock fields. */
+const HEALTH: number = DataSource.Steps;
+const REQUIRE = process.env.FIT3_REQUIRE_GOLDENS === '1' || existsSync(GOLDENS);
 const cases: Case[] = JSON.parse(readFileSync(join(HERE, 'cases.json'), 'utf8'));
 const fonts: FontPack | undefined = existsSync(PACK)
   ? JSON.parse(readFileSync(PACK, 'utf8'))
   : undefined;
 
-/** Share of pixels that differ at all, and that differ by more than 1 step in any 5/6/5 channel. */
-export function compare(a: Uint16Array, b: Uint16Array): { exact: number; loose: number } {
+/** Share of pixels that differ at all, and that differ by more than 1 step in any 5/6/5 channel. Masked pixels are skipped. */
+export function compare(
+  a: Uint16Array,
+  b: Uint16Array,
+  mask?: Uint8Array
+): { exact: number; loose: number } {
   let exact = 0;
   let loose = 0;
   for (let i = 0; i < a.length; i++) {
+    if (mask?.[i]) continue;
     const x = a[i]!;
     const y = b[i]!;
     if (x === y) continue;
@@ -48,12 +57,12 @@ export function compare(a: Uint16Array, b: Uint16Array): { exact: number; loose:
 
 function run(c: Case) {
   const face = parse(readFileSync(join(HERE, c.face)));
-  const meta: { missingFonts: number[] } = JSON.parse(
+  const meta: { missingFonts: number[]; status: number } = JSON.parse(
     readFileSync(join(GOLDENS, `${c.name}.json`), 'utf8')
   );
   const raw = readFileSync(join(GOLDENS, `${c.name}.rgb565`));
   const golden = new Uint16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
-  const out = render(face, {
+  const opts = {
     style: c.style,
     aod: c.aod,
     time: c.time ?? '10:08:00',
@@ -62,8 +71,37 @@ function run(c: Case) {
     // the emulator's first timer round only starts the animation: after k rounds it shows frame k - 1
     animFrame: Math.max(0, (c.animFrame ?? 0) - 1),
     fonts,
-  });
-  return { ...compare(out.rgb565, golden), missing: meta.missingFonts.length > 0 };
+  };
+  const style = c.aod ? aod(face) : styles(face)[c.style ?? 0];
+  const nullFont = (w: Widget) => 'font' in w && meta.missingFonts.includes(w.font);
+  // a failed wf_render (status != 0) stops at the first NULL-font widget: those after it never get health data
+  const failed = meta.status ? (style?.widgets.findIndex(nullFont) ?? -1) : -1;
+  if (failed >= 0)
+    for (const w of style!.widgets.slice(failed)) if (w.source >= HEALTH) w.source = 0xffff;
+  const out = render(face, opts);
+  // The emulator lacks the NAND fonts, so the firmware drew text bound to them with LVGL's default font, laid out
+  // differently. Mask everywhere such a label's box can be: find its text by re-rendering it in another colour, then
+  // take every w×h box that contains that text, grown by 4 px (line_height / 4 overflow, AA). Match the rest tightly.
+  const mask = new Uint8Array(golden.length);
+  // text after a failure is masked too: its health values are the emulator's leftovers, not ours
+  for (const [k, w] of (style?.widgets ?? []).entries()) {
+    if (!('font' in w) || !(nullFont(w) || (failed >= 0 && k >= failed))) continue;
+    w.color ^= 0xffffff;
+    const alt = render(face, opts).rgb565;
+    w.color ^= 0xffffff;
+    let [x1, y1, x2, y2] = [256, 402, -1, -1];
+    for (let i = 0; i < alt.length; i++) {
+      if (alt[i] === out.rgb565[i]) continue;
+      const x = i % 256;
+      const y = (i - x) / 256;
+      [x1, y1, x2, y2] = [Math.min(x1, x), Math.min(y1, y), Math.max(x2, x), Math.max(y2, y)];
+    }
+    if (x2 < 0) continue;
+    const [l, r] = [Math.max(0, x2 - w.width - 3), Math.min(256, x1 + w.width + 4)];
+    for (let y = Math.max(0, y2 - w.height - 3); y < Math.min(402, y1 + w.height + 4); y++)
+      mask.fill(1, y * 256 + l, y * 256 + r);
+  }
+  return { ...compare(out.rgb565, golden, mask), missing: meta.missingFonts.length > 0 };
 }
 
 const available = (c: Case) =>
@@ -77,6 +115,7 @@ describe('render() vs firmware goldens', () => {
   });
   it.for(cases)('$name', (c, { skip }) => {
     if (!fonts || !available(c)) {
+      if (REQUIRE) throw new Error(`${c.name}: font pack, golden or face missing`);
       skip();
       return;
     }
@@ -84,8 +123,8 @@ describe('render() vs firmware goldens', () => {
     rows.push(
       `${c.name.padEnd(26)} ${r.exact.toFixed(3).padStart(7)} % ${r.loose.toFixed(3).padStart(7)} %${r.missing ? '  (NAND font missing in golden)' : ''}`
     );
-    // PHOSPHOR: exact within one 565 step; stock: 98 % of pixels, unless the golden itself lacks a ROM font
-    const limit = c.name.startsWith('phosphor') ? 0 : r.missing ? 100 : 2;
+    // PHOSPHOR: exact within one 565 step; stock: 99.8 % of the pixels outside masked NULL-font text
+    const limit = c.name.startsWith('phosphor') ? 0 : 0.2;
     expect(r.loose).toBeLessThanOrEqual(limit);
   });
 });

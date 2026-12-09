@@ -110,4 +110,14 @@ describe('render() on a synthetic face', () => {
     expect(out.approximate).toEqual(['widget 0: no font pack']);
     expect(out.rgb565.some((c) => c !== 0)).toBe(true);
   });
+
+  it('flags widget types it does not draw', () => {
+    const out = render(
+      face([
+        { ...base, type: WidgetType.Complication, x: 0, y: 0 },
+        { ...base, type: WidgetType.Inert8 }, // the firmware builds nothing: faithful, not flagged
+      ])
+    );
+    expect(out.approximate).toEqual(['widget 0: type 9 is not drawn']);
+  });
 });
