@@ -82,7 +82,7 @@ export function StockPicker({ children }: { readonly children: React.ReactNode }
   );
 }
 
-/** The three ways to open a face: a folder, a `.bin`, a stock face. */
+/** The ways to open a face: a folder, a `.bin`, and in dev a stock face. */
 export function OpenButtons({ labels = false }: { readonly labels?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   return (
@@ -117,12 +117,14 @@ export function OpenButtons({ labels = false }: { readonly labels?: boolean }) {
           e.target.value = '';
         }}
       />
-      <StockPicker>
-        <IslandButton aria-label="Open stock face">
-          <Storefront />
-          {labels ? 'Stock face' : null}
-        </IslandButton>
-      </StockPicker>
+      {import.meta.env.DEV ? (
+        <StockPicker>
+          <IslandButton aria-label="Open stock face">
+            <Storefront />
+            {labels ? 'Stock face' : null}
+          </IslandButton>
+        </StockPicker>
+      ) : null}
     </>
   );
 }
