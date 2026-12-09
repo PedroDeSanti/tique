@@ -14,7 +14,7 @@
     "builtin": true,
     "es2024": true
   },
-  "ignorePatterns": ["dist/**", "node_modules/**", "corpus/**", ".omc/**"],
+  "ignorePatterns": ["dist/**", "node_modules/**", "corpus/**", ".omc/**", "faces/*/render.mjs"],
   "rules": {
     "import/no-cycle": "error",
     "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*"] }]
@@ -37,7 +37,7 @@
       }
     },
     {
-      "files": ["scripts/**", "packages/*/test/**", "*.config.ts"],
+      "files": ["scripts/**", "faces/**", "packages/*/test/**", "*.config.ts"],
       "env": { "node": true },
       "rules": { "no-await-in-loop": "off" }
     }

@@ -6,5 +6,5 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
-  "include": ["scripts", "packages/format/test", "packages/format/src", "vitest.config.ts"]
+  "include": ["scripts", "faces", "packages/format/test", "packages/format/src", "vitest.config.ts"]
 }

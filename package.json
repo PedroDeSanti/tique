@@ -10,9 +10,9 @@
     "fetch-stock": "bun scripts/fetch-stock.ts",
     "census": "bun scripts/census.ts",
     "typecheck": "tsc -b",
-    "lint": "oxlint packages scripts",
-    "format": "oxfmt packages scripts",
-    "format:check": "oxfmt --check packages scripts",
+    "lint": "oxlint packages scripts faces",
+    "format": "oxfmt packages scripts faces",
+    "format:check": "oxfmt --check packages scripts faces",
     "test": "vitest run",
     "check": "bun run lint && bun run format:check && bun run typecheck && bun run test"
   },
