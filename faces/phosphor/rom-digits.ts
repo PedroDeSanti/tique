@@ -2,7 +2,8 @@
 // firmware emulator into out/rom16_digits.png, so the battery Sprite's digits match HR and steps exactly:
 // same height, baseline, weight and colour. Digit d is the 9 px cell at x = 9d (the font's advance),
 // 21 px tall from the Pair box top; alpha is recovered against the bg raster the text was drawn on.
-// Usage: bun faces/phosphor/rom-digits.ts   (after build.ts; needs tools/emu set up)
+// Usage: bun faces/phosphor/rom-digits.ts   (ran on v2.1, git cfbd28f, whose steps Pair is green on the
+// tube glow; v2.2 draws it dark on the statusline, so rerun it only against a v2.1 build)
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

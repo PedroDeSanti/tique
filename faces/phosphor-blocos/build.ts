@@ -1,4 +1,5 @@
 // Builds PHOSPHOR blocos 1-5 (faces 206-210): PHOSPHOR v2.1 bitmap with its bottom info block swapped.
+// Built against PHOSPHOR v2.1 bitmap (git cfbd28f): faces/phosphor is v2.2 now, so check that out first.
 // Usage: bun faces/phosphor/build.ts && node faces/phosphor-blocos/render.mjs && bun faces/phosphor-blocos/build.ts
 //
 // Everything above the block is v2.1's own widgets and bg rows, untouched. The block's v2.1 widgets
