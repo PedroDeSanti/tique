@@ -13,7 +13,7 @@ import {
   Moon,
 } from './icons';
 import { DatePicker } from './date-picker';
-import { Panel, PanelHeading } from './island';
+import { Hint, Panel, PanelHeading } from './island';
 import { Label } from './primitives/label';
 import { Slider } from './primitives/slider';
 import { Switch } from './primitives/switch';
@@ -129,7 +129,9 @@ export function PreviewPanel({
           <Label htmlFor="aod" className="flex items-center gap-1.5 text-muted-foreground">
             <Moon className="size-3.5" /> Always-on display
           </Label>
-          <Switch id="aod" checked={preview.aod} onCheckedChange={(aod) => set({ aod })} />
+          <Hint label="Always-on display" shortcut="A" side="left">
+            <Switch id="aod" checked={preview.aod} onCheckedChange={(aod) => set({ aod })} />
+          </Hint>
         </div>
       </div>
       <div className="border-t py-1">

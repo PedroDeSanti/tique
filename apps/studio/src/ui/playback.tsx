@@ -3,16 +3,7 @@ import { animationFrame } from '@fit3/render';
 import { leadAnimation } from '@/lib/layers';
 
 import { useShownStyle } from './hooks';
-import {
-  FrameCorners,
-  GridFour,
-  Moon,
-  Pause,
-  Play,
-  Selection,
-  SkipBack,
-  SkipForward,
-} from './icons';
+import { FrameCorners, GridFour, Pause, Play, Selection, SkipBack, SkipForward } from './icons';
 import { Hint, Island, IslandButton, IslandSeparator, IslandToggle } from './island';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
@@ -56,10 +47,9 @@ export function Transport() {
   );
 }
 
-/** The corner mask, active area, pixel grid and AOD toggles. */
+/** The corner mask, active area and pixel grid toggles. */
 export function ViewToggles() {
   const view = useViewer((s) => s.view);
-  const aod = useViewer((s) => s.preview.aod);
   const s = viewer.getState();
   return (
     <>
@@ -88,15 +78,6 @@ export function ViewToggles() {
           onPressedChange={(grid) => s.setView({ grid })}
         >
           <GridFour />
-        </IslandToggle>
-      </Hint>
-      <Hint label="Always-on display" shortcut="A">
-        <IslandToggle
-          aria-label="AOD"
-          pressed={aod}
-          onPressedChange={(on) => s.setPreview({ aod: on })}
-        >
-          <Moon />
         </IslandToggle>
       </Hint>
     </>
