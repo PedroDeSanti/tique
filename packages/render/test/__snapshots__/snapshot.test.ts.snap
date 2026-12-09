@@ -1,0 +1,49 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`render() snapshots of a synthetic face > default 1`] = `
+{
+  "approximate": [
+    "widget 22: no font pack",
+    "widget 23: no font pack",
+    "widget 24: no font pack",
+    "widget 25: no font pack",
+  ],
+  "sha256": "a77e32a37649c6acd13df70ec035a71ea6fc64271d4ce565147f959286d5c4be",
+}
+`;
+
+exports[`render() snapshots of a synthetic face > late 1`] = `
+{
+  "approximate": [
+    "widget 22: no font pack",
+    "widget 23: no font pack",
+    "widget 24: no font pack",
+    "widget 25: no font pack",
+  ],
+  "sha256": "5ddaa360c8ca8b69dd9d28abf5d3f1f6415d18bd090d6e2d6d7ab5ad3695a85b",
+}
+`;
+
+exports[`render() snapshots of a synthetic face > noon 1`] = `
+{
+  "approximate": [
+    "widget 22: no font pack",
+    "widget 23: no font pack",
+    "widget 24: no font pack",
+    "widget 25: no font pack",
+  ],
+  "sha256": "73c5dceecf0757726314f8558b7c3661a5de610ae4eae54d84938d1f249d4c21",
+}
+`;
+
+exports[`render() snapshots of a synthetic face > quarter 1`] = `
+{
+  "approximate": [
+    "widget 22: no font pack",
+    "widget 23: no font pack",
+    "widget 24: no font pack",
+    "widget 25: no font pack",
+  ],
+  "sha256": "f2c78390affaa3a28a031b5b96ee29b0a271169cf37d82f6f1d17fdb02a4f036",
+}
+`;
