@@ -1,0 +1,4 @@
+#!/bin/sh
+# emu-render: see README.md. Runs emu_render.py in this folder's venv (setup.sh creates it).
+d=$(dirname "$(readlink -f "$0")")
+exec "$d/.venv/bin/python" -I "$d/emu_render.py" "$@"

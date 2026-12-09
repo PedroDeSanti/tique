@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.png
+# Samsung binaries never go in git (they live in ../../../firmware)
+*.bin
+*.res
+out/
