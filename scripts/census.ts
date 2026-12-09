@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   aod,
   dataSourceName,
+  entryName,
   DataSource as S,
   parse,
   styles,
@@ -12,9 +13,9 @@ import {
   type StyleEntry,
   type Widget,
 } from '../packages/format/src/index.ts';
+import { CORPUS } from '../packages/project/node/index.ts';
 
-const DIR = join(import.meta.dirname, '..', 'corpus', 'stock');
-const catalogue = join(DIR, 'catalogue.json');
+const catalogue = join(CORPUS, 'catalogue.json');
 const parsed: unknown = existsSync(catalogue) ? JSON.parse(readFileSync(catalogue, 'utf8')) : [];
 const names = new Map<string, string>(
   Array.isArray(parsed) ? parsed.map((f: { id: string; name: string }) => [f.id, f.name]) : []
@@ -79,17 +80,18 @@ const WEIGHTS: Record<string, number> & Record<keyof Check, number> = {
 
 const brief = process.argv.includes('--brief');
 const ranked: { face: string; style: string; score: number; check: Check; aodOk: boolean }[] = [];
-const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.bin')) : [];
-if (!files.length) throw new Error(`no containers in ${DIR}; run bun scripts/fetch-stock.ts`);
+const files = existsSync(CORPUS) ? readdirSync(CORPUS).filter((f) => f.endsWith('.bin')) : [];
+if (!files.length) throw new Error(`no containers in ${CORPUS}; run bun scripts/fetch-stock.ts`);
 
 for (const file of files.toSorted()) {
   const id = /SM-R390_(\d{5})/.exec(file)?.[1] ?? file;
-  const face = parse(new Uint8Array(readFileSync(join(DIR, file))));
+  const face = parse(new Uint8Array(readFileSync(join(CORPUS, file))));
   const a = aod(face);
-  const aodOk = !!a && checklist(a).hourSprites && checklist(a).minuteSprites;
+  const aodCheck = a && checklist(a);
+  const aodOk = !!aodCheck && aodCheck.hourSprites && aodCheck.minuteSprites;
   if (!brief) console.log(`\n${id} ${names.get(id) ?? ''}`);
   for (const s of [...styles(face), ...(a ? [a] : [])]) {
-    const name = s.path.slice(s.path.lastIndexOf('/') + 1, -4);
+    const name = entryName(s.path).slice(0, -'.bin'.length);
     if (!brief) console.log(`  ${name.padEnd(6)} ${summary(s)}`);
     if (s === a) continue;
     const check = checklist(s);
