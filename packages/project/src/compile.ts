@@ -10,10 +10,12 @@ import {
   decodeRaster,
   encodeRaster,
   entryName,
+  fontBindings,
   ImageFormat,
   keepStyles,
   pair,
   parse,
+  preview,
   PANEL_HEIGHT,
   PANEL_WIDTH,
   PREVIEW_HEIGHT,
@@ -30,7 +32,6 @@ import {
   widgetImages,
   type Face,
   type FontBindingEntry,
-  type PreviewEntry,
   type Raster,
   type RgbaImage,
   type StyleEntry,
@@ -130,11 +131,7 @@ export function compile(
   const face = parse(skeleton);
   keepStyles(face, 1);
   setFaceId(face, project.faceId);
-  const bindings = new Map(
-    face.entries
-      .filter((e): e is FontBindingEntry => e.kind === 'fontBinding')
-      .map((e) => [Number(/font_(\d+)\.bin$/.exec(entryName(e.path))?.[1]), e] as const)
-  );
+  const bindings = fontBindings(face);
 
   const build = (list: 'style' | 'aod', style: StyleEntry) => {
     const elements = project[list];
@@ -250,13 +247,14 @@ export function compile(
   build('aod', aod(face)!);
   if (problems.length) throw new CompileError(problems);
 
-  const preview = face.entries.find((e): e is PreviewEntry => e.kind === 'preview');
   if (project.preview) {
     const img = assets(project.preview);
     if (img.width === PREVIEW_WIDTH && img.height === PREVIEW_HEIGHT) {
-      const cur = preview?.frames[0];
+      const thumbs = preview(face);
+      if (!thumbs) throw new CompileError(['preview: the skeleton has no preview.bin']);
+      const cur = thumbs.frames[0];
       if (!cur || !sameRgba(decodeRaster(cur), img))
-        preview!.frames[0] = encodeRaster(img, ImageFormat.RGB565);
+        thumbs.frames[0] = encodeRaster(img, ImageFormat.RGB565);
     } else if (img.width === PANEL_WIDTH && img.height === PANEL_HEIGHT) setPreview(face, 0, img);
     else
       throw new CompileError([

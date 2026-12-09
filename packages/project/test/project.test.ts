@@ -190,6 +190,14 @@ describe('compile', () => {
     expect(() => compile(p, status.assets, status.skeleton)).toThrow(message);
   });
 
+  it('refuses a thumbnail when the skeleton has no preview.bin', () => {
+    const face = parse(status.skeleton);
+    face.entries = face.entries.filter((e) => e.kind !== 'preview');
+    expect(() => compile(status.project, status.assets, serialize(face))).toThrow(
+      /skeleton has no preview\.bin/
+    );
+  });
+
   it('throws CompileError with every schema problem', () => {
     const p = clone(status.project);
     p.faceId = 1;

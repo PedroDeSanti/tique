@@ -1,6 +1,7 @@
 // Pre-flight checks (§10–§12). Errors block install; warnings are worth showing.
 import { entryName, parse, pixelBytes, serialize } from './container.ts';
 import { crc16 } from './crc16.ts';
+import { preview } from './edit.ts';
 import { errorMessage } from './errors.ts';
 import {
   ImageFormat,
@@ -235,17 +236,17 @@ function checkFace(face: Face, size: number | undefined, issues: Issue[]): void 
     }
   };
 
-  const preview = face.entries.find((e) => e.kind === 'preview');
-  if (preview?.kind === 'preview') {
-    if (preview.frames.length !== styleCount) {
+  const thumbs = preview(face);
+  if (thumbs) {
+    if (thumbs.frames.length !== styleCount) {
       warn(
         'preview_count',
-        `${preview.frames.length} preview frames for ${styleCount} styles`,
-        preview.path
+        `${thumbs.frames.length} preview frames for ${styleCount} styles`,
+        thumbs.path
       );
     }
     if (
-      preview.frames.some(
+      thumbs.frames.some(
         (f) =>
           f.width !== PREVIEW_WIDTH ||
           f.height !== PREVIEW_HEIGHT ||
@@ -256,7 +257,7 @@ function checkFace(face: Face, size: number | undefined, issues: Issue[]): void 
       err(
         'preview_frame',
         'preview frames must be exactly 178×280 RGB565 with a 4-byte trailer',
-        preview.path
+        thumbs.path
       );
     }
   }

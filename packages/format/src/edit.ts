@@ -10,6 +10,7 @@ import {
   type AnimationWidget,
   type Entry,
   type Face,
+  type FontBindingEntry,
   type PairWidget,
   type PreviewEntry,
   type Raster,
@@ -31,6 +32,18 @@ export const aod = (face: Face): StyleEntry | undefined =>
 
 export const setting = (face: Face): SettingEntry | undefined =>
   face.entries.find((e): e is SettingEntry => e.kind === 'setting');
+
+/** The picker thumbnails (preview.bin), one frame per style. */
+export const preview = (face: Face): PreviewEntry | undefined =>
+  face.entries.find((e): e is PreviewEntry => e.kind === 'preview');
+
+/** Font bindings by N of their font_N.bin, the index a Pair's `font` names (§4.2). */
+export const fontBindings = (face: Face): Map<number, FontBindingEntry> =>
+  new Map(
+    face.entries
+      .filter((e): e is FontBindingEntry => e.kind === 'fontBinding')
+      .map((e) => [Number(/font_(\d+)\.bin$/.exec(entryName(e.path))?.[1]), e])
+  );
 
 /**
  * Replace image `index` of a style with new pixels of any size. Keeps the old format unless
@@ -140,14 +153,14 @@ export function keepStyles(face: Face, count: number): void {
     s.styleCount = count;
     if (s.defaultStyle >= count) s.defaultStyle = 0;
   }
-  const preview = face.entries.find((e): e is PreviewEntry => e.kind === 'preview');
-  if (preview) preview.frames = preview.frames.slice(0, count);
+  const thumbs = preview(face);
+  if (thumbs) thumbs.frames = thumbs.frames.slice(0, count);
 }
 
 /** Set a style's picker thumbnail (§5) from a 256×402 render: area-averaged to 178×280 RGB565, alpha composited on black. */
 export function setPreview(face: Face, styleIndex: number, render: RgbaImage): void {
-  const preview = face.entries.find((e): e is PreviewEntry => e.kind === 'preview');
-  if (!preview || styleIndex >= preview.frames.length)
+  const thumbs = preview(face);
+  if (!thumbs || styleIndex >= thumbs.frames.length)
     throw new FormatError(`no preview frame ${styleIndex}`);
   const { width: sw, height: sh, data: src } = render;
   const out = new Uint8ClampedArray(PREVIEW_WIDTH * PREVIEW_HEIGHT * 4);
@@ -168,7 +181,7 @@ export function setPreview(face: Face, styleIndex: number, render: RgbaImage): v
       out.set([sum[0]! / n, sum[1]! / n, sum[2]! / n, 255], (y * PREVIEW_WIDTH + x) * 4);
     }
   }
-  preview.frames[styleIndex] = encodeRaster(
+  thumbs.frames[styleIndex] = encodeRaster(
     { width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT, data: out },
     ImageFormat.RGB565
   );

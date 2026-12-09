@@ -6,14 +6,13 @@ import {
   FormatError,
   dataSourceName,
   decodeRaster,
-  entryName,
+  fontBindings,
   parse,
+  preview,
   setting,
   styles,
   WidgetType,
   widgetImages,
-  type FontBindingEntry,
-  type PreviewEntry,
   type RgbaImage,
   type StyleEntry,
   type Widget,
@@ -64,11 +63,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
   if (!style0 || !aodStyle)
     throw new FormatError(`not a face: it has no ${style0 ? 'aod.bin' : 'style0.bin'}`);
   const assets = new Map<string, RgbaImage>();
-  const bindings = new Map(
-    face.entries
-      .filter((e): e is FontBindingEntry => e.kind === 'fontBinding')
-      .map((e) => [Number(/font_(\d+)\.bin$/.exec(entryName(e.path))?.[1]), e] as const)
-  );
+  const bindings = fontBindings(face);
 
   const list = (scope: 'style' | 'aod', style: StyleEntry): Element[] => {
     const named = new Map<number, string>(); // raster index → asset path
@@ -187,10 +182,10 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
     style: list('style', style0),
     aod: list('aod', aodStyle),
   };
-  const preview = face.entries.find((e): e is PreviewEntry => e.kind === 'preview')?.frames[0];
-  if (preview) {
+  const thumb = preview(face)?.frames[0];
+  if (thumb) {
     project.preview = 'preview.png';
-    assets.set('preview.png', decodeRaster(preview));
+    assets.set('preview.png', decodeRaster(thumb));
   }
   return { project, assets };
 }
