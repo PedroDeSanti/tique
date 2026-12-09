@@ -1,4 +1,3 @@
-// Rectangles: lv_draw_sw_rect.c (draw_bg + draw_bg_img; no border, shadow or outline is ever set by the firmware).
 import {
   CHANGED,
   FULL,
@@ -7,10 +6,10 @@ import {
   blend,
   box,
   div,
-  h,
+  areaHeight,
   intersect,
   maskRow,
-  w,
+  areaWidth,
   withClip,
   withMasks,
   type Area,
@@ -19,6 +18,7 @@ import {
 import { drawImg, type LvImage } from './img.ts';
 import { radiusMask } from './mask-radius.ts';
 
+/** LV_RADIUS_CIRCLE. */
 export const RADIUS_CIRCLE = 0x7fff;
 
 export interface RectDsc {
@@ -30,11 +30,19 @@ export interface RectDsc {
   bgImgTiled?: boolean;
 }
 
+/**
+ * lv_draw_sw_rect (lv_draw_sw_rect.c): the background colour, then the background image. The firmware never sets a
+ * border, shadow or outline, so those passes are left out.
+ */
 export function drawRect(ctx: Ctx, dsc: RectDsc, coords: Area): void {
   drawBg(ctx, dsc, coords);
   drawBgImg(ctx, dsc, coords);
 }
 
+/**
+ * draw_bg: the background colour through a radius mask. With no other mask active only the rounded rows go through
+ * it, and the rows between them are one plain fill.
+ */
 function drawBg(ctx: Ctx, dsc: RectDsc, bg: Area): void {
   const bgOpa = dsc.bgOpa ?? 0;
   if (bgOpa <= OPA_MIN) return;
@@ -48,8 +56,8 @@ function drawBg(ctx: Ctx, dsc: RectDsc, bg: Area): void {
     return;
   }
   const opa = bgOpa >= OPA_MAX ? 255 : bgOpa;
-  const rout = Math.min(radius, Math.min(w(bg), h(bg)) >> 1);
-  const cw = w(clipped);
+  const rout = Math.min(radius, Math.min(areaWidth(bg), areaHeight(bg)) >> 1);
+  const cw = areaWidth(clipped);
   const mask = new Uint8Array(cw);
   withMasks(ctx, [radiusMask(bg, rout, false)], () => {
     const area = { x1: clipped.x1, x2: clipped.x2, y1: 0, y2: 0 };
@@ -79,6 +87,7 @@ function drawBg(ctx: Ctx, dsc: RectDsc, bg: Area): void {
   });
 }
 
+/** draw_bg_img: the background image centred in `coords`, or tiled over it from the top-left. */
 function drawBgImg(ctx: Ctx, dsc: RectDsc, coords: Area): void {
   const img = dsc.bgImg;
   if (!img || (dsc.bgImgOpa ?? 255) <= OPA_MIN) return;
@@ -87,8 +96,8 @@ function drawBgImg(ctx: Ctx, dsc: RectDsc, coords: Area): void {
   const opa = dsc.bgImgOpa ?? 255;
   withClip(ctx, clip, () => {
     if (!dsc.bgImgTiled) {
-      const x1 = coords.x1 + div(w(coords), 2) - div(img.w, 2);
-      const y1 = coords.y1 + div(h(coords), 2) - div(img.h, 2);
+      const x1 = coords.x1 + div(areaWidth(coords), 2) - div(img.w, 2);
+      const y1 = coords.y1 + div(areaHeight(coords), 2) - div(img.h, 2);
       drawImg(ctx, img, box(x1, y1, img.w, img.h), { opa });
       return;
     }

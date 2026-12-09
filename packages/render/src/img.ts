@@ -1,17 +1,16 @@
-// Images: lv_draw_img.c, lv_draw_sw_img.c, lv_draw_sw_transform.c.
 import {
   CHANGED,
   FULL,
   OPA_MIN,
   blend,
   div,
-  h,
+  areaHeight,
   box,
   intersect,
   maskRow,
   mix,
   sin,
-  w,
+  areaWidth,
   withClip,
   type Area,
   type Ctx,
@@ -55,10 +54,12 @@ const IMG_DEFAULT: ImgDsc = {
   antialias: true,
 };
 
-/** sin and cos of `a` tenths of a degree, interpolated between whole degrees, as ±1024. */
-function sinCos10(a: number): [number, number] {
-  const lo = div(a, 10);
-  const rem = a - lo * 10;
+const isTransformed = (dsc: ImgDsc) => dsc.angle !== 0 || dsc.zoom !== ZOOM_NONE;
+
+/** sin and cos of `tenths` tenths of a degree, interpolated between whole degrees, as ±1024. */
+function sinCos10(tenths: number): [number, number] {
+  const lo = div(tenths, 10);
+  const rem = tenths - lo * 10;
   return [
     div(sin(lo) * (10 - rem) + sin(lo + 1) * rem, 10) >> 5,
     div(sin(lo + 90) * (10 - rem) + sin(lo + 91) * rem, 10) >> 5,
@@ -71,36 +72,36 @@ function pointTransform(
   y: number,
   angle: number,
   zoom: number,
-  px: number,
-  py: number
+  pivotX: number,
+  pivotY: number
 ): [number, number] {
   if (angle === 0 && zoom === ZOOM_NONE) return [x, y];
-  x -= px;
-  y -= py;
-  if (angle === 0) return [((x * zoom) >> 8) + px, ((y * zoom) >> 8) + py];
-  let a = angle;
-  if (a > 3600) a -= 3600;
-  if (a < 0) a += 3600;
-  const [sinma, cosma] = sinCos10(a);
+  x -= pivotX;
+  y -= pivotY;
+  if (angle === 0) return [((x * zoom) >> 8) + pivotX, ((y * zoom) >> 8) + pivotY];
+  let wrapped = angle;
+  if (wrapped > 3600) wrapped -= 3600;
+  if (wrapped < 0) wrapped += 3600;
+  const [sinma, cosma] = sinCos10(wrapped);
   if (zoom === ZOOM_NONE)
-    return [((cosma * x - sinma * y) >> 10) + px, ((sinma * x + cosma * y) >> 10) + py];
+    return [((cosma * x - sinma * y) >> 10) + pivotX, ((sinma * x + cosma * y) >> 10) + pivotY];
   return [
-    (((cosma * x - sinma * y) * zoom) >> 18) + px,
-    (((sinma * x + cosma * y) * zoom) >> 18) + py,
+    (((cosma * x - sinma * y) * zoom) >> 18) + pivotX,
+    (((sinma * x + cosma * y) * zoom) >> 18) + pivotY,
   ];
 }
 
 /** _lv_img_buf_get_transformed_area, relative to the image origin. */
-function transformedArea(iw: number, ih: number, d: ImgDsc): Area {
-  if (d.angle === 0 && d.zoom === ZOOM_NONE) return box(0, 0, iw, ih);
-  const p = [
+function transformedArea(iw: number, ih: number, dsc: ImgDsc): Area {
+  if (!isTransformed(dsc)) return box(0, 0, iw, ih);
+  const corners = [
     [0, 0],
     [iw, 0],
     [0, ih],
     [iw, ih],
-  ].map(([x, y]) => pointTransform(x!, y!, d.angle, d.zoom, d.pivotX, d.pivotY));
-  const xs = p.map((q) => q[0]);
-  const ys = p.map((q) => q[1]);
+  ].map(([x, y]) => pointTransform(x!, y!, dsc.angle, dsc.zoom, dsc.pivotX, dsc.pivotY));
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
   return {
     x1: Math.min(...xs) - 2,
     x2: Math.max(...xs) + 2,
@@ -109,37 +110,37 @@ function transformedArea(iw: number, ih: number, d: ImgDsc): Area {
   };
 }
 
-/** lv_draw_sw_transform for one destination row `y` (image-relative), columns x1..x2. */
+/** lv_draw_sw_transform (lv_draw_sw_transform.c) for one destination row `y` (image-relative), columns x1..x2. */
 function transformRow(
   img: LvImage,
-  d: ImgDsc,
+  dsc: ImgDsc,
   x1: number,
   x2: number,
   y: number,
   cbuf: Uint16Array,
   abuf: Uint8Array
 ): void {
-  const angle = -d.angle;
-  const zoom = div(256 * ZOOM_NONE, d.zoom);
+  const angle = -dsc.angle;
+  const zoom = div(256 * ZOOM_NONE, dsc.zoom);
   const [sinma, cosma] = sinCos10(angle);
-  const tp = (xin: number, yin: number): [number, number] => {
+  const transformPointUpscaled = (xin: number, yin: number): [number, number] => {
     if (angle === 0 && zoom === ZOOM_NONE) return [xin * 256, yin * 256];
-    xin -= d.pivotX;
-    yin -= d.pivotY;
-    if (angle === 0) return [xin * zoom + d.pivotX * 256, yin * zoom + d.pivotY * 256];
+    xin -= dsc.pivotX;
+    yin -= dsc.pivotY;
+    if (angle === 0) return [xin * zoom + dsc.pivotX * 256, yin * zoom + dsc.pivotY * 256];
     if (zoom === ZOOM_NONE)
       return [
-        ((cosma * xin - sinma * yin) >> 2) + d.pivotX * 256,
-        ((sinma * xin + cosma * yin) >> 2) + d.pivotY * 256,
+        ((cosma * xin - sinma * yin) >> 2) + dsc.pivotX * 256,
+        ((sinma * xin + cosma * yin) >> 2) + dsc.pivotY * 256,
       ];
     return [
-      (((cosma * xin - sinma * yin) * zoom) >> 10) + d.pivotX * 256,
-      (((sinma * xin + cosma * yin) * zoom) >> 10) + d.pivotY * 256,
+      (((cosma * xin - sinma * yin) * zoom) >> 10) + dsc.pivotX * 256,
+      (((sinma * xin + cosma * yin) * zoom) >> 10) + dsc.pivotY * 256,
     ];
   };
   const dw = x2 - x1 + 1;
-  const [xs1, ys1] = tp(x1, y);
-  const [xs2, ys2] = tp(x2, y);
+  const [xs1, ys1] = transformPointUpscaled(x1, y);
+  const [xs2, ys2] = transformPointUpscaled(x2, y);
   const xStep = dw > 1 ? div(256 * (xs2 - xs1), dw - 1) : 0;
   const yStep = dw > 1 ? div(256 * (ys2 - ys1), dw - 1) : 0;
   const xs0 = xs1 + 0x80;
@@ -156,7 +157,7 @@ function transformRow(
       continue;
     }
     const base = yi * sw + xi;
-    if (!d.antialias) {
+    if (!dsc.antialias) {
       cbuf[x] = color[base]!;
       abuf[x] = alpha[base]!;
       continue;
@@ -205,33 +206,34 @@ function transformRow(
   }
 }
 
-/** lv_draw_sw_img_decoded: draw `img` whose top-left is at `coords` (x1, y1), clipped to ctx.clip. */
-function imgDecoded(ctx: Ctx, d: ImgDsc, coords: Area, img: LvImage): void {
-  const transform = d.angle !== 0 || d.zoom !== ZOOM_NONE;
-  const ba = ctx.clip;
-  const bw = w(ba);
+/** lv_draw_sw_img_decoded (lv_draw_sw_img.c): draw `img` whose top-left is at `coords` (x1, y1), clipped to ctx.clip. */
+function imgDecoded(ctx: Ctx, dsc: ImgDsc, coords: Area, img: LvImage): void {
+  const transform = isTransformed(dsc);
+  const clip = ctx.clip;
+  const clipWidth = areaWidth(clip);
   if (!ctx.masks.length && !transform && img.cf === CF_TRUE_COLOR) {
-    blend(ctx, { area: coords, opa: d.opa, src: img.color, srcArea: coords });
+    blend(ctx, { area: coords, opa: dsc.opa, src: img.color, srcArea: coords });
     return;
   }
-  const cbuf = new Uint16Array(bw);
-  const abuf = new Uint8Array(bw);
-  const rowArea = { x1: ba.x1, x2: ba.x2, y1: 0, y2: 0 };
-  for (let y = ba.y1; y <= ba.y2; y++) {
-    const ty = y - coords.y1;
-    if (transform) transformRow(img, d, ba.x1 - coords.x1, ba.x2 - coords.x1, ty, cbuf, abuf);
+  const cbuf = new Uint16Array(clipWidth);
+  const abuf = new Uint8Array(clipWidth);
+  const rowArea = { x1: clip.x1, x2: clip.x2, y1: 0, y2: 0 };
+  for (let y = clip.y1; y <= clip.y2; y++) {
+    const imageY = y - coords.y1;
+    if (transform)
+      transformRow(img, dsc, clip.x1 - coords.x1, clip.x2 - coords.x1, imageY, cbuf, abuf);
     else {
-      const o = ty * img.w + (ba.x1 - coords.x1);
-      cbuf.set(img.color.subarray(o, o + bw));
-      abuf.set(img.alpha.subarray(o, o + bw));
+      const rowStart = imageY * img.w + (clip.x1 - coords.x1);
+      cbuf.set(img.color.subarray(rowStart, rowStart + clipWidth));
+      abuf.set(img.alpha.subarray(rowStart, rowStart + clipWidth));
     }
     let res: Res = CHANGED;
-    if (ctx.masks.length) maskRow(ctx, abuf, 0, ba.x1, y, bw);
+    if (ctx.masks.length) maskRow(ctx, abuf, 0, clip.x1, y, clipWidth);
     rowArea.y1 = rowArea.y2 = y;
     if (!transform && img.cf === CF_TRUE_COLOR && !ctx.masks.length) res = FULL;
     blend(ctx, {
       area: rowArea,
-      opa: d.opa,
+      opa: dsc.opa,
       src: cbuf,
       srcArea: rowArea,
       mask: abuf,
@@ -241,44 +243,60 @@ function imgDecoded(ctx: Ctx, d: ImgDsc, coords: Area, img: LvImage): void {
   }
 }
 
-/** lv_draw_img (decode_and_draw): `coords` is the untransformed image rectangle. */
-export function drawImg(ctx: Ctx, img: LvImage, coords: Area, dsc: Partial<ImgDsc> = {}): void {
-  const d = { ...IMG_DEFAULT, ...dsc };
-  if (d.opa <= OPA_MIN) return;
+/**
+ * lv_draw_img + decode_and_draw (lv_draw_img.c): `coords` is the untransformed image rectangle. The clip grows to the
+ * transformed area only when `angle` is truthy or there is a zoom, so a NaN angle keeps the plain clip while the draw
+ * itself still transforms; one stock face relies on this.
+ */
+export function drawImg(
+  ctx: Ctx,
+  img: LvImage,
+  coords: Area,
+  partialDsc: Partial<ImgDsc> = {}
+): void {
+  const dsc = { ...IMG_DEFAULT, ...partialDsc };
+  if (dsc.opa <= OPA_MIN) return;
   if (img.cf === CF_INDEXED_8BIT) {
-    // Indexed images are decoded line by line as TRUE_COLOR_ALPHA rows, never transformed.
-    const com = intersect(ctx.clip, coords);
-    if (!com) return;
-    const lw = w(com);
-    const row: LvImage = {
-      w: lw,
-      h: 1,
-      cf: CF_TRUE_COLOR_ALPHA,
-      color: new Uint16Array(lw),
-      alpha: new Uint8Array(lw),
-    };
-    const clipOri = ctx.clip;
-    for (let y = com.y1; y <= com.y2; y++) {
-      const line = { x1: com.x1, x2: com.x2, y1: y, y2: y };
-      const ml = intersect(clipOri, line);
-      if (!ml) continue;
-      const o = (y - coords.y1) * img.w + (com.x1 - coords.x1);
-      row.color.set(img.color.subarray(o, o + lw));
-      row.alpha.set(img.alpha.subarray(o, o + lw));
-      withClip(ctx, ml, () => imgDecoded(ctx, d, line, row));
-    }
+    drawIndexedByLine(ctx, img, coords, dsc);
     return;
   }
-  let rot = coords;
-  if (d.angle || d.zoom !== ZOOM_NONE) {
-    const t = transformedArea(w(coords), h(coords), d);
-    rot = {
-      x1: t.x1 + coords.x1,
-      y1: t.y1 + coords.y1,
-      x2: t.x2 + coords.x1,
-      y2: t.y2 + coords.y1,
+  let drawnArea = coords;
+  if (dsc.angle || dsc.zoom !== ZOOM_NONE) {
+    const relative = transformedArea(areaWidth(coords), areaHeight(coords), dsc);
+    drawnArea = {
+      x1: relative.x1 + coords.x1,
+      y1: relative.y1 + coords.y1,
+      x2: relative.x2 + coords.x1,
+      y2: relative.y2 + coords.y1,
     };
   }
-  const com = intersect(ctx.clip, rot);
-  if (com) withClip(ctx, com, () => imgDecoded(ctx, d, coords, img));
+  const visible = intersect(ctx.clip, drawnArea);
+  if (visible) withClip(ctx, visible, () => imgDecoded(ctx, dsc, coords, img));
+}
+
+/**
+ * decode_and_draw's line-by-line path, which the firmware takes for indexed images: each row is decoded to a
+ * TRUE_COLOR_ALPHA row and drawn on its own, never transformed.
+ */
+function drawIndexedByLine(ctx: Ctx, img: LvImage, coords: Area, dsc: ImgDsc): void {
+  const visible = intersect(ctx.clip, coords);
+  if (!visible) return;
+  const lineWidth = areaWidth(visible);
+  const row: LvImage = {
+    w: lineWidth,
+    h: 1,
+    cf: CF_TRUE_COLOR_ALPHA,
+    color: new Uint16Array(lineWidth),
+    alpha: new Uint8Array(lineWidth),
+  };
+  const clipOri = ctx.clip;
+  for (let y = visible.y1; y <= visible.y2; y++) {
+    const line = { x1: visible.x1, x2: visible.x2, y1: y, y2: y };
+    const lineClip = intersect(clipOri, line);
+    if (!lineClip) continue;
+    const rowStart = (y - coords.y1) * img.w + (visible.x1 - coords.x1);
+    row.color.set(img.color.subarray(rowStart, rowStart + lineWidth));
+    row.alpha.set(img.alpha.subarray(rowStart, rowStart + lineWidth));
+    withClip(ctx, lineClip, () => imgDecoded(ctx, dsc, line, row));
+  }
 }

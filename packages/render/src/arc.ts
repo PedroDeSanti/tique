@@ -1,12 +1,11 @@
-// Arcs: lv_draw_sw_arc.c.
 import {
   OPA_MIN,
   box,
   div,
-  h,
+  areaHeight,
   intersect,
   sin,
-  w,
+  areaWidth,
   withClip,
   withMasks,
   type Area,
@@ -26,6 +25,7 @@ export interface ArcDsc {
   opa?: number;
 }
 
+/** get_rounded_area: the box of the round cap at `angle`, relative to the arc centre. */
 function roundedArea(angle: number, radius: number, thickness: number): Area {
   thickness &= 0xff;
   const half = thickness >> 1;
@@ -54,7 +54,7 @@ function roundedArea(angle: number, radius: number, thickness: number): Area {
   return r;
 }
 
-/** lv_draw_arc: `start`/`end` in degrees, clockwise from 3 o'clock. */
+/** lv_draw_arc + lv_draw_sw_arc (lv_draw_sw_arc.c): `start`/`end` in degrees, clockwise from 3 o'clock. */
 export function drawArc(
   ctx: Ctx,
   dsc: ArcDsc,
@@ -67,21 +67,23 @@ export function drawArc(
   const opa = dsc.opa ?? 255;
   if (opa <= OPA_MIN || dsc.width === 0 || start === end) return;
   const width = Math.min(dsc.width, radius);
-  const cir: RectDsc = dsc.img
+  const ringDsc: RectDsc = dsc.img
     ? { bgOpa: 0, bgImg: dsc.img, bgImgOpa: opa }
     : { bgOpa: opa, bgColor: dsc.color ?? 0 };
-  const out = box(cx - radius, cy - radius, 2 * radius, 2 * radius);
-  const inn = {
-    x1: out.x1 + dsc.width,
-    y1: out.y1 + dsc.width,
-    x2: out.x2 - dsc.width,
-    y2: out.y2 - dsc.width,
+  const outer = box(cx - radius, cy - radius, 2 * radius, 2 * radius);
+  const inner = {
+    x1: outer.x1 + dsc.width,
+    y1: outer.y1 + dsc.width,
+    x2: outer.x2 - dsc.width,
+    y2: outer.y2 - dsc.width,
   };
   const ring: Mask[] = [];
-  if (w(inn) > 0 && h(inn) > 0) ring.push(radiusMask(inn, RADIUS_CIRCLE, true));
-  ring.push(radiusMask(out, RADIUS_CIRCLE, false));
-  if (start + 360 === end || start === end + 360) {
-    withMasks(ctx, ring, () => drawRect(ctx, { ...cir, radius: RADIUS_CIRCLE }, out));
+  if (areaWidth(inner) > 0 && areaHeight(inner) > 0)
+    ring.push(radiusMask(inner, RADIUS_CIRCLE, true));
+  ring.push(radiusMask(outer, RADIUS_CIRCLE, false));
+  const isFullCircle = start + 360 === end || start === end + 360;
+  if (isFullCircle) {
+    withMasks(ctx, ring, () => drawRect(ctx, { ...ringDsc, radius: RADIUS_CIRCLE }, outer));
     return;
   }
   while (start >= 360) start -= 360;
@@ -90,7 +92,7 @@ export function drawArc(
   const clipOri = ctx.clip;
   withMasks(ctx, [...ring, angleMask(cx, cy, start, end)], () => {
     if (gap > 60 && radius > 10) {
-      const q = {
+      const quarter = {
         cx,
         cy,
         r: radius,
@@ -100,25 +102,29 @@ export function drawArc(
         sq: div(start, 90) & 3,
         eq: div(end, 90) & 3,
       };
-      for (const quarter of [quarter0, quarter1, quarter2, quarter3])
-        for (const a of quarter(q)) {
-          const c = intersect(a, clipOri);
-          if (c) withClip(ctx, c, () => drawRect(ctx, cir, out));
+      for (const drawQuarter of [drawQuarter0, drawQuarter1, drawQuarter2, drawQuarter3])
+        for (const quarterClip of drawQuarter(quarter)) {
+          const clip = intersect(quarterClip, clipOri);
+          if (clip) withClip(ctx, clip, () => drawRect(ctx, ringDsc, outer));
         }
-    } else drawRect(ctx, cir, out);
+    } else drawRect(ctx, ringDsc, outer);
   });
   if (dsc.rounded)
     for (const angle of [start, end]) {
-      const ra = roundedArea(angle, radius, width);
-      const round = { x1: ra.x1 + cx, x2: ra.x2 + cx, y1: ra.y1 + cy, y2: ra.y2 + cy };
-      const c = intersect(clipOri, round);
-      if (c)
+      const cap = roundedArea(angle, radius, width);
+      const round = { x1: cap.x1 + cx, x2: cap.x2 + cx, y1: cap.y1 + cy, y2: cap.y2 + cy };
+      const clip = intersect(clipOri, round);
+      if (clip)
         withMasks(ctx, [radiusMask(round, RADIUS_CIRCLE, false)], () =>
-          withClip(ctx, c, () => drawRect(ctx, cir, out))
+          withClip(ctx, clip, () => drawRect(ctx, ringDsc, outer))
         );
     }
 }
 
+/**
+ * The arguments of LVGL's draw_quarter_0..3: each of those returns the clip areas it draws the ring through, for the
+ * quarter of the circle it owns. `sq`/`eq` are the quarters the start and end angles fall in.
+ */
 interface Quarter {
   cx: number;
   cy: number;
@@ -130,18 +136,21 @@ interface Quarter {
   eq: number;
 }
 
-// The four draw_quarter_N functions: each returns the clip areas it draws the ring through.
-const ss = (a: number, r: number) => (sin(a) * r) >> 15;
-const cc = (a: number, r: number) => (sin(a + 90) * r) >> 15;
+/** Offset along y of the point at `angle` degrees on a circle of `radius` (LV_TRIGO_SHIFT 15). */
+const yAt = (angle: number, radius: number) => (sin(angle) * radius) >> 15;
+/** Offset along x of the point at `angle` degrees on a circle of `radius`. */
+const xAt = (angle: number, radius: number) => (sin(angle + 90) * radius) >> 15;
 
-function quarter0(q: Quarter): Area[] {
-  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = q;
+function drawQuarter0(quarter: Quarter): Area[] {
+  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = quarter;
   if (sq === 0 && eq === 0 && s < e)
-    return [{ y1: cy + ss(s, r - t), x2: cx + cc(s, r), y2: cy + ss(e, r), x1: cx + cc(e, r - t) }];
+    return [
+      { y1: cy + yAt(s, r - t), x2: cx + xAt(s, r), y2: cy + yAt(e, r), x1: cx + xAt(e, r - t) },
+    ];
   if (sq === 0 || eq === 0) {
     const out: Area[] = [];
-    if (sq === 0) out.push({ x1: cx, y2: cy + r, y1: cy + ss(s, r - t), x2: cx + cc(s, r) });
-    if (eq === 0) out.push({ x2: cx + r, y1: cy, y2: cy + ss(e, r), x1: cx + cc(e, r - t) });
+    if (sq === 0) out.push({ x1: cx, y2: cy + r, y1: cy + yAt(s, r - t), x2: cx + xAt(s, r) });
+    if (eq === 0) out.push({ x2: cx + r, y1: cy, y2: cy + yAt(e, r), x1: cx + xAt(e, r - t) });
     return out;
   }
   if (
@@ -154,14 +163,16 @@ function quarter0(q: Quarter): Area[] {
   return [];
 }
 
-function quarter1(q: Quarter): Area[] {
-  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = q;
+function drawQuarter1(quarter: Quarter): Area[] {
+  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = quarter;
   if (sq === 1 && eq === 1 && s < e)
-    return [{ y2: cy + ss(s, r), x2: cx + cc(s, r - t), y1: cy + ss(e, r - t), x1: cx + cc(e, r) }];
+    return [
+      { y2: cy + yAt(s, r), x2: cx + xAt(s, r - t), y1: cy + yAt(e, r - t), x1: cx + xAt(e, r) },
+    ];
   if (sq === 1 || eq === 1) {
     const out: Area[] = [];
-    if (sq === 1) out.push({ x1: cx - r, y1: cy, y2: cy + ss(s, r), x2: cx + cc(s, r - t) });
-    if (eq === 1) out.push({ x2: cx - 1, y2: cy + r, y1: cy + ss(e, r - t), x1: cx + cc(e, r) });
+    if (sq === 1) out.push({ x1: cx - r, y1: cy, y2: cy + yAt(s, r), x2: cx + xAt(s, r - t) });
+    if (eq === 1) out.push({ x2: cx - 1, y2: cy + r, y1: cy + yAt(e, r - t), x1: cx + xAt(e, r) });
     return out;
   }
   if (
@@ -174,14 +185,16 @@ function quarter1(q: Quarter): Area[] {
   return [];
 }
 
-function quarter2(q: Quarter): Area[] {
-  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = q;
+function drawQuarter2(quarter: Quarter): Area[] {
+  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = quarter;
   if (sq === 2 && eq === 2 && s < e)
-    return [{ x1: cx + cc(s, r), y2: cy + ss(s, r - t), y1: cy + ss(e, r), x2: cx + cc(e, r - t) }];
+    return [
+      { x1: cx + xAt(s, r), y2: cy + yAt(s, r - t), y1: cy + yAt(e, r), x2: cx + xAt(e, r - t) },
+    ];
   if (sq === 2 || eq === 2) {
     const out: Area[] = [];
-    if (sq === 2) out.push({ x2: cx - 1, y1: cy - r, x1: cx + cc(s, r), y2: cy + ss(s, r - t) });
-    if (eq === 2) out.push({ x1: cx - r, y2: cy - 1, x2: cx + cc(e, r - t), y1: cy + ss(e, r) });
+    if (sq === 2) out.push({ x2: cx - 1, y1: cy - r, x1: cx + xAt(s, r), y2: cy + yAt(s, r - t) });
+    if (eq === 2) out.push({ x1: cx - r, y2: cy - 1, x2: cx + xAt(e, r - t), y1: cy + yAt(e, r) });
     return out;
   }
   if (
@@ -194,14 +207,16 @@ function quarter2(q: Quarter): Area[] {
   return [];
 }
 
-function quarter3(q: Quarter): Area[] {
-  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = q;
+function drawQuarter3(quarter: Quarter): Area[] {
+  const { cx, cy, r, w: t, start: s, end: e, sq, eq } = quarter;
   if (sq === 3 && eq === 3 && s < e)
-    return [{ x1: cx + cc(s, r - t), y1: cy + ss(s, r), x2: cx + cc(e, r), y2: cy + ss(e, r - t) }];
+    return [
+      { x1: cx + xAt(s, r - t), y1: cy + yAt(s, r), x2: cx + xAt(e, r), y2: cy + yAt(e, r - t) },
+    ];
   if (sq === 3 || eq === 3) {
     const out: Area[] = [];
-    if (sq === 3) out.push({ x2: cx + r, y2: cy - 1, x1: cx + cc(s, r - t), y1: cy + ss(s, r) });
-    if (eq === 3) out.push({ x1: cx, y1: cy - r, x2: cx + cc(e, r), y2: cy + ss(e, r - t) });
+    if (sq === 3) out.push({ x2: cx + r, y2: cy - 1, x1: cx + xAt(s, r - t), y1: cy + yAt(s, r) });
+    if (eq === 3) out.push({ x1: cx, y1: cy - r, x2: cx + xAt(e, r), y2: cy + yAt(e, r - t) });
     return out;
   }
   if (

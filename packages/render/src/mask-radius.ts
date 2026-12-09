@@ -1,5 +1,13 @@
-// Radius masks: lv_draw_mask.c (circ_calc_aa4, lv_draw_mask_radius).
-import { CHANGED, FULL, TRANSP, mixMask, w, h, type Area, type Mask } from './core.ts';
+import {
+  CHANGED,
+  FULL,
+  TRANSP,
+  mixMask,
+  areaWidth,
+  areaHeight,
+  type Area,
+  type Mask,
+} from './core.ts';
 
 interface Circle {
   opa: number[];
@@ -8,7 +16,7 @@ interface Circle {
 }
 const circles = new Map<number, Circle>();
 
-/** circ_calc_aa4: the 4x-upscaled anti-aliased circle edge table. */
+/** circ_calc_aa4 (lv_draw_mask.c): the 4x-upscaled anti-aliased circle edge table. */
 function circle(radius: number): Circle {
   const hit = circles.get(radius);
   if (hit) return hit;
@@ -92,10 +100,10 @@ function circle(radius: number): Circle {
   return c;
 }
 
-/** lv_draw_mask_radius_init + lv_draw_mask_radius. `outer` keeps the outside (inverted). */
+/** lv_draw_mask_radius_init + lv_draw_mask_radius (lv_draw_mask.c). `outer` keeps the outside (inverted). */
 export function radiusMask(rect: Area, radius: number, outer: boolean): Mask {
-  const rw = w(rect);
-  const rh = h(rect);
+  const rw = areaWidth(rect);
+  const rh = areaHeight(rect);
   radius = Math.max(0, Math.min(radius, Math.min(rw, rh) >> 1));
   const cir = radius ? circle(radius) : undefined;
   return (buf, off, absX, absY, len) => {
@@ -125,15 +133,15 @@ export function radiusMask(rect: Area, radius: number, outer: boolean): Mask {
     const k = rect.x1 - absX;
     const y = absY - rect.y1;
     const cirY = y < radius ? radius - y - 1 : y - (rh - radius);
-    const c = cir!;
-    const s = c.start[cirY]!;
-    const aaLen = c.start[cirY + 1]! - s;
-    const xStart = c.xStart[cirY]!;
+    const edge = cir!;
+    const s = edge.start[cirY]!;
+    const aaLen = edge.start[cirY + 1]! - s;
+    const xStart = edge.xStart[cirY]!;
     let right = k + rw - radius + xStart;
     let left = k + radius - xStart - 1;
     let i = 0;
     for (; i < aaLen; i++) {
-      const o = c.opa[s + aaLen - i - 1]!;
+      const o = edge.opa[s + aaLen - i - 1]!;
       const v = outer ? 255 - o : o;
       if (right + i >= 0 && right + i < len)
         buf[off + right + i] = mixMask(v, buf[off + right + i]!);

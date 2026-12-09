@@ -1,7 +1,13 @@
-// A port of the LVGL 8.3 software renderer paths the Fit3 firmware (R390XXU0AZA3) uses: RGB565 without byte swap,
-// LV_COLOR_MIX_ROUND_OFS 0, 32-bit coordinates, LV_DRAW_COMPLEX. Integer arithmetic follows the C code step by step
-// (truncating division, uint8 wrap-around, arithmetic shifts) so the output matches the firmware pixel for pixel.
-// Source: https://github.com/lvgl/lvgl/tree/release/v8.3 (MIT), src/draw/** and src/widgets/{lv_arc,lv_bar,lv_line,lv_img}.c.
+/**
+ * A port of the LVGL 8.3 software renderer paths the Fit3 firmware (R390XXU0AZA3) uses: RGB565 without byte swap,
+ * LV_COLOR_MIX_ROUND_OFS 0, 32-bit coordinates, LV_DRAW_COMPLEX. Integer arithmetic follows the C code step by step
+ * (truncating division, uint8 wrap-around, arithmetic shifts) so the output matches the firmware pixel for pixel.
+ * Source: https://github.com/lvgl/lvgl/tree/release/v8.3 (MIT), src/draw/** and src/widgets/{lv_arc,lv_bar,lv_line,lv_img}.c.
+ *
+ * This module holds the draw context and blending (lv_draw_sw_blend.c) and the mask list (lv_draw_mask.c).
+ *
+ * @module
+ */
 
 /** Inclusive pixel rectangle, like lv_area_t. */
 export interface Area {
@@ -21,8 +27,10 @@ export type Res = typeof TRANSP | typeof FULL | typeof CHANGED | typeof UNKNOWN;
 
 export const div = (a: number, b: number) => Math.trunc(a / b);
 const udiv255 = (x: number) => (x * 0x8081) >>> 23;
-export const w = (a: Area) => a.x2 - a.x1 + 1;
-export const h = (a: Area) => a.y2 - a.y1 + 1;
+/** lv_area_get_width. */
+export const areaWidth = (a: Area) => a.x2 - a.x1 + 1;
+/** lv_area_get_height. */
+export const areaHeight = (a: Area) => a.y2 - a.y1 + 1;
 /** The width × height area whose top-left is (x, y). */
 export const box = (x: number, y: number, width: number, height: number): Area => ({
   x1: x,
@@ -30,6 +38,7 @@ export const box = (x: number, y: number, width: number, height: number): Area =
   x2: x + width - 1,
   y2: y + height - 1,
 });
+/** _lv_area_intersect: the common part of two areas, `null` when they do not overlap. */
 export const intersect = (a: Area, b: Area): Area | null => {
   const r = {
     x1: Math.max(a.x1, b.x1),
@@ -41,8 +50,8 @@ export const intersect = (a: Area, b: Area): Area | null => {
 };
 
 /** lv_color_mix for 16-bit colour with LV_COLOR_MIX_ROUND_OFS 0 (the "fast" 3-channel trick). */
-export function mix(c1: number, c2: number, m: number): number {
-  m = (m + 4) >> 3;
+export function mix(c1: number, c2: number, ratio: number): number {
+  const m = (ratio + 4) >> 3;
   const bg = (c2 | (c2 << 16)) & 0x7e0f81f;
   const fg = (c1 | (c1 << 16)) & 0x7e0f81f;
   const r = (((Math.imul((fg - bg) >>> 0, m) >>> 0) >>> 5) + bg) & 0x7e0f81f;
@@ -69,8 +78,6 @@ export function sin(a: number): number {
   return -SIN[360 - a]!;
 }
 
-// Draw context and blending: lv_draw_sw_blend.c, lv_draw_mask.c (lv_draw_mask_apply).
-
 /** One mask of the global mask list: writes coverage into `buf[off .. off+len)` for row `y` starting at `x`. */
 export type Mask = (buf: Uint8Array, off: number, x: number, y: number, len: number) => Res;
 
@@ -82,6 +89,7 @@ export interface Ctx {
   masks: Mask[];
 }
 
+/** A black `width` × `height` frame with no masks, clipped to itself. */
 export function newCtx(width: number, height: number): Ctx {
   return {
     buf: new Uint16Array(width * height),
@@ -103,68 +111,102 @@ interface Blend {
   maskRes?: Res;
 }
 
-export function blend(ctx: Ctx, d: Blend): void {
-  if (d.opa <= OPA_MIN) return;
-  if (d.mask && d.maskRes === TRANSP) return;
-  const mask = d.maskRes === FULL ? undefined : d.mask;
-  const a = intersect(d.area, ctx.clip);
-  if (!a) return;
-  const { buf, width } = ctx;
-  const opa = d.opa;
-  const sa = d.srcArea ?? d.area;
-  const sw = w(sa);
-  const ma = d.maskArea ?? d.area;
-  const mw = w(ma);
-  if (!d.src) {
-    const color = d.color ?? 0;
-    if (!mask) {
-      if (opa >= OPA_MAX) {
-        for (let y = a.y1; y <= a.y2; y++) buf.fill(color, y * width + a.x1, y * width + a.x2 + 1);
-        return;
-      }
-      // fill_normal's premultiplied path, including its cached first result for black pixels
-      let lastDest = 0;
-      let lastRes = mix(color, 0, opa);
-      const o = ((opa + 4) >> 3) << 3;
-      const pr = ((color >> 11) & 31) * o;
-      const pg = ((color >> 5) & 63) * o;
-      const pb = (color & 31) * o;
-      const inv = 255 - o;
-      for (let y = a.y1; y <= a.y2; y++) {
-        for (let x = a.x1; x <= a.x2; x++) {
-          const i = y * width + x;
-          const dst = buf[i]!;
-          if (dst !== lastDest) {
-            lastDest = dst;
-            lastRes =
-              (udiv255(pr + ((dst >> 11) & 31) * inv) << 11) |
-              (udiv255(pg + ((dst >> 5) & 63) * inv) << 5) |
-              udiv255(pb + (dst & 31) * inv);
-          }
-          buf[i] = lastRes;
-        }
-      }
-      return;
-    }
-    for (let y = a.y1; y <= a.y2; y++) {
-      let m0 = (y - ma.y1) * mw + (a.x1 - ma.x1);
-      for (let x = a.x1; x <= a.x2; x++, m0++) {
-        const m = mask[m0]!;
-        const i = y * width + x;
-        if (opa >= OPA_MAX) buf[i] = m === 255 ? color : mix(color, buf[i]!, m);
-        else if (m) {
-          const t = m === 255 ? opa : (m * opa) >> 8;
-          buf[i] = t === 255 ? color : mix(color, buf[i]!, t);
-        }
-      }
-    }
+/** Index of pixel (x, y) in a buffer laid out row by row over `area`. */
+const offsetIn = (area: Area, x: number, y: number) =>
+  (y - area.y1) * areaWidth(area) + (x - area.x1);
+
+/** lv_draw_sw_blend_basic with LV_BLEND_MODE_NORMAL: a colour fill (fill_normal) or an image copy (map_normal). */
+export function blend(ctx: Ctx, dsc: Blend): void {
+  if (dsc.opa <= OPA_MIN) return;
+  if (dsc.mask && dsc.maskRes === TRANSP) return;
+  const mask = dsc.maskRes === FULL ? undefined : dsc.mask;
+  const clipped = intersect(dsc.area, ctx.clip);
+  if (!clipped) return;
+  const maskArea = dsc.maskArea ?? dsc.area;
+  if (dsc.src) {
+    mapNormal(ctx, clipped, dsc.opa, dsc.src, dsc.srcArea ?? dsc.area, mask, maskArea);
     return;
   }
-  const src = d.src;
-  for (let y = a.y1; y <= a.y2; y++) {
-    let s = (y - sa.y1) * sw + (a.x1 - sa.x1);
-    let m0 = (y - ma.y1) * mw + (a.x1 - ma.x1);
-    for (let x = a.x1; x <= a.x2; x++, s++, m0++) {
+  const color = dsc.color ?? 0;
+  if (mask) fillThroughMask(ctx, clipped, color, dsc.opa, mask, maskArea);
+  else if (dsc.opa >= OPA_MAX) fillOpaque(ctx, clipped, color);
+  else fillTranslucent(ctx, clipped, color, dsc.opa);
+}
+
+function fillOpaque(ctx: Ctx, area: Area, color: number): void {
+  const { buf, width } = ctx;
+  for (let y = area.y1; y <= area.y2; y++)
+    buf.fill(color, y * width + area.x1, y * width + area.x2 + 1);
+}
+
+/**
+ * fill_normal's premultiplied path for an unmasked translucent fill. Like the C code it caches the result for the
+ * previous destination pixel, and that cache starts primed with lv_color_mix(color, black, opa): black destinations
+ * get the lv_color_mix result, not the premultiplied one.
+ */
+function fillTranslucent(ctx: Ctx, area: Area, color: number, opa: number): void {
+  const { buf, width } = ctx;
+  let lastDest = 0;
+  let lastRes = mix(color, 0, opa);
+  const opa8 = ((opa + 4) >> 3) << 3;
+  const premultR = ((color >> 11) & 31) * opa8;
+  const premultG = ((color >> 5) & 63) * opa8;
+  const premultB = (color & 31) * opa8;
+  const inv = 255 - opa8;
+  for (let y = area.y1; y <= area.y2; y++) {
+    for (let x = area.x1; x <= area.x2; x++) {
+      const i = y * width + x;
+      const dst = buf[i]!;
+      if (dst !== lastDest) {
+        lastDest = dst;
+        lastRes =
+          (udiv255(premultR + ((dst >> 11) & 31) * inv) << 11) |
+          (udiv255(premultG + ((dst >> 5) & 63) * inv) << 5) |
+          udiv255(premultB + (dst & 31) * inv);
+      }
+      buf[i] = lastRes;
+    }
+  }
+}
+
+function fillThroughMask(
+  ctx: Ctx,
+  area: Area,
+  color: number,
+  opa: number,
+  mask: Uint8Array,
+  maskArea: Area
+): void {
+  const { buf, width } = ctx;
+  for (let y = area.y1; y <= area.y2; y++) {
+    let m0 = offsetIn(maskArea, area.x1, y);
+    for (let x = area.x1; x <= area.x2; x++, m0++) {
+      const m = mask[m0]!;
+      const i = y * width + x;
+      if (opa >= OPA_MAX) buf[i] = m === 255 ? color : mix(color, buf[i]!, m);
+      else if (m) {
+        const t = m === 255 ? opa : (m * opa) >> 8;
+        buf[i] = t === 255 ? color : mix(color, buf[i]!, t);
+      }
+    }
+  }
+}
+
+/** map_normal: copies `src` (laid out over `srcArea`) into the frame through the optional mask. */
+function mapNormal(
+  ctx: Ctx,
+  area: Area,
+  opa: number,
+  src: Uint16Array,
+  srcArea: Area,
+  mask: Uint8Array | undefined,
+  maskArea: Area
+): void {
+  const { buf, width } = ctx;
+  for (let y = area.y1; y <= area.y2; y++) {
+    let s = offsetIn(srcArea, area.x1, y);
+    let m0 = offsetIn(maskArea, area.x1, y);
+    for (let x = area.x1; x <= area.x2; x++, s++, m0++) {
       const i = y * width + x;
       if (!mask) buf[i] = opa >= OPA_MAX ? src[s]! : mix(src[s]!, buf[i]!, opa);
       else {
@@ -189,30 +231,33 @@ export function maskRow(
   len: number
 ): Res {
   let changed = false;
-  for (const m of ctx.masks) {
-    const r = m(buf, off, x, y, len);
-    if (r === TRANSP) {
+  for (const mask of ctx.masks) {
+    const res = mask(buf, off, x, y, len);
+    if (res === TRANSP) {
       buf.fill(0, off, off + len);
       return TRANSP;
     }
-    if (r === CHANGED) changed = true;
+    if (res === CHANGED) changed = true;
   }
   return changed ? CHANGED : FULL;
 }
 
+/** mask_mix: combines a coverage value already in the buffer with a new one. */
 export const mixMask = (act: number, nw: number) =>
   nw >= OPA_MAX ? act : nw <= OPA_MIN ? 0 : udiv255(act * nw);
 
+/** Runs `fn` with `masks` added to the context's mask list (lv_draw_mask_add … lv_draw_mask_remove_id). */
 export function withMasks<T>(ctx: Ctx, masks: Mask[], fn: () => T): T {
-  const n = ctx.masks.length;
+  const previousCount = ctx.masks.length;
   ctx.masks.push(...masks);
   try {
     return fn();
   } finally {
-    ctx.masks.length = n;
+    ctx.masks.length = previousCount;
   }
 }
 
+/** Runs `fn` with `clip` as the context's clip area (the draw_ctx->clip_area swaps of the C code). */
 export function withClip(ctx: Ctx, clip: Area, fn: () => void): void {
   const old = ctx.clip;
   ctx.clip = clip;
@@ -225,18 +270,18 @@ export function withClip(ctx: Ctx, clip: Area, fn: () => void): void {
 
 /** Fill an area through the active masks, row by row (simple fill when there are none). */
 export function fillMasked(ctx: Ctx, area: Area, color: number, opa: number): void {
-  const a = intersect(area, ctx.clip);
-  if (!a) return;
+  const clipped = intersect(area, ctx.clip);
+  if (!clipped) return;
   if (!ctx.masks.length) {
-    blend(ctx, { area: a, opa, color });
+    blend(ctx, { area: clipped, opa, color });
     return;
   }
-  const len = w(a);
+  const len = areaWidth(clipped);
   const mask = new Uint8Array(len);
-  for (let y = a.y1; y <= a.y2; y++) {
-    const row = { x1: a.x1, x2: a.x2, y1: y, y2: y };
+  for (let y = clipped.y1; y <= clipped.y2; y++) {
+    const row = { x1: clipped.x1, x2: clipped.x2, y1: y, y2: y };
     mask.fill(255);
-    const res = maskRow(ctx, mask, 0, a.x1, y, len);
+    const res = maskRow(ctx, mask, 0, clipped.x1, y, len);
     blend(ctx, { area: row, opa, color, mask, maskArea: row, maskRes: res });
   }
 }

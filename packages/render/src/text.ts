@@ -1,4 +1,3 @@
-// Text: lv_draw_label.c, lv_draw_sw_letter.c, lv_txt.c.
 import {
   CHANGED,
   OPA_MAX,
@@ -8,7 +7,7 @@ import {
   div,
   intersect,
   maskRow,
-  w,
+  areaWidth,
   withClip,
   type Area,
   type Ctx,
@@ -42,6 +41,7 @@ export interface LabelDsc {
   align: number;
 }
 
+/** LV_TXT_BREAK_CHARS. */
 const BREAK = ' ,.;:-_';
 
 const isBreak = (cp: number) => BREAK.includes(String.fromCodePoint(cp));
@@ -50,23 +50,23 @@ const isBreak = (cp: number) => BREAK.includes(String.fromCodePoint(cp));
 const isZeroWidth = (cp: number) => cp < 0x20 || cp === 0xf8ff || cp === 0x200c;
 
 /** lv_font_get_glyph_width, with LVGL's placeholder width for a missing glyph. */
-function glyphWidth(f: LvFont, cp: number, next: number): number {
-  const g = f.glyph(cp);
-  if (g) return g.adv + (next ? f.kern(cp, next) : 0);
+function glyphWidth(font: LvFont, cp: number, next: number): number {
+  const glyph = font.glyph(cp);
+  if (glyph) return glyph.adv + (next ? font.kern(cp, next) : 0);
   if (isZeroWidth(cp)) return 0;
-  return (f.lineHeight >> 1) + 2;
+  return (font.lineHeight >> 1) + 2;
 }
 
-/** lv_txt_get_next_word (LV_TXT_LINE_BREAK_LONG_LEN 0). Returns [advance, word width]. */
+/** lv_txt_get_next_word (lv_txt.c, LV_TXT_LINE_BREAK_LONG_LEN 0). Returns [advance, word width]. */
 function nextWord(
-  t: number[],
+  codePoints: number[],
   from: number,
-  f: LvFont,
-  ls: number,
+  font: LvFont,
+  letterSpace: number,
   maxW: number,
   force: boolean
 ): [number, number] {
-  if (from >= t.length) return [0, 0];
+  if (from >= codePoints.length) return [0, 0];
   let i = from;
   let curW = 0;
   let wordLen = 0;
@@ -74,14 +74,14 @@ function nextWord(
   let wordW = 0;
   let letter = 0;
   let nxt = 0;
-  while (i < t.length) {
-    letter = t[i]!;
-    nxt = t[i + 1] ?? 0;
+  while (i < codePoints.length) {
+    letter = codePoints[i]!;
+    nxt = codePoints[i + 1] ?? 0;
     wordLen++;
-    const lw = glyphWidth(f, letter, nxt);
+    const lw = glyphWidth(font, letter, nxt);
     curW += lw;
-    if (lw > 0) curW += ls;
-    if (breakIndex < 0 && curW - ls > maxW) breakIndex = i;
+    if (lw > 0) curW += letterSpace;
+    if (breakIndex < 0 && curW - letterSpace > maxW) breakIndex = i;
     if (letter === 10 || letter === 13 || isBreak(letter)) {
       if (i === from && breakIndex < 0) wordW = curW;
       wordLen--;
@@ -98,17 +98,23 @@ function nextWord(
   return [0, 0];
 }
 
-/** _lv_txt_get_next_line: how many code points of `t` from `from` go on this line. */
-function nextLine(t: number[], from: number, f: LvFont, ls: number, maxW: number): number {
-  if (from >= t.length) return 0;
+/** _lv_txt_get_next_line (lv_txt.c): how many of `codePoints` from `from` go on this line. */
+function nextLine(
+  codePoints: number[],
+  from: number,
+  font: LvFont,
+  letterSpace: number,
+  maxW: number
+): number {
+  if (from >= codePoints.length) return 0;
   let i = from;
-  while (i < t.length && maxW > 0) {
-    const [adv, ww] = nextWord(t, i, f, ls, maxW, i === from);
+  while (i < codePoints.length && maxW > 0) {
+    const [adv, ww] = nextWord(codePoints, i, font, letterSpace, maxW, i === from);
     maxW -= ww;
     if (adv === 0) break;
     i += adv;
-    if (t[from] === 10 || t[from] === 13) break;
-    if (t[i] === 10 || t[i] === 13) {
+    if (codePoints[from] === 10 || codePoints[from] === 13) break;
+    if (codePoints[i] === 10 || codePoints[i] === 13) {
       i++;
       break;
     }
@@ -117,44 +123,59 @@ function nextLine(t: number[], from: number, f: LvFont, ls: number, maxW: number
   return i - from;
 }
 
-/** lv_txt_get_width. */
-function textWidth(t: number[], from: number, n: number, f: LvFont, ls: number): number {
+/** lv_txt_get_width (lv_txt.c). */
+function textWidth(
+  codePoints: number[],
+  from: number,
+  n: number,
+  font: LvFont,
+  letterSpace: number
+): number {
   let width = 0;
   for (let i = from; i < from + n; i++) {
-    const cw = glyphWidth(f, t[i]!, i + 1 < from + n ? t[i + 1]! : (t[i + 1] ?? 0));
-    if (cw > 0) width += cw + ls;
+    const cw = glyphWidth(
+      font,
+      codePoints[i]!,
+      i + 1 < from + n ? codePoints[i + 1]! : (codePoints[i + 1] ?? 0)
+    );
+    if (cw > 0) width += cw + letterSpace;
   }
-  return width > 0 ? width - ls : 0;
+  return width > 0 ? width - letterSpace : 0;
 }
 
 /**
- * An lv_label in LV_LABEL_LONG_WRAP mode drawn by lv_draw_label: `coords` is the label box. Letters are clipped to the
+ * An lv_label in LV_LABEL_LONG_WRAP mode drawn by lv_draw_label (lv_draw_label.c): `coords` is the label box. Letters are clipped to the
  * box grown by line_height / 4 on every side (the label's ext_draw_size), not to the box itself.
  */
 export function drawLabel(ctx: Ctx, d: LabelDsc, coords: Area, text: string): void {
   const opa = d.opa ?? 255;
   if (opa <= OPA_MIN || !text || !intersect(coords, ctx.clip)) return;
-  const e = div(d.font.lineHeight, 4);
+  const overflow = div(d.font.lineHeight, 4);
   const clip = intersect(
-    { x1: coords.x1 - e, y1: coords.y1 - e, x2: coords.x2 + e, y2: coords.y2 + e },
+    {
+      x1: coords.x1 - overflow,
+      y1: coords.y1 - overflow,
+      x2: coords.x2 + overflow,
+      y2: coords.y2 + overflow,
+    },
     ctx.clip
   );
   if (!clip) return;
   withClip(ctx, clip, () => {
-    const t = Array.from(text, (c) => c.codePointAt(0)!);
-    const f = d.font;
-    const lineH = f.lineHeight;
-    const boxW = w(coords);
+    const codePoints = Array.from(text, (c) => c.codePointAt(0)!);
+    const font = d.font;
+    const lineH = font.lineHeight;
+    const boxW = areaWidth(coords);
     let start = 0;
     let y = coords.y1;
-    while (start < t.length) {
-      const n = nextLine(t, start, f, d.letterSpace, boxW);
+    while (start < codePoints.length) {
+      const n = nextLine(codePoints, start, font, d.letterSpace, boxW);
       let x = coords.x1;
-      if (d.align === 2) x += div(boxW - textWidth(t, start, n, f, d.letterSpace), 2);
-      else if (d.align === 3) x += boxW - textWidth(t, start, n, f, d.letterSpace);
+      if (d.align === 2) x += div(boxW - textWidth(codePoints, start, n, font, d.letterSpace), 2);
+      else if (d.align === 3) x += boxW - textWidth(codePoints, start, n, font, d.letterSpace);
       for (let i = start; i < start + n; i++) {
-        const cp = t[i]!;
-        const lw = glyphWidth(f, cp, t[i + 1] ?? 0);
+        const cp = codePoints[i]!;
+        const lw = glyphWidth(font, cp, codePoints[i + 1] ?? 0);
         drawLetter(ctx, d, opa, x, y, cp);
         if (lw > 0) x += lw + d.letterSpace;
       }
@@ -165,6 +186,7 @@ export function drawLabel(ctx: Ctx, d: LabelDsc, coords: Area, text: string): vo
   });
 }
 
+/** Coverage of each pixel value per bits-per-pixel, as lv_draw_sw_letter's _lv_bpp*_opa_table. */
 const OPA_TABLES: Record<number, number[]> = {
   1: [0, 255],
   2: [0, 85, 170, 255],
@@ -172,41 +194,47 @@ const OPA_TABLES: Record<number, number[]> = {
   8: Array.from({ length: 256 }, (_, i) => i),
 };
 
+/** LV_USE_FONT_PLACEHOLDER: a missing glyph is drawn as a 1 px border box, line_height / 2 wide. */
+function drawPlaceholder(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number): void {
+  const lineHeight = d.font.lineHeight;
+  const frame = { x1: px, y1: py, x2: px + (lineHeight >> 1), y2: py + lineHeight };
+  for (const side of [
+    { ...frame, y2: frame.y1 },
+    { ...frame, y1: frame.y2 },
+    { ...frame, x2: frame.x1, y1: frame.y1 + 1, y2: frame.y2 - 1 },
+    { ...frame, x1: frame.x2, y1: frame.y1 + 1, y2: frame.y2 - 1 },
+  ])
+    blend(ctx, { area: side, opa, color: d.color });
+}
+
+/** lv_draw_letter + lv_draw_sw_letter (lv_draw_sw_letter.c): one code point with its top-left at (px, py). */
 function drawLetter(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number, cp: number): void {
-  const f = d.font;
-  const g = f.glyph(cp);
-  if (!g) {
-    if (isZeroWidth(cp)) return;
-    // LV_USE_FONT_PLACEHOLDER: a 1 px border box, line_height/2 wide
-    const bw = f.lineHeight >> 1;
-    const a = { x1: px, y1: py, x2: px + bw, y2: py + f.lineHeight };
-    for (const side of [
-      { ...a, y2: a.y1 },
-      { ...a, y1: a.y2 },
-      { ...a, x2: a.x1, y1: a.y1 + 1, y2: a.y2 - 1 },
-      { ...a, x1: a.x2, y1: a.y1 + 1, y2: a.y2 - 1 },
-    ])
-      blend(ctx, { area: side, opa, color: d.color });
+  const font = d.font;
+  const glyph = font.glyph(cp);
+  if (!glyph) {
+    if (!isZeroWidth(cp)) drawPlaceholder(ctx, d, opa, px, py);
     return;
   }
-  if (!g.boxW || !g.boxH) return;
-  const gx = px + g.ofsX;
-  const gy = py + (f.lineHeight - f.baseLine) - g.boxH - g.ofsY;
-  const c = ctx.clip;
-  if (gx + g.boxW < c.x1 || gx > c.x2 || gy + g.boxH < c.y1 || gy > c.y2) return;
-  const bpp = g.bpp === 3 ? 4 : g.bpp;
+  if (!glyph.boxW || !glyph.boxH) return;
+  const gx = px + glyph.ofsX;
+  const gy = py + (font.lineHeight - font.baseLine) - glyph.boxH - glyph.ofsY;
+  const clip = ctx.clip;
+  if (gx + glyph.boxW < clip.x1 || gx > clip.x2 || gy + glyph.boxH < clip.y1 || gy > clip.y2)
+    return;
+  const bpp = glyph.bpp === 3 ? 4 : glyph.bpp;
   let table = OPA_TABLES[bpp];
   if (!table) return;
   if (opa < OPA_MAX) table = table.map((v) => (v === 255 ? opa : (v * opa) >> 8));
-  const area = box(gx, gy, g.boxW, g.boxH);
-  const mask = new Uint8Array(g.boxW * g.boxH);
-  for (let r = 0; r < g.boxH; r++)
-    for (let col = 0; col < g.boxW; col++) {
-      const bit = (r * g.boxW + col) * bpp;
-      const v = (g.bitmap[bit >> 3]! >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1);
-      mask[r * g.boxW + col] = v ? table[v]! : 0;
+  const area = box(gx, gy, glyph.boxW, glyph.boxH);
+  const mask = new Uint8Array(glyph.boxW * glyph.boxH);
+  for (let row = 0; row < glyph.boxH; row++)
+    for (let col = 0; col < glyph.boxW; col++) {
+      const bit = (row * glyph.boxW + col) * bpp;
+      const v = (glyph.bitmap[bit >> 3]! >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1);
+      mask[row * glyph.boxW + col] = v ? table[v]! : 0;
     }
   if (ctx.masks.length)
-    for (let r = 0; r < g.boxH; r++) maskRow(ctx, mask, r * g.boxW, gx, gy + r, g.boxW);
+    for (let row = 0; row < glyph.boxH; row++)
+      maskRow(ctx, mask, row * glyph.boxW, gx, gy + row, glyph.boxW);
   blend(ctx, { area, opa, color: d.color, mask, maskArea: area, maskRes: CHANGED });
 }

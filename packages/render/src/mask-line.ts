@@ -1,4 +1,3 @@
-// Line and angle masks: lv_draw_mask.c (lv_draw_mask_line, lv_draw_mask_angle).
 import { CHANGED, FULL, TRANSP, UNKNOWN, div, mixMask, sin, type Mask, type Res } from './core.ts';
 
 export const LEFT = 0;
@@ -18,7 +17,7 @@ interface LineParam {
   spx: number;
 }
 
-/** lv_draw_mask_line_points_init. */
+/** lv_draw_mask_line_points_init (lv_draw_mask.c). */
 function lineParam(p1x: number, p1y: number, p2x: number, p2y: number, side: number): LineParam {
   if (p1y === p2y && side === BOTTOM) {
     p1y--;
@@ -42,7 +41,7 @@ function lineParam(p1x: number, p1y: number, p2x: number, p2y: number, side: num
   return { p1x, p1y, side, flat, yxSteep: yx, xySteep: xy, steep, inv, spx };
 }
 
-/** lv_draw_mask_line. */
+/** lv_draw_mask_line (lv_draw_mask.c). */
 function lineApply(
   p: LineParam,
   buf: Uint8Array,
@@ -79,6 +78,7 @@ function lineApply(
   return p.flat ? lineFlat(p, buf, off, absX, absY, len) : lineSteep(p, buf, off, absX, absY, len);
 }
 
+/** line_mask_flat: the line is closer to horizontal than to vertical. */
 function lineFlat(
   p: LineParam,
   buf: Uint8Array,
@@ -134,6 +134,7 @@ function lineFlat(
   return CHANGED;
 }
 
+/** line_mask_steep: the line is closer to vertical than to horizontal. */
 function lineSteep(
   p: LineParam,
   buf: Uint8Array,
@@ -209,18 +210,19 @@ function lineSteep(
   return CHANGED;
 }
 
+/** A mask keeping the `side` of the line through (p1x, p1y) and (p2x, p2y). */
 export function lineMask(p1x: number, p1y: number, p2x: number, p2y: number, side: number): Mask {
   const p = lineParam(p1x, p1y, p2x, p2y, side);
   return (buf, off, x, y, len) => lineApply(p, buf, off, x, y, len);
 }
 
-/** lv_draw_mask_line_angle_init. */
+/** lv_draw_mask_line_angle_init (lv_draw_mask.c). */
 function angleLine(px: number, py: number, angle: number, side: number): LineParam {
   if (angle > 180) angle -= 180;
   return lineParam(px, py, (sin(angle + 90) >> 5) + px, (sin(angle) >> 5) + py, side);
 }
 
-/** lv_draw_mask_angle_init + lv_draw_mask_angle: keeps the wedge from `start` to `end` degrees (clockwise from +x). */
+/** lv_draw_mask_angle_init + lv_draw_mask_angle (lv_draw_mask.c): keeps the wedge from `start` to `end` degrees (clockwise from +x). */
 export function angleMask(vx: number, vy: number, start: number, end: number): Mask {
   start = Math.max(0, Math.min(359, start));
   end = Math.max(0, Math.min(359, end));

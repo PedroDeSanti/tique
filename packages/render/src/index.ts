@@ -1,4 +1,8 @@
-// @fit3/render: draw a Galaxy Fit3 watch face the way the R390 firmware does (LVGL 8.3 software renderer, RGB565).
+/**
+ * @fit3/render: draw a Galaxy Fit3 watch face the way the R390 firmware does (LVGL 8.3 software renderer, RGB565).
+ *
+ * @module
+ */
 import {
   aod,
   DataSource,
@@ -18,7 +22,7 @@ import {
 } from '../../format/src/index.ts';
 import { approxFont, packFont, type FontPack } from './font.ts';
 import { drawArc } from './arc.ts';
-import { box, div, newCtx, withMasks, type Area, type Ctx } from './core.ts';
+import { areaWidth, box, div, newCtx, withMasks, type Area, type Ctx } from './core.ts';
 import {
   CF_INDEXED_8BIT,
   CF_TRUE_COLOR,
@@ -113,7 +117,7 @@ const to565 = (argb: number) =>
   (((argb >>> 19) & 31) << 11) | (((argb >>> 10) & 63) << 5) | ((argb >>> 3) & 31);
 
 /** Source ids as plain numbers (widget records hold numbers, not DataSource members). */
-const S: Readonly<Record<keyof typeof DataSource, number>> = DataSource;
+const Source: Readonly<Record<keyof typeof DataSource, number>> = DataSource;
 const goal = (value: number, target: number) =>
   target > 0 ? Math.min(100, div(value * 100, target)) : 0;
 const digits = (n: number, fmt: number) => (fmt >= 2 ? String(n).padStart(fmt, '0') : String(n));
@@ -123,32 +127,39 @@ const inert = () => null;
 
 const images = new WeakMap<Raster, LvImage>();
 
+/** Size of an Indexed8 palette: 256 entries of 4 bytes, ahead of the pixel indices. */
+const PALETTE_BYTES = 1024;
+
+/** RGB565 of a palette entry stored as B, G, R, A bytes; lv_color_make truncates each channel. */
+const paletteColor = (data: Uint8Array, entry: number) =>
+  ((data[entry + 2]! >> 3) << 11) | ((data[entry + 1]! >> 2) << 5) | (data[entry]! >> 3);
+
 /** A raster as the LVGL image decoder hands it to the draw code. */
-function lvImage(r: Raster): LvImage {
-  const hit = images.get(r);
+function lvImage(raster: Raster): LvImage {
+  const hit = images.get(raster);
   if (hit) return hit;
-  const n = r.width * r.height;
-  const color = new Uint16Array(n);
-  const alpha = new Uint8Array(n).fill(255);
-  const d = r.data;
+  const pixels = raster.width * raster.height;
+  const color = new Uint16Array(pixels);
+  const alpha = new Uint8Array(pixels).fill(255);
+  const data = raster.data;
   let cf: LvImage['cf'] = CF_TRUE_COLOR;
-  if (r.format === ImageFormat.Indexed8) {
+  if (raster.format === ImageFormat.Indexed8) {
     cf = CF_INDEXED_8BIT;
-    for (let i = 0; i < n; i++) {
-      const p = d[1024 + i]! * 4; // B, G, R, A; lv_color_make truncates
-      color[i] = ((d[p + 2]! >> 3) << 11) | ((d[p + 1]! >> 2) << 5) | (d[p]! >> 3);
-      alpha[i] = d[p + 3]!;
+    for (let i = 0; i < pixels; i++) {
+      const entry = data[PALETTE_BYTES + i]! * 4;
+      color[i] = paletteColor(data, entry);
+      alpha[i] = data[entry + 3]!;
     }
   } else {
-    const stride = r.format === ImageFormat.RGB565A ? 3 : 2;
+    const stride = raster.format === ImageFormat.RGB565A ? 3 : 2;
     if (stride === 3) cf = CF_TRUE_COLOR_ALPHA;
-    for (let i = 0; i < n; i++) {
-      color[i] = d[i * stride]! | (d[i * stride + 1]! << 8);
-      if (stride === 3) alpha[i] = d[i * 3 + 2]!;
+    for (let i = 0; i < pixels; i++) {
+      color[i] = data[i * stride]! | (data[i * stride + 1]! << 8);
+      if (stride === 3) alpha[i] = data[i * 3 + 2]!;
     }
   }
-  const img = { w: r.width, h: r.height, cf, color, alpha };
-  images.set(r, img);
+  const img = { w: raster.width, h: raster.height, cf, color, alpha };
+  images.set(raster, img);
   return img;
 }
 
@@ -159,9 +170,12 @@ interface Clock {
   year: number;
   month: number;
   day: number;
-  /** 0 = Monday. */
+  /** 0 = Monday, as the dictionaries order the days. */
   weekday: number;
 }
+
+/** Days since Sunday, the weekday a Hand widget turns with. */
+const daysSinceSunday = (date: Clock) => (date.weekday + 1) % 7;
 
 function clock(time: string, date: string): Clock {
   const [h = 0, m = 0, s = 0] = time.split(':').map(Number);
@@ -175,9 +189,9 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   const style: StyleEntry | undefined = opts.aod ? aod(face) : styles(face)[opts.style ?? 0];
   if (!style)
     throw new Error(opts.aod ? 'face has no AOD style' : `face has no style ${opts.style ?? 0}`);
-  const v = { ...DEFAULT_VALUES, ...opts.values };
+  const values = { ...DEFAULT_VALUES, ...opts.values };
   const goals = { steps: 0, kcal: 0, activeTime: 0, floors: 0, water: 0, ...opts.goals };
-  const t = clock(opts.time ?? '10:08:00', opts.date ?? '2023-12-28');
+  const now = clock(opts.time ?? '10:08:00', opts.date ?? '2023-12-28');
   const approximate: string[] = [];
   const ctx = newCtx(PANEL_WIDTH, PANEL_HEIGHT);
   const tables = face.entries.flatMap((e) => (e.kind === 'localeTable' ? [e] : []));
@@ -188,54 +202,54 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
 
   /** 0–100 progress of the sources that have one; progress sprites pick their frame from it. */
   const PROGRESS: Record<number, number> = {
-    [S.Battery]: Math.max(0, Math.min(100, v.battery)),
-    [S.HeartRate]: v.hr ? Math.min(100, div(v.hr * 100, 220)) : 0,
-    [S.Steps]: goal(v.steps, goals.steps),
-    [S.Calories]: goal(v.kcal, goals.kcal),
-    [S.ActiveTime]: goal(v.activeTime, goals.activeTime),
-    [S.Floors]: goal(v.floors, goals.floors),
-    [S.WaterIntake]: goal(v.water, goals.water),
+    [Source.Battery]: Math.max(0, Math.min(100, values.battery)),
+    [Source.HeartRate]: values.hr ? Math.min(100, div(values.hr * 100, 220)) : 0,
+    [Source.Steps]: goal(values.steps, goals.steps),
+    [Source.Calories]: goal(values.kcal, goals.kcal),
+    [Source.ActiveTime]: goal(values.activeTime, goals.activeTime),
+    [Source.Floors]: goal(values.floors, goals.floors),
+    [Source.WaterIntake]: goal(values.water, goals.water),
   };
   /** 0–100 progress of a source, as arcs, bars, rules and hands use it. */
-  const progress = (src: number): number => (src === S.Zero ? 100 : (PROGRESS[src] ?? 0));
-  const hour = t.h;
+  const progress = (src: number): number => (src === Source.Zero ? 100 : (PROGRESS[src] ?? 0));
+  const hour = now.h;
   /** The number each source shows; `null` = no data. */
   const VALUES: Record<number, number | null> = {
-    [S.Hour]: hour,
-    [S.HourTens]: div(hour, 10),
-    [S.HourUnits]: hour % 10,
-    [S.AmPm]: hour >= 12 ? 1 : 0,
-    [S.Minute]: t.m,
-    [S.MinuteTens]: div(t.m, 10),
-    [S.MinuteUnits]: t.m % 10,
-    [S.Second]: t.s,
-    [S.SecondTens]: div(t.s, 10),
-    [S.SecondUnits]: t.s % 10,
-    [S.Weekday]: t.weekday,
-    [S.Day]: t.day,
-    [S.DayTens]: div(t.day, 10),
-    [S.DayUnits]: t.day % 10,
-    [S.Month]: t.month,
-    [S.MonthTens]: div(t.month, 10),
-    [S.MonthUnits]: t.month % 10,
-    [S.Year]: t.year,
-    [S.YearThousands]: div(t.year, 1000) % 10,
-    [S.YearHundreds]: div(t.year, 100) % 10,
-    [S.YearTens]: div(t.year, 10) % 10,
-    [S.YearUnits]: t.year % 10,
-    [S.Steps]: v.steps,
-    [S.Battery]: v.battery,
-    [S.HeartRate]: v.hr || null,
-    [S.Calories]: v.kcal,
-    [S.Distance]: v.distance,
-    [S.WeatherTemperature]: v.temperature,
-    [S.ActiveTime]: v.activeTime,
-    [S.Floors]: v.floors,
-    [S.WaterIntake]: v.water,
+    [Source.Hour]: hour,
+    [Source.HourTens]: div(hour, 10),
+    [Source.HourUnits]: hour % 10,
+    [Source.AmPm]: hour >= 12 ? 1 : 0,
+    [Source.Minute]: now.m,
+    [Source.MinuteTens]: div(now.m, 10),
+    [Source.MinuteUnits]: now.m % 10,
+    [Source.Second]: now.s,
+    [Source.SecondTens]: div(now.s, 10),
+    [Source.SecondUnits]: now.s % 10,
+    [Source.Weekday]: now.weekday,
+    [Source.Day]: now.day,
+    [Source.DayTens]: div(now.day, 10),
+    [Source.DayUnits]: now.day % 10,
+    [Source.Month]: now.month,
+    [Source.MonthTens]: div(now.month, 10),
+    [Source.MonthUnits]: now.month % 10,
+    [Source.Year]: now.year,
+    [Source.YearThousands]: div(now.year, 1000) % 10,
+    [Source.YearHundreds]: div(now.year, 100) % 10,
+    [Source.YearTens]: div(now.year, 10) % 10,
+    [Source.YearUnits]: now.year % 10,
+    [Source.Steps]: values.steps,
+    [Source.Battery]: values.battery,
+    [Source.HeartRate]: values.hr || null,
+    [Source.Calories]: values.kcal,
+    [Source.Distance]: values.distance,
+    [Source.WeatherTemperature]: values.temperature,
+    [Source.ActiveTime]: values.activeTime,
+    [Source.Floors]: values.floors,
+    [Source.WaterIntake]: values.water,
   };
   const value = (src: number): number | null => (src in VALUES ? VALUES[src]! : 0);
   /** Dictionary index of a source (Month is zero-based there). */
-  const dictIndex = (src: number) => (src === S.Month ? t.month - 1 : (value(src) ?? 0));
+  const dictIndex = (src: number) => (src === Source.Month ? now.month - 1 : (value(src) ?? 0));
 
   const boxes: (Area | null)[] = [];
   const panel = box(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
@@ -245,18 +259,18 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     target: number,
     x: number,
     y: number,
-    bw: number
+    width: number
   ): [number, number] => {
-    const b = boxes[target] ?? panel;
-    const tw = b.x2 - b.x1 + 1;
-    if (code === 3) return [b.x1 + tw - bw + x, b.y1 + y];
-    if (code === 2) return [b.x1 + div(tw, 2) - div(bw, 2) + x, b.y1 + y];
+    const anchor = boxes[target] ?? panel;
+    const anchorWidth = areaWidth(anchor);
+    if (code === 3) return [anchor.x1 + anchorWidth - width + x, anchor.y1 + y];
+    if (code === 2) return [anchor.x1 + div(anchorWidth, 2) - div(width, 2) + x, anchor.y1 + y];
     return [x, y];
   };
-  const image = (r: Raster | undefined, x: number, y: number, dsc = {}): Area | null => {
-    if (!r) return null;
-    const coords = box(x, y, r.width, r.height);
-    drawImg(ctx, lvImage(r), coords, dsc);
+  const image = (raster: Raster | undefined, x: number, y: number, dsc = {}): Area | null => {
+    if (!raster) return null;
+    const coords = box(x, y, raster.width, raster.height);
+    drawImg(ctx, lvImage(raster), coords, dsc);
     return coords;
   };
   /** Arc and ImageArc: the background span [bgStart, bgEnd] rotated by `rot`, filled up to the source's progress. */
@@ -267,15 +281,20 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     bgEnd: number,
     fill: { color: number } | { img: LvImage }
   ): Area => {
-    const r = div(Math.min(wd.width, wd.height), 2);
-    const p = progress(wd.source);
-    const end = p >= 100 ? bgEnd : p <= 0 ? bgStart : div(p * (bgEnd - bgStart), 100) + bgStart;
+    const radius = div(Math.min(wd.width, wd.height), 2);
+    const percent = progress(wd.source);
+    const end =
+      percent >= 100
+        ? bgEnd
+        : percent <= 0
+          ? bgStart
+          : div(percent * (bgEnd - bgStart), 100) + bgStart;
     drawArc(
       ctx,
-      { width: Math.min(wd.thickness, r), rounded: !!wd.rounded, ...fill },
-      wd.x + r,
-      wd.y + r,
-      r,
+      { width: Math.min(wd.thickness, radius), rounded: !!wd.rounded, ...fill },
+      wd.x + radius,
+      wd.y + radius,
+      radius,
       bgStart + rot,
       end + rot
     );
@@ -283,13 +302,13 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   };
 
   const fontFor = (n: number, what: string): LvFont => {
-    const b = bindings.find((e) => e.path.endsWith(`font_${n}.bin`));
-    const size = b?.pixelSize ?? 24;
-    if (b && opts.fonts) {
-      const i = opts.fonts.map[`${b.selector}/${size}`];
-      if (i !== undefined && i >= 0) return packFont(opts.fonts, i);
+    const binding = bindings.find((e) => e.path.endsWith(`font_${n}.bin`));
+    const size = binding?.pixelSize ?? 24;
+    if (binding && opts.fonts) {
+      const index = opts.fonts.map[`${binding.selector}/${size}`];
+      if (index !== undefined && index >= 0) return packFont(opts.fonts, index);
       approximate.push(
-        `${what}: font_${n} (selector ${b.selector}, ${size} px) is not in the font pack`
+        `${what}: font_${n} (selector ${binding.selector}, ${size} px) is not in the font pack`
       );
     } else approximate.push(`${what}: no font pack`);
     return approxFont(size);
@@ -312,71 +331,71 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   type Draw<K extends WidgetType> = (wd: Extract<Widget, { type: K }>, i: number) => Area | null;
   const DRAW: { [K in WidgetType]: Draw<K> } = {
     [WidgetType.Static]: (wd) => {
-      const r = style.images[wd.image];
-      const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, r?.width ?? 0);
-      return image(r, x, y);
+      const raster = style.images[wd.image];
+      const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, raster?.width ?? 0);
+      return image(raster, x, y);
     },
     [WidgetType.Hand]: (wd) => {
-      const r = style.images[wd.image];
-      const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, r?.width ?? 0);
+      const raster = style.images[wd.image];
+      const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, raster?.width ?? 0);
       const [num, den] =
-        wd.source === S.Hour
-          ? [(t.h % 12) * 60 + t.m, 720]
-          : wd.source === S.Minute
-            ? [t.m, 60]
-            : wd.source === S.Second
-              ? [t.s, 60]
-              : wd.source === S.Weekday
-                ? [(t.weekday + 1) % 7, 7] // Sunday = 0 here, unlike the dictionaries
-                : wd.source === S.Month
-                  ? [t.month, 12]
+        wd.source === Source.Hour
+          ? [(now.h % 12) * 60 + now.m, 720]
+          : wd.source === Source.Minute
+            ? [now.m, 60]
+            : wd.source === Source.Second
+              ? [now.s, 60]
+              : wd.source === Source.Weekday
+                ? [daysSinceSunday(now), 7]
+                : wd.source === Source.Month
+                  ? [now.month, 12]
                   : [progress(wd.source), 100];
       let angle = wd.startAngle * 10 + div((wd.endAngle - wd.startAngle) * 10 * num, den);
       angle = ((angle % 3600) + 3600) % 3600;
-      return image(r, x, y, { angle, pivotX: wd.pivotX, pivotY: wd.pivotY });
+      return image(raster, x, y, { angle, pivotX: wd.pivotX, pivotY: wd.pivotY });
     },
     [WidgetType.Sprite]: (wd) => {
-      const n = wd.frames.length;
-      const k =
-        wd.source in PROGRESS ? div(progress(wd.source) * (n - 1), 100) : dictIndex(wd.source);
-      return image(style.images[wd.frames[Math.max(0, Math.min(n - 1, k))]!], wd.x, wd.y);
+      const last = wd.frames.length - 1;
+      const frame =
+        wd.source in PROGRESS ? div(progress(wd.source) * last, 100) : dictIndex(wd.source);
+      return image(style.images[wd.frames[Math.max(0, Math.min(last, frame))]!], wd.x, wd.y);
     },
     [WidgetType.Animation]: (wd) =>
       wd.frames.length
         ? image(style.images[wd.frames[(opts.animFrame ?? 0) % wd.frames.length]!], wd.x, wd.y)
         : null,
     [WidgetType.Pair]: (wd, i) => {
-      const n = value(wd.source);
+      const number = value(wd.source);
       let text: string;
       if (wd.dictionaryBase !== NONE) text = items[wd.dictionaryBase + dictIndex(wd.source)] ?? '';
-      else if (wd.source === S.AmPm) text = t.h >= 12 ? 'p.m.' : 'a.m.';
-      else text = n === null ? '--' : digits(n, wd.numberFormat);
+      else if (wd.source === Source.AmPm) text = now.h >= 12 ? 'p.m.' : 'a.m.';
+      else text = number === null ? '--' : digits(number, wd.numberFormat);
       return label(wd, i, text);
     },
     [WidgetType.Comp]: (wd, i) => {
       if (wd.rotation) approximate.push(`widget ${i}: rotated text is drawn unrotated`);
       const order = wd.order && wd.order !== NONE ? (items[wd.order] ?? '1234') : '1234';
       let text = '';
-      for (const c of order) {
-        const p = wd.parts[Number(c) - 1];
-        if (!p || p.base === NONE) continue;
+      for (const partNumber of order) {
+        const part = wd.parts[Number(partNumber) - 1];
+        if (!part || part.base === NONE) continue;
         let mid = '';
-        if (p.source !== NONE) {
-          if (p.numeric) {
-            const n = value(p.source);
-            const glyphs = items[p.base] ?? '';
+        if (part.source !== NONE) {
+          if (part.numeric) {
+            const number = value(part.source);
+            const glyphs = items[part.base] ?? '';
             mid =
-              n === null
+              number === null
                 ? '--'
-                : digits(n, p.numberFormat).replace(/\d/g, (d) =>
-                    glyphs.length >= 10 ? glyphs[Number(d)]! : d
+                : digits(number, part.numberFormat).replace(/\d/g, (digit) =>
+                    glyphs.length >= 10 ? glyphs[Number(digit)]! : digit
                   );
-          } else mid = items[p.base + dictIndex(p.source)] ?? '';
+          } else mid = items[part.base + dictIndex(part.source)] ?? '';
         }
         text +=
-          (p.prefix !== NONE ? (items[p.prefix] ?? '') : '') +
+          (part.prefix !== NONE ? (items[part.prefix] ?? '') : '') +
           mid +
-          (p.suffix !== NONE ? (items[p.suffix] ?? '') : '');
+          (part.suffix !== NONE ? (items[part.suffix] ?? '') : '');
       }
       return label(wd, i, text);
     },
@@ -395,9 +414,9 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       );
     },
     [WidgetType.Rule]: (wd) => {
-      const p = progress(wd.source);
-      const x2 = wd.x1 + div((wd.x2 - wd.x1) * p, 100);
-      const y2 = wd.y1 + div((wd.y2 - wd.y1) * p, 100);
+      const percent = progress(wd.source);
+      const x2 = wd.x1 + div((wd.x2 - wd.x1) * percent, 100);
+      const y2 = wd.y1 + div((wd.y2 - wd.y1) * percent, 100);
       const round = !!wd.rounded;
       drawLine(
         ctx,
@@ -411,9 +430,9 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     },
     [WidgetType.LineBar]: (wd) => {
       const bar = box(wd.x, wd.y, wd.width, wd.height);
-      const r = style.images[wd.image];
+      const raster = style.images[wd.image];
       const range = wd.max - wd.min;
-      if (!r || range <= 0) return bar;
+      if (!raster || range <= 0) return bar;
       const cur = Math.max(wd.min, Math.min(wd.max, progress(wd.source)));
       const hor = wd.width >= wd.height;
       const len = div((hor ? wd.width : wd.height) * (cur - wd.min), range);
@@ -421,7 +440,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       if ((hor ? indic.x2 - indic.x1 : indic.y2 - indic.y1) + 1 <= 1) return bar;
       const radius = wd.rounded ? wd.thickness >> 1 : 0;
       withMasks(ctx, [radiusMask(bar, 0, false), radiusMask(indic, radius, false)], () =>
-        drawRect(ctx, { radius, bgImg: lvImage(r), bgImgTiled: true }, bar)
+        drawRect(ctx, { radius, bgImg: lvImage(raster), bgImgTiled: true }, bar)
       );
       return bar;
     },
