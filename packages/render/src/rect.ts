@@ -4,11 +4,11 @@ import {
   FULL,
   OPA_MAX,
   OPA_MIN,
-  applyMasks,
   blend,
   div,
   h,
   intersect,
+  maskRow,
   w,
   withClip,
   withMasks,
@@ -55,7 +55,7 @@ function drawBg(ctx: Ctx, dsc: RectDsc, bg: Area): void {
     const row = (y: number) => {
       area.y1 = area.y2 = y;
       mask.fill(opa);
-      let res = applyMasks(ctx, mask, 0, clipped.x1, y, cw);
+      let res = maskRow(ctx, mask, 0, clipped.x1, y, cw);
       if (res === FULL) res = CHANGED;
       blend(ctx, { area, opa: 255, color, mask, maskArea: area, maskRes: res });
     };

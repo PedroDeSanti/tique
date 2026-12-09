@@ -170,8 +170,10 @@ export function blend(ctx: Ctx, d: Blend): void {
   }
 }
 
-/** lv_draw_mask_apply over the context's mask list. */
-export function applyMasks(
+/**
+ * lv_draw_mask_apply over the context's mask list for one row of `buf`; a row the masks hide entirely is cleared.
+ */
+export function maskRow(
   ctx: Ctx,
   buf: Uint8Array,
   off: number,
@@ -182,7 +184,10 @@ export function applyMasks(
   let changed = false;
   for (const m of ctx.masks) {
     const r = m(buf, off, x, y, len);
-    if (r === TRANSP) return TRANSP;
+    if (r === TRANSP) {
+      buf.fill(0, off, off + len);
+      return TRANSP;
+    }
     if (r === CHANGED) changed = true;
   }
   return changed ? CHANGED : FULL;
@@ -224,7 +229,7 @@ export function fillMasked(ctx: Ctx, area: Area, color: number, opa: number): vo
   for (let y = a.y1; y <= a.y2; y++) {
     const row = { x1: a.x1, x2: a.x2, y1: y, y2: y };
     mask.fill(255);
-    const res = applyMasks(ctx, mask, 0, a.x1, y, len);
+    const res = maskRow(ctx, mask, 0, a.x1, y, len);
     blend(ctx, { area: row, opa, color, mask, maskArea: row, maskRes: res });
   }
 }

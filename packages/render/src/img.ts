@@ -3,12 +3,11 @@ import {
   CHANGED,
   FULL,
   OPA_MIN,
-  TRANSP,
-  applyMasks,
   blend,
   div,
   h,
   intersect,
+  maskRow,
   mix,
   sin,
   w,
@@ -215,10 +214,7 @@ function imgDecoded(ctx: Ctx, d: ImgDsc, coords: Area, img: LvImage): void {
       abuf.set(img.alpha.subarray(o, o + bw));
     }
     let res: Res = CHANGED;
-    if (ctx.masks.length) {
-      const r = applyMasks(ctx, abuf, 0, ba.x1, y, bw);
-      if (r === TRANSP) abuf.fill(0);
-    }
+    if (ctx.masks.length) maskRow(ctx, abuf, 0, ba.x1, y, bw);
     rowArea.y1 = rowArea.y2 = y;
     if (!transform && img.cf === 4 && !ctx.masks.length) res = FULL;
     blend(ctx, {

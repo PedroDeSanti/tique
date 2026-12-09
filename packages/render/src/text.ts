@@ -3,11 +3,10 @@ import {
   CHANGED,
   OPA_MAX,
   OPA_MIN,
-  TRANSP,
-  applyMasks,
   blend,
   div,
   intersect,
+  maskRow,
   w,
   withClip,
   type Area,
@@ -204,9 +203,6 @@ function drawLetter(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number, 
       mask[r * g.boxW + col] = v ? table[v]! : 0;
     }
   if (ctx.masks.length)
-    for (let r = 0; r < g.boxH; r++) {
-      const res = applyMasks(ctx, mask, r * g.boxW, gx, gy + r, g.boxW);
-      if (res === TRANSP) mask.fill(0, r * g.boxW, (r + 1) * g.boxW);
-    }
+    for (let r = 0; r < g.boxH; r++) maskRow(ctx, mask, r * g.boxW, gx, gy + r, g.boxW);
   blend(ctx, { area, opa, color: d.color, mask, maskArea: area, maskRes: CHANGED });
 }
