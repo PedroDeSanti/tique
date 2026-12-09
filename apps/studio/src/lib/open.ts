@@ -52,7 +52,7 @@ export function openBinBytes(store: StoreApi<ViewerState>, name: string, bytes: 
   try {
     store.getState().show(request, binLoaded({ kind: 'bin', name }, bytes));
   } catch (e) {
-    store.getState().fail(request, [`${name}: ${errorMessage(e)}`]);
+    store.getState().fail(request, [`${name} (${bytes.length} bytes): ${errorMessage(e)}`]);
   }
 }
 
