@@ -70,7 +70,7 @@ interface Box {
 }
 interface Layout {
   style: Record<string, Box>;
-  values: Record<'hr' | 'steps', { x: number; y: number }>;
+  values: Record<'hr' | 'steps', { x: number; y: number }> & { kcal?: { x: number; y: number } };
   bg: Box;
   rule?: { x1: number; x2: number; y: number; th: number };
   aod: { hour_units: Box; colon: Box; slots: number[]; y: number };
@@ -81,7 +81,7 @@ const pad = (n: number, w: number) => String(n).padStart(w, '0');
 /** Weekday name, date Comp, three Arcs, AM/PM and the battery Pair go; highest index first. */
 const REMOVED = [13, 12, 9, 8, 7, 6, 5];
 
-function build(name: 'bitmap' | 'linhas', faceId: number): Uint8Array {
+function build(name: string, faceId: number): Uint8Array {
   const L = LAYOUTS[name] ?? fail(`layout.json has no ${name}`);
   const at = (k: string) => L.style[k] ?? fail(`layout.json ${name} has no ${k}`);
   const png = (f: string) => decodePng(readFileSync(join(HERE, 'out', name, f)));
@@ -92,7 +92,9 @@ function build(name: 'bitmap' | 'linhas', faceId: number): Uint8Array {
   const style = styles(face)[0]!;
   if (JSON.stringify(shape(style)) !== JSON.stringify(SHIPPED))
     fail(`00069 style0 is ${JSON.stringify(shape(style))}, not the table this recipe expects`);
-  for (const i of REMOVED) removeWidget(style, i);
+  // cmd4 keeps 00069's battery Pair (index 12) and turns it into calories (source 48, 31 stock faces ship a Pair on it).
+  const kcal = L.values.kcal;
+  for (const i of REMOVED) if (!(kcal && i === 12)) removeWidget(style, i);
   // Left: 0 bg Static, 1-4 time Sprites, 5 Pair steps, 6 Pair calories (→ heart rate).
 
   // Background: v2's dithered tube glow, then prompts, colon and the statusline.
@@ -128,6 +130,22 @@ function build(name: 'bitmap' | 'linhas', faceId: number): Uint8Array {
       font: VALUE_FONT,
       numberFormat: lin && key === 'hr' ? 3 : 0, // linhas: "056" then the baked "bpm"
       source,
+    });
+  }
+  if (kcal) {
+    const p = style.widgets[7];
+    const pair = p?.type === WidgetType.Pair ? p : fail('expected the battery Pair');
+    Object.assign(pair, {
+      alignCode: 1,
+      alignTarget: 0,
+      x: kcal.x - 1,
+      y: kcal.y,
+      width: 40,
+      height: 21,
+      color: GREEN,
+      font: VALUE_FONT,
+      numberFormat: 0,
+      source: 48,
     });
   }
 
@@ -201,6 +219,21 @@ function build(name: 'bitmap' | 'linhas', faceId: number): Uint8Array {
       rounded: 0,
     });
   }
+  // cmdline candidates: a 9x15 digit pool on proven sources (seconds 14/15 ship in stock 00003)
+  const live = [
+    ['sec_tens', 14],
+    ['sec_units', 15],
+    ['lh_tens', 2],
+    ['lh_units', 3],
+    ['lm_tens', 10],
+    ['lm_units', 11],
+    ['ls_tens', 14],
+    ['ls_units', 15],
+  ] as const;
+  if (L.style.cl_d0 === undefined && live.some(([k]) => L.style[k])) {
+    const pool = frames([...Array(10).keys()].map((d) => `cl_d${d}.png`));
+    for (const [k, source] of live) if (L.style[k]) sprite(k, source, pool);
+  }
   const donut = at('donut');
   const donutFrames = frames(
     [...Array(36).keys()].map((i) => `donut_${pad(i, 3)}.png`),
@@ -237,6 +270,10 @@ let failed = false;
 for (const [name, id] of [
   ['bitmap', 201],
   ['linhas', 202],
+  // `bun faces/phosphor/build.ts --cmdline`: the STATUS cmdline candidates, previews only (same face 201)
+  ...(process.argv.includes('--cmdline')
+    ? [1, 2, 3, 4, 5, 6].map((n) => [`cmd${n}`, 201] as const)
+    : []),
 ] as const)
   if (!emit(DIST, `PHOSPHOR-${name}`, name, id, build(name, id), skeleton, SAMPLE)) failed = true;
 if (failed) {

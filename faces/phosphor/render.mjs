@@ -66,7 +66,9 @@ function rom(c,s,x,y,col){const k=document.createElement("canvas");k.width=9*s.l
 
 // rows, top to bottom (panel 402 px)
 const V=new URLSearchParams(location.search).get("v"),LIN=V==="linhas"; // linhas: v2.1's terminal rows, v2.2's sizes
-const TP=10,TD=9,SB=352,SBH=22,CY=380,[PX1,PY1,TY,DY,PY2,OY]=LIN?[12,7,25,100,131,147]:[X0,18,40,118,154,178];
+// cmd1..cmd6: candidates for the line under the STATUS statusline (phosphor-cmdline.html); 0 = ":set fósforo=P1"
+const CMD=/^cmd\d$/.test(V)?+V[3]:0,C6=CMD===6,CX=CMD?12:8; // CX: candidates sit 4 px further in, clear of the corner glow; // cmd6: no line; the statusline drops to the bottom, inset from the corners
+const TP=10,TD=9,SB=C6?362:352,SBH=22,CY=380,BL=C6?6:0,BR=C6?W-6:W,[PX1,PY1,TY,DY,PY2,OY]=LIN?[12,7,25,100,131,147]:[X0,18,40,118,154,C6?184:178];
 // time: 5x7 cells at 10 px (v2.1: 8), 249 px wide; one digit pool for all four Sprites
 set("dig_d",DIG.map(k=>[k,c=>cells(c,k,X0,TY,TP,TD,1,P.on)]),glow);
 [["hour_tens",0],["hour_units",6],["min_tens",14],["min_units",20]].forEach(([id,n])=>at(id,"dig_d",n*TP));
@@ -81,21 +83,33 @@ set("donut_",[...Array(DONUT.N)].map((_,f)=>[String(f).padStart(3,"0"),c=>{const
   for(let y=0;y<DONUT.H;y++)for(let x=0;x<DONUT.W;x++){const v=o[x+DONUT.W*y];if(v>=0)glyph(c,"f4x6",DCH[v],ramp(P.ramp,v/11),1,ox+x*DONUT.cw,OY+y*DONUT.ch)}}]),d=>layer(d,1));
 LAY.style.donut=BOX.donut_;
 const block=LIN?linhas:status;block();
+// the line under the statusline: static text in 9x15 bold, live parts as Sprites (a 9x15 digit pool) or a ROM Pair
+function cmdline(c){const t=s=>PR(c,s,CX,CY,P.on);
+  if(CMD===0)PR(c,":set fósforo=P1",8,CY,P.dim);
+  if(CMD===1)PR(c,"-- INSERÇÃO --",CX,CY,P.dim);
+  if(CMD===2){const x=CX+t(":wq");c.fillStyle=P.on;c.fillRect(x+2,CY+1,8,13)}
+  if(CMD===3){t(":sleep");PR(c,"s",CX+9*9,CY,P.on)}
+  if(CMD===4)t(":echo kcal");
+  if(CMD===5){t("[");PR(c,":",CX+27,CY,P.on);PR(c,":",CX+54,CY,P.on);t("         ] ok")}}
+function cmdlineLive(){const pool=x=>set("cl_d",DIG.map(k=>[k,c=>PR(c,k,x,CY,P.on)]),glow);
+  if(CMD===3){pool(CX+7*9);at("sec_tens","cl_d");at("sec_units","cl_d",9)}
+  if(CMD===4)LAY.values.kcal={x:CX+11*9,y:CY+1};
+  if(CMD===5){pool(CX+9);[["lh_tens",0],["lh_units",1],["lm_tens",3],["lm_units",4],["ls_tens",6],["ls_units",7]].forEach(([id,n])=>at(id,"cl_d",9*n))}}
 function status(){
 // statusline: bright bar; NORMAL, icons and separators baked dark into bg; HR and steps are dark ROM Pairs on it;
 // the battery segment is inverted back to dark, with 5 cells and ROM digits + a small '%' right after them
 const top=SB+(SBH-12)/2; // ROM digit ink top: 12 px digits centred in the bar
-set("bat_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),n]),n=>{const c=glow(c=>{c.fillStyle=DARK;c.fillRect(182,SB,W-182,SBH);
+set("bat_",[...Array(101).keys()].map(n=>[String(n).padStart(3,"0"),n]),n=>{const c=glow(c=>{c.fillStyle=DARK;c.fillRect(182,SB,BR-182,SBH);
   const lit=Math.round(n/20);for(let i=0;i<5;i++){c.fillStyle=i<lit?P.on:P.faint;c.fillRect(187+i*5,SB+6,3,10)}
   });const x=rom(c,String(n),214,top,P.on);pctRom(c,x+1,top,P.on);return c});
 at("battery","bat_");
-LAY.values={hr:{x:82,y:top},steps:{x:132,y:top}};
+LAY.values={hr:{x:82,y:top},steps:{x:132,y:top}};cmdlineLive();
 set("bg",[["",c=>{prompt(c,PX1,PY1,"date");prompt(c,X0,PY2,"./donut");
   cells(c,":",X0+12*TP,TY,TP,TD,1,P.on);
-  c.fillStyle=P.on;c.fillRect(0,SB,W,SBH);text(c,"f9x15b","NORMAL",X0+2,SB+4,DARK);
+  c.fillStyle=P.on;c.fillRect(BL,SB,BR-BL,SBH);text(c,"f9x15b","NORMAL",BL?8:6,SB+4,DARK);
   c.fillStyle=DARK;for(const x of[63,113,181])c.fillRect(x,SB+3,1,SBH-6);
   icon(c,"heart",68,SB+6,DARK,2);icon(c,"up",118,SB+6,DARK,2);
-  PR(c,":set fósforo=P1",8,CY,P.dim)}]],glow);
+  cmdline(c)}]],glow);
 }
 // linhas: v2.1's rows (label [####....] value) at 20 px pitch, then the prompt with its cursor; R = ROM ink tops
 function linhas(){
@@ -129,7 +143,7 @@ writeFileSync(
 );
 const layout = {};
 // bitmap = PHOSPHOR v2.2 STATUS (face 201), linhas = PHOSPHOR linhas (face 202)
-for (const v of ['bitmap', 'linhas']) {
+for (const v of ['bitmap', 'linhas', ...[1, 2, 3, 4, 5, 6].map((n) => `cmd${n}`)]) {
   const dir = join(HERE, 'out', v);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'aod'), { recursive: true });
@@ -143,4 +157,4 @@ for (const v of ['bitmap', 'linhas']) {
   console.log(v, Object.keys(assets).length, 'assets');
 }
 writeFileSync(join(HERE, 'layout.json'), JSON.stringify(layout, null, 1));
-rmSync(TMP, { recursive: true, force: true });
+if (!process.env.KEEP) rmSync(TMP, { recursive: true, force: true });
