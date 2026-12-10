@@ -19,7 +19,7 @@ export function crc32(data: Uint8Array): number {
 }
 
 /** A stored ZIP of `files`, with a fixed 1980-01-01 date so the output is reproducible. */
-export function zip(files: [name: string, data: Uint8Array][]): Uint8Array {
+export function zip(files: [name: string, data: Uint8Array][]): Uint8Array<ArrayBuffer> {
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
@@ -82,7 +82,7 @@ export function fitfaceZip(
   faceId: number,
   name: string,
   tool: string
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const five = String(faceId).padStart(5, '0');
   const project = {
     schema: 1,

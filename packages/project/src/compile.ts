@@ -65,7 +65,7 @@ export interface CompileOptions {
 }
 
 export interface CompileResult {
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   /** The compiled model (parsed back from `bytes`). */
   face: Face;
   /** Non-blocking findings: validation warnings, corner mask, preview fallback. */

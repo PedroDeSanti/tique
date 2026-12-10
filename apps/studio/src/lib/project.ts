@@ -19,7 +19,7 @@ export type FetchStock = (id: number) => Promise<Uint8Array<ArrayBuffer>>;
 
 export interface CompiledProject {
   readonly project: Project;
-  readonly bytes: Uint8Array;
+  readonly bytes: Uint8Array<ArrayBuffer>;
   readonly face: Face;
   readonly warnings: readonly string[];
   /** `validate` of the compiled bytes. */

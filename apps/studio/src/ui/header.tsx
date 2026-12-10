@@ -10,7 +10,7 @@ import { useViewer } from './viewer';
 
 const SOURCE_KIND = { project: 'Project folder', bin: '.bin file', stock: 'Stock face' } as const;
 
-/** The face's name and source, the ways to open another, and a project's export. */
+/** The face's name and source, and what can be done with it. */
 export function TitleIsland({ className }: { readonly className?: string }) {
   const loaded = useViewer((s) => s.loaded);
   const busy = useViewer((s) => s.busy);
@@ -39,7 +39,7 @@ export function TitleIsland({ className }: { readonly className?: string }) {
       </div>
       <span aria-hidden className="mx-1 h-5 w-px flex-none bg-border" />
       <OpenButtons />
-      {loaded?.source.kind === 'project' ? <ExportMenu /> : null}
+      {loaded?.source.kind === 'project' ? <ExportMenu folder={loaded.source.handle} /> : null}
     </Island>
   );
 }

@@ -297,7 +297,7 @@ export function parse(bytes: Uint8Array): Face {
 }
 
 /** Encode a face: canonical packing in directory order, entry CRCs, then the header CRC. */
-export function serialize(face: Face): Uint8Array {
+export function serialize(face: Face): Uint8Array<ArrayBuffer> {
   const payloads = face.entries.map(serializeEntry);
   const dirEnd = HEADER + DIR_RECORD * payloads.length;
   const out = new Uint8Array(dirEnd + payloads.reduce((n, p) => n + p.length, 0));
