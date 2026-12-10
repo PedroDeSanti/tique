@@ -27,7 +27,8 @@ import {
   type RgbaImage,
   type StyleEntry,
 } from '../packages/format/src/index.ts';
-import { loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
+import { encodePng, loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
+import { ARCHIVE } from '../packages/project/node/stock.ts';
 import {
   compile,
   CompileError,
@@ -51,8 +52,10 @@ const HELP = `fit3 <command> [options]   (add --json for machine-readable output
                        per style/AOD is refused unless --allow-big-memory (also for validate/export/emu)
   validate <dir|bin>             schema + compile checks for a project, §10–§12 checks for a .bin
   export <dir> --zip|--bin [-o path]   FitFace import ZIP or the bare .bin
-  emu <dir|bin> -o out.png [--time 10:08 --date 2026-12-09 --hr 72 --steps 4321 --battery 69 --aod --anim-frame N]
-                       render with the watch firmware (tools/emu, ~10 s)
+  render <dir|bin> -o out.png [--time 10:08 --date 2026-12-09 --hr 72 --steps 4321 --battery 69 --aod --anim-frame N]
+                       render with @fit3/render and the ROM fonts (instant; what the app shows)
+  emu <dir|bin> -o out.png [same flags as render]
+                       render with the watch firmware (tools/emu, ~10 s): the ground truth
 
 Exit status: 0 ok, 1 the face or project has errors, 2 bad usage.`;
 
@@ -112,12 +115,25 @@ const summary = (face: Face, bytes: Uint8Array) => {
   };
 };
 
-/** The picker thumbnail when the project has none: @fit3/render at 10:08, with the local font pack if extracted. */
+/** The ROM font pack: extracted locally, or downloaded once from the fit3-archive mirror. */
 const FONTPACK = join(ROOT, 'packages/render/data/fontpack.json');
+
+/** Fetch the font pack into FONTPACK when it is missing; without it, text renders as block letters. */
+async function downloadFontPack(): Promise<void> {
+  if (existsSync(FONTPACK)) return;
+  const res = await fetch(`${ARCHIVE}/fonts/fontpack.json`).catch(() => undefined);
+  if (!res?.ok) return console.error('warning: no ROM font pack; text renders approximately');
+  mkdirSync(dirname(FONTPACK), { recursive: true });
+  writeFileSync(FONTPACK, new Uint8Array(await res.arrayBuffer()));
+}
+
+const localFontPack = (): FontPack | undefined =>
+  existsSync(FONTPACK) ? JSON.parse(readFileSync(FONTPACK, 'utf8')) : undefined;
+
+/** The picker thumbnail when the project has none: @fit3/render at 10:08. */
 const renderPreview = (face: Face): RgbaImage => {
-  if (!existsSync(FONTPACK)) return toImage(render(face).rgba);
-  const fonts: FontPack = JSON.parse(readFileSync(FONTPACK, 'utf8'));
-  return toImage(render(face, { fonts }).rgba);
+  const fonts = localFontPack();
+  return toImage(render(face, fonts ? { fonts } : {}).rgba);
 };
 const toImage = (data: Uint8ClampedArray): RgbaImage => ({
   width: PANEL_WIDTH,
@@ -259,6 +275,26 @@ function run(): number {
       );
       return 0;
     }
+    case 'render': {
+      const target = need(args[0], '<dir|bin>');
+      const out = need(opt.out, '-o out.png');
+      const fonts = localFontPack();
+      const { rgba } = render(parse(binOf(target)), {
+        ...(fonts ? { fonts } : {}),
+        ...(opt.time ? { time: opt.time } : {}),
+        ...(opt.date ? { date: opt.date } : {}),
+        ...(opt['anim-frame'] ? { animFrame: Number(opt['anim-frame']) } : {}),
+        aod: opt.aod === true,
+        values: {
+          ...(opt.hr ? { hr: Number(opt.hr) } : {}),
+          ...(opt.steps ? { steps: Number(opt.steps) } : {}),
+          ...(opt.battery ? { battery: Number(opt.battery) } : {}),
+        },
+      });
+      writeFileSync(out, encodePng(toImage(rgba)));
+      report({ ok: true, out, exactFonts: fonts !== undefined }, out);
+      return 0;
+    }
     case 'emu': {
       const target = need(args[0], '<dir|bin>');
       const out = need(opt.out, '-o out.png');
@@ -288,6 +324,7 @@ function run(): number {
 }
 
 try {
+  if (cmd === 'render' || cmd === 'build' || cmd === 'export') await downloadFontPack();
   process.exitCode = run();
 } catch (err) {
   const usage = err instanceof Usage;
