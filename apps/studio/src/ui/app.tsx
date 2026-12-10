@@ -2,9 +2,11 @@ import { errorMessage } from '@fit3/format';
 import { render, type RenderResult } from '@fit3/render';
 
 import { BODY } from '@/lib/device';
+import { movedFace } from '@/lib/edit';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';
+import { listShown } from './editing';
 import {
   useAnimation,
   useDevFontPack,
@@ -14,6 +16,7 @@ import {
   useNoPageZoom,
   useNow,
   useShortcuts,
+  useWriteBack,
 } from './hooks';
 import { EmptyStage, ProblemNotice } from './notices';
 import { PhoneChrome } from './phone-chrome';
@@ -50,6 +53,8 @@ export function App() {
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
   const hiddenLayers = useViewer((s) => s.view.hiddenLayers);
   const soloLayer = useViewer((s) => s.view.soloLayer);
+  const selected = useViewer((s) => s.view.selected);
+  const elementDrag = useViewer((s) => s.view.drag);
   const layerView = { hiddenLayers, soloLayer };
   const now = useNow(preview.live);
   const dragging = useDropOpen();
@@ -58,15 +63,19 @@ export function App() {
   useLastFace();
   useDevFontPack();
   useNoPageZoom();
+  useWriteBack();
   const phone = usePhoneLayout();
   const viewport = useViewport({ content: BODY, insets: phone ? PHONE_INSETS : DESK_INSETS });
   useShortcuts(viewport);
 
-  const out = loaded
-    ? renderSafely(loaded.face, renderOptions(preview, fonts, now, layerView))
-    : undefined;
+  const face =
+    loaded && elementDrag && selected !== undefined
+      ? movedFace(loaded.face, listShown(), selected, elementDrag)
+      : loaded?.face;
+  const out = face ? renderSafely(face, renderOptions(preview, fonts, now, layerView)) : undefined;
   const result = typeof out === 'object' ? out : undefined;
-  const outline = hoverLayer === undefined ? null : (result?.boxes[hoverLayer] ?? null);
+  const boxAt = (index: number | undefined) =>
+    index === undefined ? null : (result?.boxes[index] ?? null);
 
   const Chrome = phone ? PhoneChrome : DeskChrome;
 
@@ -79,11 +88,16 @@ export function App() {
             content={BODY}
             screen={
               viewport.view ? (
-                <PixelView face={result} view={viewport.view} outline={outline} />
+                <PixelView
+                  face={result}
+                  view={viewport.view}
+                  outline={boxAt(hoverLayer)}
+                  selection={boxAt(selected)}
+                />
               ) : null
             }
           >
-            <WatchCanvas />
+            <WatchCanvas boxes={result.boxes} />
           </ViewportStage>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4">

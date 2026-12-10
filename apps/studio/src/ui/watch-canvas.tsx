@@ -1,17 +1,17 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
+import type { Area } from '@fit3/render';
 import type { PointerEvent } from 'react';
 
 import { BODY, FRAME_WIDTH, GLASS, PANEL_ORIGIN } from '@/lib/device';
 
+import { pixelAt, useElementDrag } from './element-drag';
 import { viewer } from './viewer';
 
 const METAL_FRAME = 'linear-gradient(160deg, oklch(0.42 0 0), oklch(0.2 0 0) 45%, oklch(0.3 0 0))';
 
 /** The panel pixel under the pointer, or `undefined` when it is off the panel. */
 function pixelUnder(event: PointerEvent<HTMLElement>): { x: number; y: number } | undefined {
-  const panel = event.currentTarget.getBoundingClientRect();
-  const x = Math.floor(((event.clientX - panel.left) / panel.width) * PANEL_WIDTH);
-  const y = Math.floor(((event.clientY - panel.top) / panel.height) * PANEL_HEIGHT);
+  const { x, y } = pixelAt(event);
   const onPanel = x >= 0 && y >= 0 && x < PANEL_WIDTH && y < PANEL_HEIGHT;
   return onPanel ? { x, y } : undefined;
 }
@@ -22,9 +22,10 @@ const reportPixel = (pixel: { x: number; y: number } | undefined) =>
 /**
  * A Fit3 body drawn to scale, one CSS pixel per panel pixel: the metal frame and the black glass,
  * which the pixel view lights where the panel sits. Hovering the panel reports its pixel to the
- * store.
+ * store; pressing it selects the layer under the pointer, among the rendered `boxes`, and drags it.
  */
-export function WatchCanvas() {
+export function WatchCanvas({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
+  const drag = useElementDrag(boxes);
   return (
     <div
       className="shadow-slab"
@@ -49,7 +50,11 @@ export function WatchCanvas() {
             width: PANEL_WIDTH,
             height: PANEL_HEIGHT,
           }}
-          onPointerMove={(event) => reportPixel(pixelUnder(event))}
+          {...drag}
+          onPointerMove={(event) => {
+            reportPixel(pixelUnder(event));
+            drag.onPointerMove(event);
+          }}
           onPointerLeave={() => reportPixel(undefined)}
         />
       </div>

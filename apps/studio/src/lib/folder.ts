@@ -6,6 +6,8 @@
  * @module
  */
 
+import type { Project } from '@fit3/project';
+
 import type { ReadFile } from './project.ts';
 
 /** Reads `path` (`/`-separated) under `root`. */
@@ -41,4 +43,23 @@ export async function folderSignature(
     })
   );
   return lines.toSorted().join('\n');
+}
+
+/** Each write waits for the one before, so the last project written is the one left in the file. */
+let lastWrite: Promise<void> = Promise.resolve();
+
+async function writeFaceJson(folder: FileSystemDirectoryHandle, project: Project): Promise<void> {
+  const permission = (await folder.requestPermission?.({ mode: 'readwrite' })) ?? 'granted';
+  if (permission !== 'granted')
+    throw new Error(`the browser did not allow writing to ${folder.name}`);
+  const file = await (await folder.getFileHandle('face.json')).createWritable();
+  await file.write(`${JSON.stringify(project, null, 2)}\n`);
+  await file.close();
+}
+
+/** Writes `project` to the folder's `face.json`, asking once for permission to write to it. */
+export function writeProject(folder: FileSystemDirectoryHandle, project: Project): Promise<void> {
+  const write = lastWrite.then(() => writeFaceJson(folder, project));
+  lastWrite = write.catch(() => undefined);
+  return write;
 }

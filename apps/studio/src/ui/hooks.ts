@@ -9,13 +9,15 @@ import { errorMessage, type StyleEntry } from '@fit3/format';
 import { animationFrame } from '@fit3/render';
 import { useEffect, useState } from 'react';
 
+import type { Offset } from '@/lib/edit';
 import { fetchDevFontPack } from '@/lib/fontpack';
-import { folderSignature } from '@/lib/folder';
+import { folderSignature, writeProject } from '@/lib/folder';
 import { rememberFace, restoreLastFace } from '@/lib/last-face';
 import { playingAnimations } from '@/lib/layers';
 import { reloadFolder } from '@/lib/open';
 import { shownStyle } from '@/lib/viewer-store';
 
+import { canMove, moveSelected } from './editing';
 import { openDropped } from './open-files';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
@@ -106,6 +108,21 @@ export function useFolderWatch(): void {
   }, [handle, request]);
 }
 
+/** Writes each edit of a project folder back to its `face.json`; the folder watch then recompiles. */
+export function useWriteBack(): void {
+  const unsaved = useViewer((s) => s.unsaved);
+  const loaded = useViewer((s) => s.loaded);
+  const request = useViewer((s) => s.request);
+  useEffect(() => {
+    const { source, project } = loaded ?? {};
+    if (!unsaved || source?.kind !== 'project' || !project) return;
+    writeProject(source.handle, project).then(
+      () => viewer.getState().saved(project),
+      (e: unknown) => viewer.getState().fail(request, [`saving ${source.name}: ${errorMessage(e)}`])
+    );
+  }, [unsaved, loaded, request]);
+}
+
 /** Opens the face last on screen when the page loads, and keeps each new face for next time. */
 export function useLastFace(): void {
   const loaded = useViewer((s) => s.loaded);
@@ -133,12 +150,41 @@ const isTyping = (event: KeyboardEvent) =>
   event.target instanceof Element &&
   event.target.closest('input, textarea, [role="slider"], [contenteditable="true"]') !== null;
 
+/** How far Shift with an arrow moves an element, in panel pixels. */
+const BIG_NUDGE = 10;
+
+const ARROW_OFFSETS: Readonly<Record<string, Offset>> = {
+  arrowleft: { dx: -1, dy: 0 },
+  arrowright: { dx: 1, dy: 0 },
+  arrowup: { dx: 0, dy: -1 },
+  arrowdown: { dx: 0, dy: 1 },
+};
+
+/** The move an arrow key makes to the selected element, when one can move. */
+function nudgeFor(key: string, shift: boolean): Offset | undefined {
+  const { selected } = viewer.getState().view;
+  const offset = ARROW_OFFSETS[key];
+  if (!offset || selected === undefined || !canMove(selected)) return undefined;
+  const step = shift ? BIG_NUDGE : 1;
+  return { dx: offset.dx * step, dy: offset.dy * step };
+}
+
+/** Ctrl or Cmd with Z undoes, and with Shift-Z or Y redoes. */
+function historyAction(event: KeyboardEvent): (() => void) | undefined {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || isTyping(event)) return undefined;
+  const key = event.key.toLowerCase();
+  const s = viewer.getState();
+  if (key === 'z') return event.shiftKey ? s.redo : s.undo;
+  return key === 'y' ? s.redo : undefined;
+}
+
 /** What a key does to the viewer, or `false` when it does nothing. */
 function keyAction(key: string, viewport: ViewportControls): (() => void) | false {
   const s = viewer.getState();
   const actions: Record<string, () => void> = {
     arrowright: () => stepFrames(1),
     arrowleft: () => stepFrames(-1),
+    escape: () => s.select(undefined),
     a: () => s.setPreview({ aod: !s.preview.aod }),
     m: () => s.setView({ mask: !s.view.mask }),
     g: () => s.setView({ grid: !s.view.grid }),
@@ -181,17 +227,30 @@ export function useNoPageZoom(): void {
 }
 
 /**
- * Space plays (unless it was held to drag the view), arrows step, the zoom menu's keys zoom, and
- * A, M, G and O toggle the AOD, mask, grid and active area.
+ * Space plays (unless it was held to drag the view), arrows move the selected element (ten pixels
+ * with Shift) or else step the animation, Esc drops the selection, Ctrl or Cmd with Z undoes and
+ * with Shift-Z or Y redoes, the zoom menu's keys zoom, and A, M, G and O toggle the AOD, mask, grid
+ * and active area.
  */
 export function useShortcuts(viewport: ViewportControls): void {
   useEffect(() => {
     const ignored = (event: KeyboardEvent) =>
       event.metaKey || event.ctrlKey || event.altKey || isTyping(event);
     const onKeyDown = (event: KeyboardEvent) => {
+      const history = historyAction(event);
+      if (history) {
+        event.preventDefault();
+        history();
+        return;
+      }
       if (ignored(event)) return;
       const key = event.key.toLowerCase();
-      const action = key === ' ' ? () => undefined : keyAction(key, viewport);
+      const nudge = nudgeFor(key, event.shiftKey);
+      const action = nudge
+        ? () => moveSelected(nudge)
+        : key === ' '
+          ? () => undefined
+          : keyAction(key, viewport);
       if (!action) return;
       event.preventDefault();
       action();

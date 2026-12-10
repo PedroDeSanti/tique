@@ -8,7 +8,8 @@ import type { Viewport } from '@/lib/viewport';
 
 import { useViewer } from './viewer';
 
-const OUTLINE_COLOUR = 'rgb(56 189 248)';
+const OUTLINE_COLOUR = 'rgb(56 189 248 / 0.5)';
+const SELECTION_COLOUR = 'rgb(56 189 248)';
 const ACTIVE_AREA_COLOUR = 'rgb(250 204 21 / 0.7)';
 const ACTIVE_AREA_DASH = [4, 3];
 
@@ -20,6 +21,7 @@ interface Marks {
   readonly shades: Uint8Array | undefined;
   readonly activeArea: boolean;
   readonly outline: Area | null;
+  readonly selection: Area | null;
 }
 
 const lineWidth = (ratio: number) => Math.max(1, Math.floor(ratio));
@@ -244,6 +246,10 @@ function drawPixelView(
     context.strokeStyle = OUTLINE_COLOUR;
     strokeArea(context, edges, marks.outline);
   }
+  if (marks.selection) {
+    context.strokeStyle = SELECTION_COLOUR;
+    strokeArea(context, edges, marks.selection);
+  }
 }
 
 /**
@@ -256,10 +262,12 @@ export function PixelView({
   face,
   view,
   outline,
+  selection,
 }: {
   readonly face: RenderResult;
   readonly view: Viewport;
   readonly outline: Area | null;
+  readonly selection: Area | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const mask = useViewer((s) => s.view.mask);
@@ -272,8 +280,9 @@ export function PixelView({
   );
 
   useLayoutEffect(() => {
-    if (canvas.current) drawPixelView(canvas.current, image, view, { shades, activeArea, outline });
-  }, [image, view, shades, activeArea, outline]);
+    if (canvas.current)
+      drawPixelView(canvas.current, image, view, { shades, activeArea, outline, selection });
+  }, [image, view, shades, activeArea, outline, selection]);
 
   return (
     <canvas

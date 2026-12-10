@@ -83,6 +83,7 @@ function LayerRow({
   readonly soloHintId: string;
 }) {
   const hovered = useViewer((s) => s.view.hoverLayer === layer.index);
+  const selected = useViewer((s) => s.view.selected === layer.index);
   const shown = useViewer((s) => isLayerShown(s.view, layer.index));
   const fonts = useViewer((s) => s.fonts?.pack);
   const showsAod = useViewer((s) => s.preview.aod) && aodStyle(face) !== undefined;
@@ -93,11 +94,20 @@ function LayerRow({
       onPointerLeave={() => viewer.getState().setView({ hoverLayer: undefined })}
       className={cn(
         'flex items-center gap-2.5 rounded-[10px] py-1.5 pr-1 pl-2 text-[13px]',
-        hovered && 'bg-accent'
+        hovered && 'bg-accent',
+        selected && 'bg-primary/15'
       )}
       data-shown={shown}
     >
-      <span className={cn('flex min-w-0 flex-1 items-center gap-2.5', !shown && 'opacity-40')}>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={() => viewer.getState().select(selected ? undefined : layer.index)}
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none max-md:min-h-11 focus-visible:ring-2 focus-visible:ring-ring',
+          !shown && 'opacity-40'
+        )}
+      >
         <LayerThumbnail thumbnail={layerThumbnail(face, showsAod, fonts, layer.index)} />
         <span className="grid min-w-0 flex-1 leading-snug">
           <span className="flex items-baseline gap-2">
@@ -108,7 +118,7 @@ function LayerRow({
           </span>
           <span className="truncate text-[12px] text-muted-foreground">{layerDetails(layer)}</span>
         </span>
-      </span>
+      </button>
       <LayerEye index={layer.index} name={name} soloHintId={soloHintId} />
     </li>
   );

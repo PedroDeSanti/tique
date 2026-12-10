@@ -69,3 +69,16 @@ export function leadAnimation(style: StyleEntry | undefined): AnimationWidget | 
     undefined
   );
 }
+
+const contains = (box: Area, { x, y }: { x: number; y: number }) =>
+  x >= box.x1 && x <= box.x2 && y >= box.y1 && y <= box.y2;
+
+/** The topmost layer whose box holds `point`, among those `shown` keeps. */
+export function layerAt(
+  boxes: readonly (Area | null)[],
+  point: { x: number; y: number },
+  shown: (index: number) => boolean
+): number | undefined {
+  const index = boxes.findLastIndex((box, i) => box !== null && shown(i) && contains(box, point));
+  return index < 0 ? undefined : index;
+}
