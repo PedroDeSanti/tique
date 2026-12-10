@@ -1,8 +1,8 @@
 /**
  * The Galaxy Fit3 (SM-R390) body around the 256 × 402 panel, to scale, in panel pixels.
  *
- * Samsung's specifications give a 1.6" 256 × 402 AMOLED: √(256² + 402²) = 476.6 px over 1.6" is
- * 297.9 ppi, 0.0853 mm per pixel. The body's outline is fitted by eye on a photo of the watch lying
+ * Samsung's specifications give a 256 × 402 AMOLED at 302 ppi, 0.0841 mm per pixel; the 1.6" size
+ * they also list is rounded, and would give 297.9 ppi. The body's outline is fitted by eye on a photo of the watch lying
  * on a table without its strap, rectified by the lit panel's straight edges: 34 px of margin at
  * the sides and on top, 60 below. That front view comes out a little smaller than the official
  * 28.8 × 42.9 mm, whose widest edge sits lower on the rounded sides; the viewer draws what the
@@ -15,7 +15,6 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 
 const MM_PER_INCH = 25.4;
-const DIAGONAL_INCHES = 1.6;
 const FRAME_WIDTH_MM = 0.6;
 
 /** The margins from the panel's edges to the body's outer edge, fitted on the strapless photo. */
@@ -34,7 +33,7 @@ const PANEL_CORNER_RADIUS = 35;
 const BODY_RADIUS = PANEL_CORNER_RADIUS + BODY_MARGIN.top;
 
 /** Pixels per inch of the panel. */
-export const PANEL_PPI = Math.hypot(PANEL_WIDTH, PANEL_HEIGHT) / DIAGONAL_INCHES;
+export const PANEL_PPI = 302;
 
 const pixels = (mm: number) => Math.round((mm * PANEL_PPI) / MM_PER_INCH);
 
