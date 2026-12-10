@@ -26,6 +26,8 @@ function settled<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+let database: Promise<IDBDatabase> | undefined;
+
 function openDatabase(): Promise<IDBDatabase> {
   const request = indexedDB.open(DATABASE, 1);
   request.addEventListener('upgradeneeded', () => request.result.createObjectStore(FACES));
@@ -33,23 +35,32 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 async function faces(mode: IDBTransactionMode): Promise<IDBObjectStore> {
-  const database = await openDatabase();
-  return database.transaction(FACES, mode).objectStore(FACES);
+  database ??= openDatabase();
+  return (await database).transaction(FACES, mode).objectStore(FACES);
 }
 
 function savedFace({ source, bytes }: Loaded): SavedFace {
   return source.kind === 'project' ? { source } : { source, bytes };
 }
 
-const lastFaceIn = (store: IDBObjectStore): IDBRequest<SavedFace | undefined> =>
-  store.get(LAST_FACE);
+function isSavedFace(value: unknown): value is SavedFace {
+  if (typeof value !== 'object' || value === null || !('source' in value)) return false;
+  const { source } = value;
+  if (typeof source !== 'object' || source === null || !('kind' in source)) return false;
+  return source.kind === 'project'
+    ? 'handle' in source && source.handle instanceof FileSystemDirectoryHandle
+    : 'bytes' in value && value.bytes instanceof Uint8Array;
+}
 
 /** Keeps `loaded` as the face to open again after a reload. */
 export async function rememberFace(loaded: Loaded): Promise<void> {
   await settled((await faces('readwrite')).put(savedFace(loaded), LAST_FACE));
 }
 
-/** Whether the folder can still be read without asking, as after the user granted it for good. */
+/**
+ * Whether the folder can still be read without asking: still there, and granted for good rather
+ * than only until the page closed.
+ */
 async function canRead(folder: FileSystemDirectoryHandle): Promise<boolean> {
   try {
     await folder.getFileHandle('face.json');
@@ -64,8 +75,8 @@ async function canRead(folder: FileSystemDirectoryHandle): Promise<boolean> {
  * from can no longer be read without asking.
  */
 export async function restoreLastFace(store: StoreApi<ViewerState>): Promise<void> {
-  const saved = await settled(lastFaceIn(await faces('readonly')));
-  if (!saved) return;
+  const saved: unknown = await settled((await faces('readonly')).get(LAST_FACE));
+  if (!isSavedFace(saved)) return;
   const readable = 'bytes' in saved || (await canRead(saved.source.handle));
   const nothingOpenedSince = store.getState().request === 0;
   if (!readable || !nothingOpenedSince) return;

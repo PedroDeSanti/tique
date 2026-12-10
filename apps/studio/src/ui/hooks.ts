@@ -23,8 +23,9 @@ import { zoomCommandFor } from './zoom-commands';
 
 const POLL_MS = 700;
 
-/** Without IndexedDB, as in some private windows, the viewer simply starts empty each time. */
-const withoutStorage = () => undefined;
+/** Keeping the last face is a convenience: without it, as in some private windows, the viewer starts empty. */
+const reportStorageFailure = (error: unknown) =>
+  console.warn('The last face could not be kept or reopened.', error);
 
 /** The current time, ticking every second while `live`; a fixed instant otherwise. */
 export function useNow(live: boolean): Date {
@@ -109,10 +110,10 @@ export function useFolderWatch(): void {
 export function useLastFace(): void {
   const loaded = useViewer((s) => s.loaded);
   useEffect(() => {
-    void restoreLastFace(viewer).catch(withoutStorage);
+    void restoreLastFace(viewer).catch(reportStorageFailure);
   }, []);
   useEffect(() => {
-    if (loaded) void rememberFace(loaded).catch(withoutStorage);
+    if (loaded) void rememberFace(loaded).catch(reportStorageFailure);
   }, [loaded]);
 }
 
