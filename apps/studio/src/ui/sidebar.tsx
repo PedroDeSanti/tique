@@ -2,6 +2,7 @@ import type { Area } from '@fit3/render';
 import { useState } from 'react';
 
 import { CheckCircle, Warning, WarningCircle } from './icons';
+import { Inspector } from './inspector';
 import { Panel } from './island';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './primitives/collapsible';
 import { LayersPanel } from './layers-panel';
@@ -74,7 +75,10 @@ function Validation() {
   );
 }
 
-/** The left panel: the layers, boxed by the render's `boxes`, above the validation summary. */
+/**
+ * The left panel: the layers, boxed by the render's `boxes`, the selected element of a project, and
+ * the validation summary.
+ */
 export function Sidebar({
   className,
   boxes,
@@ -85,6 +89,7 @@ export function Sidebar({
   return (
     <Panel className={className} aria-label="Face">
       <LayersPanel boxes={boxes} />
+      <Inspector />
       <Validation />
     </Panel>
   );

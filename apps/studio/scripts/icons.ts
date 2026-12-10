@@ -18,6 +18,7 @@ export const ICONS_MODULE = join(ROOT, 'src', 'ui', 'icons.tsx');
 /** The icons the app uses, by Phosphor's name in PascalCase. */
 export const ICONS: readonly string[] = [
   'ArrowClockwise',
+  'ArrowCounterClockwise',
   'BatteryHigh',
   'Broadcast',
   'CalendarBlank',
