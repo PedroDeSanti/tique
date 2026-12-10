@@ -61,9 +61,6 @@ export function showBin(
   }
 }
 
-export const openBinBytes = (store: StoreApi<ViewerState>, name: string, bytes: Uint8Array) =>
-  showBin(store, { kind: 'bin', name }, bytes);
-
 /** Fetch stock face `id` through the dev proxy and show it. */
 export async function openStock(store: StoreApi<ViewerState>, id: number, name = '') {
   const request = store.getState().begin();

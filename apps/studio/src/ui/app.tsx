@@ -47,9 +47,6 @@ export function App() {
   const preview = useViewer((s) => s.preview);
   const fonts = useViewer((s) => s.fonts);
   const hoverLayer = useViewer((s) => s.view.hoverLayer);
-  const grid = useViewer((s) => s.view.grid);
-  const mask = useViewer((s) => s.view.mask);
-  const activeArea = useViewer((s) => s.view.activeArea);
   const hiddenLayers = useViewer((s) => s.view.hiddenLayers);
   const soloLayer = useViewer((s) => s.view.soloLayer);
   const layerView = { hiddenLayers, soloLayer };
@@ -80,15 +77,11 @@ export function App() {
             content={BODY}
             screen={
               viewport.view ? (
-                <PixelView
-                  face={result}
-                  view={viewport.view}
-                  marks={{ grid, mask, activeArea, outline }}
-                />
+                <PixelView face={result} view={viewport.view} outline={outline} />
               ) : null
             }
           >
-            <WatchCanvas result={result} />
+            <WatchCanvas />
           </ViewportStage>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4">

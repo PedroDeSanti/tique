@@ -5,7 +5,7 @@ import { render } from 'vitest-browser-react';
 import { App } from '@/ui/app';
 import '@/ui/styles.css';
 
-import { faceCanvas, openPhosphor } from './phosphor';
+import { openPhosphor, panelElement } from './phosphor';
 
 const PHONES = [
   { width: 390, height: 844 },
@@ -84,7 +84,7 @@ describe('the phone layout', () => {
       expect(overflowingElements()).toEqual([]);
       expect(smallTargets(screen.getByRole('button').elements())).toEqual([]);
       expect(emptyHeaderEnd()).toBeLessThanOrEqual(HEADER_PADDING);
-      const panel = faceCanvas().getBoundingClientRect();
+      const panel = panelElement().getBoundingClientRect();
       expect(panel.left).toBeGreaterThanOrEqual(0);
       expect(panel.right).toBeLessThanOrEqual(phone.width);
 
@@ -110,13 +110,13 @@ describe('the phone layout', () => {
     const screen = await render(<App />);
     await openPhosphor('phosphor-touch');
     await expect.element(screen.getByLabelText('Watch face preview')).toBeVisible();
-    const before = faceCanvas().getBoundingClientRect();
+    const before = panelElement().getBoundingClientRect();
 
     touch('pointerdown', 1, 200, 400);
     touch('pointermove', 1, 170, 380);
     touch('pointerup', 1, 170, 380);
     await expect
-      .poll(() => faceCanvas().getBoundingClientRect().left)
+      .poll(() => panelElement().getBoundingClientRect().left)
       .toBeCloseTo(before.left - 30, 3);
 
     touch('pointerdown', 1, 150, 400);
@@ -126,7 +126,7 @@ describe('the phone layout', () => {
     touch('pointerup', 1, 100, 400);
     touch('pointerup', 2, 300, 400);
     await expect
-      .poll(() => faceCanvas().getBoundingClientRect().width)
+      .poll(() => panelElement().getBoundingClientRect().width)
       .toBeCloseTo(before.width * 2, 1);
     await page.viewport(DESKTOP.width, DESKTOP.height);
   });

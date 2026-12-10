@@ -12,8 +12,9 @@ import { canvasPixels, openPhosphor } from './phosphor';
 const DONUT = 22;
 const BATTERY = 15;
 
-/** Whether the canvas shows the face with only the layers `visible` keeps. */
+/** Whether the canvas shows the face with only the layers `visible` keeps, with no layer outlined. */
 function canvasShows(visible: (index: number) => boolean): boolean {
+  viewer.getState().setView({ hoverLayer: undefined });
   const { loaded, preview, fonts } = viewer.getState();
   if (!loaded) throw new Error('nothing loaded');
   const expected = renderFace(loaded.face, {

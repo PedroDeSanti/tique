@@ -4,7 +4,7 @@
  * @module
  */
 
-import { openBinBytes, openFolder } from '@/lib/open';
+import { openFolder, showBin } from '@/lib/open';
 
 import { viewer } from './viewer';
 
@@ -18,7 +18,7 @@ export async function pickFolder(): Promise<void> {
 }
 
 export async function openBinFile(file: File): Promise<void> {
-  openBinBytes(viewer, file.name, new Uint8Array(await file.arrayBuffer()));
+  showBin(viewer, { kind: 'bin', name: file.name }, new Uint8Array(await file.arrayBuffer()));
 }
 
 /** Open what was dropped on the page: a project folder or a `.bin`. */

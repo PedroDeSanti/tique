@@ -1,13 +1,9 @@
 import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
-import type { RenderResult } from '@fit3/render';
-import { useEffect, useRef, type PointerEvent } from 'react';
+import type { PointerEvent } from 'react';
 
-import { BODY, FRAME_WIDTH, GLASS, PANEL_INSET } from '@/lib/device';
+import { BODY, FRAME_WIDTH, GLASS, PANEL_ORIGIN } from '@/lib/device';
 
 import { viewer } from './viewer';
-
-/** The id of the canvas that holds the face at panel resolution, for tests and screenshots. */
-export const FACE_CANVAS_ID = 'face-canvas';
 
 const METAL_FRAME = 'linear-gradient(160deg, oklch(0.42 0 0), oklch(0.2 0 0) 45%, oklch(0.3 0 0))';
 
@@ -24,19 +20,11 @@ const reportPixel = (pixel: { x: number; y: number } | undefined) =>
   viewer.getState().setView({ pixel });
 
 /**
- * The face in a Fit3 body drawn to scale, one CSS pixel per panel pixel: the metal frame, the
- * black glass and, inset in it, the render at panel resolution, kept hidden as the pixel-exact
- * copy while the pixel view shows it on screen. The panel's black is the glass's, as on the
- * AMOLED. Hovering reports the panel pixel to the store.
+ * A Fit3 body drawn to scale, one CSS pixel per panel pixel: the metal frame and the black glass,
+ * which the pixel view lights where the panel sits. Hovering the panel reports its pixel to the
+ * store.
  */
-export function WatchCanvas({ result }: { readonly result: RenderResult }) {
-  const face = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const ctx = face.current?.getContext('2d', { willReadFrequently: true });
-    ctx?.putImageData(new ImageData(result.rgba, PANEL_WIDTH, PANEL_HEIGHT), 0, 0);
-  }, [result]);
-
+export function WatchCanvas() {
   return (
     <div
       className="shadow-slab"
@@ -54,23 +42,16 @@ export function WatchCanvas({ result }: { readonly result: RenderResult }) {
       >
         <div
           className="absolute cursor-crosshair"
+          data-testid="panel"
           style={{
-            left: PANEL_INSET.x,
-            top: PANEL_INSET.top,
+            left: PANEL_ORIGIN.x - FRAME_WIDTH,
+            top: PANEL_ORIGIN.y - FRAME_WIDTH,
             width: PANEL_WIDTH,
             height: PANEL_HEIGHT,
           }}
           onPointerMove={(event) => reportPixel(pixelUnder(event))}
           onPointerLeave={() => reportPixel(undefined)}
-        >
-          <canvas
-            id={FACE_CANVAS_ID}
-            ref={face}
-            width={PANEL_WIDTH}
-            height={PANEL_HEIGHT}
-            className="invisible absolute inset-0 size-full"
-          />
-        </div>
+        />
       </div>
     </div>
   );

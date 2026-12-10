@@ -4,7 +4,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 
 import { openFolder } from '@/lib/open';
 import { viewer } from '@/ui/viewer';
-import { FACE_CANVAS_ID } from '@/ui/watch-canvas';
+import '@/ui/styles.css';
 
 const PHOSPHOR_FILES = Object.fromEntries(
   Object.entries(
@@ -63,15 +63,35 @@ export async function openPhosphor(name: string): Promise<FileSystemDirectoryHan
   return root;
 }
 
-export function canvasPixels(): Uint8ClampedArray {
-  const ctx = faceCanvas().getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('no 2d context');
-  return ctx.getImageData(0, 0, PANEL_WIDTH, PANEL_HEIGHT).data;
+function element<T extends Element>(testId: string, type: new () => T): T {
+  const found = document.querySelector(`[data-testid="${testId}"]`);
+  if (!(found instanceof type)) throw new Error(`no ${testId}`);
+  return found;
 }
 
-/** The face canvas. */
-export function faceCanvas(): HTMLCanvasElement {
-  const canvas = document.getElementById(FACE_CANVAS_ID);
-  if (!(canvas instanceof HTMLCanvasElement)) throw new Error('no face canvas');
-  return canvas;
+/** The body's hover target over the panel, at the panel's place on the page. */
+export const panelElement = () => element('panel', HTMLElement);
+
+const panelRect = () => panelElement().getBoundingClientRect();
+
+/** The face as the pixel view shows it, one sample at the centre of each panel pixel. */
+export function canvasPixels(): Uint8ClampedArray {
+  const canvas = element('pixel-view', HTMLCanvasElement);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('no 2d context');
+  const shown = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const panel = panelRect();
+  const page = canvas.getBoundingClientRect();
+  const ratio = canvas.width / page.width;
+  const centre = (start: number, size: number, index: number, count: number) =>
+    Math.floor((start + ((index + 0.5) * size) / count) * ratio);
+  const pixels = new Uint8ClampedArray(PANEL_WIDTH * PANEL_HEIGHT * 4);
+  for (let row = 0; row < PANEL_HEIGHT; row++)
+    for (let column = 0; column < PANEL_WIDTH; column++) {
+      const x = centre(panel.left - page.left, panel.width, column, PANEL_WIDTH);
+      const y = centre(panel.top - page.top, panel.height, row, PANEL_HEIGHT);
+      const from = (y * canvas.width + x) * 4;
+      pixels.set(shown.subarray(from, from + 4), (row * PANEL_WIDTH + column) * 4);
+    }
+  return pixels;
 }

@@ -51,9 +51,9 @@ await page.addInitScript(
 );
 await page.goto(base);
 await page.getByRole('button', { name: 'Open folder' }).first().click();
-await page.waitForSelector('#face-canvas', { timeout: 60_000 });
+await page.waitForSelector('[data-testid="panel"]', { timeout: 60_000 });
 await page.waitForTimeout(1500);
-await page.hover('#face-canvas', { position: { x: 300, y: 300 } });
+await page.hover('[data-testid="panel"]', { position: { x: 300, y: 300 } });
 await page.screenshot({ path: join(out, 'phosphor-status.png') });
 await page.keyboard.press('3');
 await page.hover('[aria-label="Layers"] li:nth-child(1)');

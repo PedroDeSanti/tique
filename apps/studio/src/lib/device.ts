@@ -1,64 +1,44 @@
 /**
  * The Galaxy Fit3 (SM-R390) body around the 256 × 402 panel, to scale, in panel pixels.
  *
- * Samsung's specifications give a 256 × 402 AMOLED at 302 ppi, 0.0841 mm per pixel; the 1.6" size
- * they also list is rounded, and would give 297.9 ppi. The body's outline is fitted by eye on a photo of the watch lying
- * on a table without its strap, rectified by the lit panel's straight edges: 34 px of margin at
- * the sides and on top, 60 below. That front view comes out a little smaller than the official
- * 28.8 × 42.9 mm, whose widest edge sits lower on the rounded sides; the viewer draws what the
- * front shows. The metal frame's width and the panel's corner radius, which Samsung does not
- * publish, come from the photos too.
+ * The body's outline is fitted by eye on a photo of the watch lying on a table without its strap,
+ * rectified by the lit panel's straight edges: 34 px of margin at the sides and on top, 60 below.
+ * That front view comes out a little smaller than the official 28.8 × 42.9 mm, whose widest edge
+ * sits lower on the rounded sides; the viewer draws what the front shows. Samsung publishes no
+ * radius, so the corners come from the photos too.
  *
  * @module
  */
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 
-const MM_PER_INCH = 25.4;
-const FRAME_WIDTH_MM = 0.6;
-
 /** The margins from the panel's edges to the body's outer edge, fitted on the strapless photo. */
 const BODY_MARGIN = { side: 34, top: 34, bottom: 60 } as const;
 
-/**
- * The radius of the panel's lit area's rounded corners, measured on both photos: three corners fit
- * 35 to 35.5 px. Stock full-bleed backgrounds blank a smaller corner, about 25 px, as a bleed.
- */
-const PANEL_CORNER_RADIUS = 35;
-
-/**
- * The radius of the body's outer corners, fitted by eye on the strapless photo with the margins.
- * Samsung publishes no radius, and one concentric with the panel's, 69 px, sits outside the photo's.
- */
+/** The radius of the body's outer corners, fitted by eye on the strapless photo with the margins. */
 const BODY_RADIUS = 60;
 
-/** Pixels per inch of the panel. */
-export const PANEL_PPI = 302;
+/** The radius of the panel's lit area's rounded corners: three corners on both photos fit 35 px. */
+const PANEL_CORNER_RADIUS = 35;
 
-const pixels = (mm: number) => Math.round((mm * PANEL_PPI) / MM_PER_INCH);
+/** How wide the metal frame is around the glass: about 0.6 mm at the panel's 302 ppi. */
+export const FRAME_WIDTH = 7;
 
-/** How wide the metal frame is around the glass. */
-export const FRAME_WIDTH = pixels(FRAME_WIDTH_MM);
+/** The panel's top-left corner in the body. */
+export const PANEL_ORIGIN = { x: BODY_MARGIN.side, y: BODY_MARGIN.top } as const;
 
-/** How far the panel's edges are from the glass's, in whole pixels so that the panel stays sharp. */
-export const PANEL_INSET = {
-  x: BODY_MARGIN.side - FRAME_WIDTH,
-  top: BODY_MARGIN.top - FRAME_WIDTH,
-  bottom: BODY_MARGIN.bottom - FRAME_WIDTH,
+/** The body's outline, the metal frame's outer edge, as the front of the watch shows it. */
+export const BODY = {
+  width: PANEL_WIDTH + 2 * BODY_MARGIN.side,
+  height: PANEL_HEIGHT + BODY_MARGIN.top + BODY_MARGIN.bottom,
+  radius: BODY_RADIUS,
 } as const;
 
 /** The black glass inside the frame, which the panel lights near its middle. */
 export const GLASS = {
-  width: PANEL_WIDTH + 2 * PANEL_INSET.x,
-  height: PANEL_HEIGHT + PANEL_INSET.top + PANEL_INSET.bottom,
+  width: BODY.width - 2 * FRAME_WIDTH,
+  height: BODY.height - 2 * FRAME_WIDTH,
   radius: BODY_RADIUS - FRAME_WIDTH,
-} as const;
-
-/** The body's outline, the metal frame's outer edge, as the front of the watch shows it. */
-export const BODY = {
-  width: GLASS.width + 2 * FRAME_WIDTH,
-  height: GLASS.height + 2 * FRAME_WIDTH,
-  radius: BODY_RADIUS,
 } as const;
 
 const cornerCut = (row: number) =>

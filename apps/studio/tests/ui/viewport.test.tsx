@@ -7,14 +7,14 @@ import { App } from '@/ui/app';
 import { ZOOM_COMMANDS } from '@/ui/zoom-commands';
 import '@/ui/styles.css';
 
-import { faceCanvas, openPhosphor } from './phosphor';
+import { openPhosphor, panelElement } from './phosphor';
 
 interface ScreenPoint {
   readonly x: number;
   readonly y: number;
 }
 
-const panelRect = () => faceCanvas().getBoundingClientRect();
+const panelRect = () => panelElement().getBoundingClientRect();
 
 const panelScale = () => panelRect().width / PANEL_WIDTH;
 
@@ -66,7 +66,7 @@ function mouse(type: string, button: number, at: ScreenPoint) {
 }
 
 function hover(at: ScreenPoint) {
-  faceCanvas().dispatchEvent(
+  panelElement().dispatchEvent(
     new PointerEvent('pointermove', { bubbles: true, clientX: at.x, clientY: at.y })
   );
 }
