@@ -1,0 +1,43 @@
+name: Preview build
+
+# Builds a pull request of a branch of this repository for its preview, read only and with no
+# secret; Preview deploy, which runs trusted, publishes what this uploads. A fork's pull request
+# gets CI but no preview, since a preview publishes its code under the project's own name.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-build-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run --cwd apps/studio build
+
+      - run: |
+          mkdir preview
+          mv apps/studio/dist preview/site
+          echo '${{ github.event.number }}' > preview/number
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview
+          path: preview
+          retention-days: 7

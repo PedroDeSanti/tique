@@ -9,9 +9,8 @@ into `.bin` files, so a face can be made by hand, in the app, or by an AI agent 
 
 ## Try it
 
-The app is published from `main` at https://pedrodesanti.github.io/tique/, and each pull request gets a preview
-under `pr-preview/pr-<n>/`. The published app opens `.bin` files; stock faces, and the projects built on them,
-need the dev server below, which fetches them from Samsung's store.
+The app is published from `main` at https://tique.desanti.dev. Each pull request gets a preview on its own origin,
+`pr-<n>.tique-6oz.pages.dev`, linked in a comment on the pull request.
 
 ## Run it
 

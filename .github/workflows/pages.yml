@@ -1,7 +1,7 @@
 name: Pages
 
-# Publishes main to GitHub Pages, at the root of the gh-pages branch; the pull request previews
-# live beside it in pr-preview/, which this leaves alone.
+# Publishes main to Cloudflare Pages, which serves it at tique.desanti.dev. The build runs read only
+# and with no secret; publish, which holds the Cloudflare token, only uploads its files.
 on:
   push:
     branches: [main]
@@ -15,12 +15,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -29,12 +30,26 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - run: bun run --cwd apps/studio build
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}/
 
-      - uses: JamesIves/github-pages-deploy-action@v4
+      - uses: actions/upload-artifact@v4
         with:
-          folder: apps/studio/dist
-          branch: gh-pages
-          clean-exclude: pr-preview/
-          force: false
+          name: site
+          path: apps/studio/dist
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: cloudflare
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+
+      - run: >-
+          npx --yes wrangler@4.155.0 pages deploy "$RUNNER_TEMP/site" --project-name=tique
+          --branch=main --commit-hash="$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 34ebfad1eba77b88252b1f496592d5d2

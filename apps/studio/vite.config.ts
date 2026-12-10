@@ -27,7 +27,6 @@ export default defineConfig({
     repoDevApi(REPO_ROOT),
   ],
   resolve: { tsconfigPaths: true },
-  base: process.env.BASE_PATH ?? '/',
   server: { port: 5317 },
   test: {
     projects: [
