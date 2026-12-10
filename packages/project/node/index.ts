@@ -2,14 +2,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { RgbaImage } from '../../format/src/index.ts';
-import { parseProject, type Assets, type Project } from '../src/index.ts';
+import { containerName, parseProject, type Assets, type Project } from '../src/index.ts';
 import { decodePng, encodePng } from './png.ts';
 
 /** Where `bun run fetch-stock` puts the stock faces (gitignored). */
 export const CORPUS = resolve(import.meta.dirname, '../../../corpus/stock');
 
-export const stockPath = (id: number) =>
-  join(CORPUS, `SM-R390_${String(id).padStart(5, '0')}_256x402.bin`);
+export const stockPath = (id: number) => join(CORPUS, containerName(id));
 
 /** `path` resolved under `base`; throws if it is absolute or climbs out of it (`..`). */
 export function inside(base: string, path: string): string {

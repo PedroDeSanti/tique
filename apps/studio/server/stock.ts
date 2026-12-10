@@ -7,11 +7,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { containerName } from '@fit3/project/src/zip.ts';
 import { downloadContainer, fetchCatalogue, type CatalogFace } from '@fit3/project/node/stock.ts';
-
-/** The container's file name for stock face `id`, as the corpus and the cache name it. */
-export const stockFileName = (id: number): string =>
-  `SM-R390_${String(id).padStart(5, '0')}_256x402.bin`;
 
 /** A stock id from a URL segment: 1–5 digits, else `undefined` (no path can sneak through). */
 export function parseStockId(segment: string): number | undefined {
@@ -58,7 +55,7 @@ export function stockStore(dirs: StockDirs, net = { fetchCatalogue, downloadCont
   }
 
   async function face(id: number): Promise<Uint8Array | null> {
-    const name = stockFileName(id);
+    const name = containerName(id);
     const hit = find(name);
     if (hit) return new Uint8Array(readFileSync(hit));
     const entry = (await catalogue()).find((f) => Number(f.id) === id);

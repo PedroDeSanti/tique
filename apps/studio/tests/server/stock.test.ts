@@ -4,7 +4,9 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { parseCatalogue, parseStockId, stockFileName, stockStore } from '../../server/stock.ts';
+import { containerName } from '@fit3/project';
+
+import { parseCatalogue, parseStockId, stockStore } from '../../server/stock.ts';
 
 const dirs: string[] = [];
 const temp = () => {
@@ -43,7 +45,7 @@ describe('the trust boundary', () => {
     expect(parseStockId('00069')).toBe(69);
     expect(parseStockId('..%2f')).toBeUndefined();
     expect(parseStockId('123456')).toBeUndefined();
-    expect(stockFileName(69)).toBe('SM-R390_00069_256x402.bin');
+    expect(containerName(69)).toBe('SM-R390_00069_256x402.bin');
   });
 
   test('parseCatalogue drops entries that are not faces', () => {
@@ -54,7 +56,7 @@ describe('the trust boundary', () => {
 describe('stockStore', () => {
   test('serves the corpus first, without the network', async () => {
     const corpus = temp();
-    writeFileSync(join(corpus, stockFileName(69)), new Uint8Array([9]));
+    writeFileSync(join(corpus, containerName(69)), new Uint8Array([9]));
     const { calls, net } = fakeNet();
     const store = stockStore({ corpus: [corpus], cache: join(temp(), 'cache') }, net);
     expect(await store.face(69)).toEqual(new Uint8Array([9]));
@@ -68,7 +70,7 @@ describe('stockStore', () => {
     expect(await store.face(69)).toEqual(new Uint8Array([1, 2, 3]));
     expect(await store.face(69)).toEqual(new Uint8Array([1, 2, 3]));
     expect(calls).toEqual(['catalogue', 'com.samsung.fit3watchface.sm_r390_0069']);
-    expect(new Uint8Array(readFileSync(join(cache, stockFileName(69))))).toEqual(
+    expect(new Uint8Array(readFileSync(join(cache, containerName(69))))).toEqual(
       new Uint8Array([1, 2, 3])
     );
     expect(parseCatalogue(readFileSync(join(cache, 'catalogue.json'), 'utf8'))).toEqual(CATALOGUE);

@@ -73,6 +73,10 @@ export function zip(files: [name: string, data: Uint8Array][]): Uint8Array<Array
   return out;
 }
 
+/** The file name Samsung gives stock face `faceId`'s container, such as `SM-R390_00069_256x402.bin`. */
+export const containerName = (faceId: number): string =>
+  `SM-R390_${String(faceId).padStart(5, '0')}_256x402.bin`;
+
 /**
  * The FitFace import package: `assets/SM-R390_<id>_256x402.bin` plus `fitface/project.json`.
  * `tool` names the producer in `exportedByVersion`.
@@ -96,7 +100,7 @@ export function fitfaceZip(
     exportedByVersion: `fit3-studio ${tool}`,
   };
   return zip([
-    [`assets/SM-R390_${five}_256x402.bin`, bytes],
+    [`assets/${containerName(faceId)}`, bytes],
     ['fitface/project.json', new TextEncoder().encode(JSON.stringify(project, null, 2))],
   ]);
 }

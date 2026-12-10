@@ -5,6 +5,8 @@
  * @module
  */
 
+import { containerName } from '@fit3/project';
+
 import { fetchFirst, sourcesOf } from './sources.ts';
 
 export interface StockFace {
@@ -23,10 +25,8 @@ function isStockFace(f: unknown): f is StockFace {
   );
 }
 
-const stockFileName = (id: number) => `SM-R390_${String(id).padStart(5, '0')}_256x402.bin`;
-
 export async function fetchStock(id: number): Promise<Uint8Array<ArrayBuffer>> {
-  const res = await fetchFirst(sourcesOf(`stock/${stockFileName(id)}`, `stock/${id}`));
+  const res = await fetchFirst(sourcesOf(`stock/${containerName(id)}`, `stock/${id}`));
   return new Uint8Array(await res.arrayBuffer());
 }
 
