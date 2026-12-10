@@ -17,6 +17,7 @@ import {
   errorMessage,
   parse,
   pictureMemory,
+  PICTURE_MEMORY_WARN_BYTES,
   setting,
   styles,
   validate,
@@ -36,7 +37,7 @@ import {
   decompile,
   fitfaceZip,
 } from '../packages/project/src/index.ts';
-import { render, type FontPack } from '../packages/render/src/index.ts';
+import { asFontPack, render, type FontPack } from '../packages/render/src/index.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const EMU = join(ROOT, 'tools/emu/emu-render');
@@ -45,7 +46,7 @@ const HELP = `fit3 <command> [options]   (add --json for machine-readable output
 
   new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME]
                        start a project; default --from 69 (stock "Bold digital", proven skeleton).
-                       The stock thumbnail is left out, so build renders one from the face
+                       The source's thumbnail is left out, so build renders one from the face
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
   build <dir> [-o out.bin] [--allow-big-memory]
@@ -97,6 +98,17 @@ const describe = (s: StyleEntry) =>
     .map((w) => `${WidgetType[w.type]}(${w.source})${'frames' in w ? `×${w.frames.length}` : ''}`)
     .join(' ');
 
+const SCENE_FLAGS = ['time', 'date', 'hr', 'steps', 'battery', 'anim-frame'] as const;
+
+/** `--name N` as `{ [key]: N }`, nothing when absent; a non-number is a usage error. */
+function numberFlag(name: 'hr' | 'steps' | 'battery' | 'anim-frame', key: string = name) {
+  const text = opt[name];
+  if (text === undefined) return {};
+  const value = Number(text);
+  if (!Number.isFinite(value)) throw new Usage(`--${name} must be a number, got ${text}`);
+  return { [key]: value };
+}
+
 const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
 
 const summary = (face: Face, bytes: Uint8Array) => {
@@ -120,22 +132,27 @@ const summary = (face: Face, bytes: Uint8Array) => {
 };
 
 const FONTPACK_PATH = join(ROOT, 'packages/render/data/fontpack.json');
+const COMMANDS_WITHOUT_RENDERING = new Set([undefined, 'help', 'new', 'decompile']);
 
-async function downloadFontPackIfMissing(): Promise<void> {
-  if (existsSync(FONTPACK_PATH)) return;
+/** The ROM fonts, downloaded from the fit3-archive mirror the first time; without them text renders approximately. */
+async function romFontPack(): Promise<FontPack | undefined> {
+  if (existsSync(FONTPACK_PATH)) return asFontPack(JSON.parse(readFileSync(FONTPACK_PATH, 'utf8')));
   const res = await fetch(`${ARCHIVE}/fonts/fontpack.json`).catch(() => undefined);
-  if (!res?.ok) return console.error('warning: no ROM font pack; text renders approximately');
+  if (!res?.ok) {
+    console.error('warning: no ROM font pack; text renders approximately');
+    return undefined;
+  }
+  const text = await res.text();
+  const pack = asFontPack(JSON.parse(text));
   mkdirSync(dirname(FONTPACK_PATH), { recursive: true });
-  writeFileSync(FONTPACK_PATH, new Uint8Array(await res.arrayBuffer()));
+  writeFileSync(FONTPACK_PATH, text);
+  return pack;
 }
 
-const localFontPack = (): FontPack | undefined =>
-  existsSync(FONTPACK_PATH) ? JSON.parse(readFileSync(FONTPACK_PATH, 'utf8')) : undefined;
+const fonts = COMMANDS_WITHOUT_RENDERING.has(cmd) ? undefined : await romFontPack();
+const withFonts = fonts ? { fonts } : {};
 
-const fallbackThumbnail = (face: Face): RgbaImage => {
-  const fonts = localFontPack();
-  return toImage(render(face, fonts ? { fonts } : {}).rgba);
-};
+const fallbackThumbnail = (face: Face): RgbaImage => toImage(render(face, withFonts).rgba);
 const toImage = (data: Uint8ClampedArray): RgbaImage => ({
   width: PANEL_WIDTH,
   height: PANEL_HEIGHT,
@@ -162,21 +179,25 @@ function binOf(target: string): Uint8Array {
  * `.bin` → `dir`. A stock face keeps its corpus skeleton; anything else is copied in as its own
  * skeleton. Nothing is written until decompile succeeds, so a bad `.bin` leaves no half-made folder.
  */
-function cmdDecompile(bin: string, dir: string, stockId?: number, startingFresh = false) {
+function cmdDecompile(
+  bin: string,
+  dir: string,
+  { stockId, withoutPreview = false }: { stockId?: number; withoutPreview?: boolean } = {}
+) {
   if (existsSync(join(dir, 'face.json')))
     throw new Usage(`${dir}/face.json exists; pick an empty folder`);
   const bytes = new Uint8Array(readFileSync(bin));
   const id = stockId ?? Number(setting(parse(bytes))?.faceId);
   const stock = existsSync(stockPath(id)) && Buffer.from(readFileSync(stockPath(id))).equals(bytes);
-  const { project, assets } = decompile(bytes, {
+  const decompiled = decompile(bytes, {
     skeleton: stock ? id : 'skeleton.bin',
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
-  if (startingFresh && project.preview) {
-    assets.delete(project.preview);
-    delete project.preview;
-  }
+  const { preview, ...withoutThumbnail } = decompiled.project;
+  const project = withoutPreview ? withoutThumbnail : decompiled.project;
+  const assets = decompiled.assets;
+  if (withoutPreview && preview) assets.delete(preview);
   saveProject(dir, project, assets);
   if (!stock) copyFileSync(bin, join(dir, 'skeleton.bin'));
   const kinds: Record<string, number> = {};
@@ -206,11 +227,11 @@ function run(): number {
     case 'new': {
       const dir = need(args[0], '<dir>');
       const from = opt.from ?? '69';
-      if (/^\d+$/.test(from)) {
-        const p = stockPath(Number(from));
-        if (!existsSync(p)) throw new Error(`${p} not found (run \`bun run fetch-stock\`)`);
-        cmdDecompile(p, dir, Number(from), true);
-      } else cmdDecompile(from, dir, undefined, true);
+      const stockId = /^\d+$/.test(from) ? Number(from) : undefined;
+      const bin = stockId === undefined ? from : stockPath(stockId);
+      if (stockId !== undefined && !existsSync(bin))
+        throw new Error(`${bin} not found (run \`bun run fetch-stock\`)`);
+      cmdDecompile(bin, dir, { stockId, withoutPreview: true });
       return 0;
     }
     case 'decompile':
@@ -249,12 +270,12 @@ function run(): number {
         return errors ? 1 : 0;
       }
       const r = build(target);
-      const { style, aod: always } = summary(r.face, r.bytes);
+      const s = summary(r.face, r.bytes);
       report(
-        { ok: true, errors: [], warnings: r.warnings, ...summary(r.face, r.bytes) },
+        { ok: true, errors: [], warnings: r.warnings, ...s },
         [
           `${target}: ok (${r.bytes.length} bytes)`,
-          `picture memory: style ${kib(style.pictureMemory)}, AOD ${kib(always.pictureMemory)} (limit 800 KiB each)`,
+          `picture memory: style ${kib(s.style.pictureMemory)}, AOD ${kib(s.aod.pictureMemory)} (limit ${kib(PICTURE_MEMORY_WARN_BYTES)} each)`,
           ...r.warnings.map((w) => `warning: ${w}`),
         ].join('\n')
       );
@@ -286,18 +307,13 @@ function run(): number {
     case 'render': {
       const target = need(args[0], '<dir|bin>');
       const out = need(opt.out, '-o out.png');
-      const fonts = localFontPack();
       const { rgba } = render(parse(binOf(target)), {
-        ...(fonts ? { fonts } : {}),
+        ...withFonts,
         ...(opt.time ? { time: opt.time } : {}),
         ...(opt.date ? { date: opt.date } : {}),
-        ...(opt['anim-frame'] ? { animFrame: Number(opt['anim-frame']) } : {}),
+        ...numberFlag('anim-frame', 'animFrame'),
         aod: opt.aod === true,
-        values: {
-          ...(opt.hr ? { hr: Number(opt.hr) } : {}),
-          ...(opt.steps ? { steps: Number(opt.steps) } : {}),
-          ...(opt.battery ? { battery: Number(opt.battery) } : {}),
-        },
+        values: { ...numberFlag('hr'), ...numberFlag('steps'), ...numberFlag('battery') },
       });
       writeFileSync(out, encodePng(toImage(rgba)));
       report({ ok: true, out, exactFonts: fonts !== undefined }, out);
@@ -312,9 +328,7 @@ function run(): number {
       try {
         const bin = target.endsWith('.bin') ? target : join(tmp, 'face.bin');
         if (bin !== target) writeFileSync(bin, binOf(target));
-        const flags = (['time', 'date', 'hr', 'steps', 'battery', 'anim-frame'] as const).flatMap(
-          (k) => (opt[k] ? [`--${k}`, opt[k]] : [])
-        );
+        const flags = SCENE_FLAGS.flatMap((k) => (opt[k] ? [`--${k}`, opt[k]] : []));
         const r = spawnSync(EMU, [bin, ...flags, ...(opt.aod ? ['--aod'] : []), '-o', out], {
           encoding: 'utf8',
         });
@@ -332,7 +346,6 @@ function run(): number {
 }
 
 try {
-  if (cmd === 'render' || cmd === 'build' || cmd === 'export') await downloadFontPackIfMissing();
   process.exitCode = run();
 } catch (err) {
   const usage = err instanceof Usage;
