@@ -7,6 +7,12 @@ it on the band's 256 × 402 panel to scale: zoom down to single pixels with a Ph
 drag the heart rate, steps and battery, play the animations and switch to always-on. A CLI builds the same folders
 into `.bin` files, so a face can be made by hand, in the app, or by an AI agent editing the files.
 
+## Try it
+
+The app is published from `main` at https://pedrodesanti.github.io/tique/, and each pull request gets a preview
+under `pr-preview/pr-<n>/`. The published app opens `.bin` files; stock faces, and the projects built on them,
+need the dev server below, which fetches them from Samsung's store.
+
 ## Run it
 
 ```sh
