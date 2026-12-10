@@ -1,6 +1,7 @@
 /**
- * Editing a project in place: moving its elements, with the compiled face on screen moved the same
- * way so the preview follows at once, before the folder recompiles it.
+ * Editing a project in place: moving, removing and adding elements, and changing their data sources
+ * and pictures. A move or a removal changes the compiled face on screen too, so the preview follows
+ * at once; the other edits show once the folder recompiles.
  *
  * @module
  */
@@ -48,13 +49,23 @@ function movedWidget(widget: Widget, { dx, dy }: Offset): Widget {
   return 'x' in widget ? { ...widget, x: widget.x + dx, y: widget.y + dy } : widget;
 }
 
+/** `face` with the widgets of `list`'s style replaced by what `change` makes of them. */
+function rewidgeted(
+  face: Face,
+  list: ElementList,
+  change: (widgets: readonly Widget[]) => Widget[]
+): Face {
+  const style = list === 'aod' ? aod(face) : styles(face)[0];
+  if (!style) return face;
+  const restyled = { ...style, widgets: change(style.widgets) };
+  return { ...face, entries: face.entries.map((entry) => (entry === style ? restyled : entry)) };
+}
+
 /** `face` with the widget at `index` of `list`'s style moved by `offset`. */
 export function movedFace(face: Face, list: ElementList, index: number, offset: Offset): Face {
-  const style = list === 'aod' ? aod(face) : styles(face)[0];
-  const widget = style?.widgets[index];
-  if (!style || !widget) return face;
-  const restyled = { ...style, widgets: style.widgets.with(index, movedWidget(widget, offset)) };
-  return { ...face, entries: face.entries.map((entry) => (entry === style ? restyled : entry)) };
+  const widget = (list === 'aod' ? aod(face) : styles(face)[0])?.widgets[index];
+  if (!widget) return face;
+  return rewidgeted(face, list, (widgets) => widgets.with(index, movedWidget(widget, offset)));
 }
 
 /** `revision` with the element at `index` of `list` moved by `offset`, in the project and face. */
@@ -78,3 +89,66 @@ export function moved(
 /** The same project, compared by content: a recompile of the one on screen parses equal. */
 export const sameProject = (a: Project | undefined, b: Project | undefined) =>
   JSON.stringify(a) === JSON.stringify(b);
+
+/** `revision` without the style element at `index`; the AOD keeps every skeleton widget. */
+export function removed(revision: Revision, index: number): Revision {
+  if (!revision.project.style[index]) return revision;
+  return {
+    project: { ...revision.project, style: revision.project.style.toSpliced(index, 1) },
+    face: rewidgeted(revision.face, 'style', (widgets) => widgets.toSpliced(index, 1)),
+  };
+}
+
+/**
+ * `revision` with the project's element at `index` of `list` replaced by what `change` makes of it;
+ * the face catches up when the folder recompiles.
+ */
+function changed(
+  revision: Revision,
+  list: ElementList,
+  index: number,
+  change: (element: Element) => Element
+): Revision {
+  const element = revision.project[list][index];
+  if (!element) return revision;
+  const elements = revision.project[list].with(index, change(element));
+  return { ...revision, project: { ...revision.project, [list]: elements } };
+}
+
+/** The elements that draw what a data source says: digits, sprites, text and rules. */
+export type SourcedElement = Extract<Element, { kind: 'digit' | 'sprite' | 'text' | 'rule' }>;
+
+const SOURCED_KINDS: ReadonlySet<Element['kind']> = new Set(['digit', 'sprite', 'text', 'rule']);
+
+export const hasSource = (element: Element): element is SourcedElement =>
+  SOURCED_KINDS.has(element.kind);
+
+/** `revision` with the element at `index` of `list` drawing from data source `source`. */
+export const withSource = (revision: Revision, list: ElementList, index: number, source: number) =>
+  changed(revision, list, index, (element) =>
+    hasSource(element) ? { ...element, source } : element
+  );
+
+/** The `assets/` paths of an element's pictures: none for text, rules and kept widgets. */
+export function picturesOf(element: Element): readonly string[] {
+  if (element.kind === 'image') return [element.image];
+  return 'images' in element ? element.images : [];
+}
+
+/** `revision` with the pictures of the element at `index` of `list` replaced by `paths`. */
+export const withPictures = (
+  revision: Revision,
+  list: ElementList,
+  index: number,
+  paths: readonly string[]
+) =>
+  changed(revision, list, index, (element) => {
+    if (element.kind === 'image') return { ...element, image: paths[0] ?? element.image };
+    return 'images' in element ? { ...element, images: [...paths] } : element;
+  });
+
+/** `revision` with `element` drawn on top of the style; the face catches up on recompile. */
+export const appended = (revision: Revision, element: Element): Revision => ({
+  ...revision,
+  project: { ...revision.project, style: [...revision.project.style, element] },
+});

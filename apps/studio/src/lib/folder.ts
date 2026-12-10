@@ -47,13 +47,20 @@ export async function folderSignature(
 
 let queuedWrites: Promise<void> = Promise.resolve();
 
-async function writeFaceJson(folder: FileSystemDirectoryHandle, project: Project): Promise<void> {
+async function allowWriting(folder: FileSystemDirectoryHandle): Promise<void> {
   const permission = (await folder.requestPermission?.({ mode: 'readwrite' })) ?? 'granted';
   if (permission !== 'granted')
     throw new Error(`the browser did not allow writing to ${folder.name}`);
-  const file = await (await folder.getFileHandle('face.json')).createWritable();
+}
+
+async function writeFile(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  data: string | BufferSource
+): Promise<void> {
+  const file = await (await dir.getFileHandle(name, { create: true })).createWritable();
   try {
-    await file.write(`${JSON.stringify(project, null, 2)}\n`);
+    await file.write(data);
     await file.close();
   } catch (e) {
     await file.abort();
@@ -61,6 +68,10 @@ async function writeFaceJson(folder: FileSystemDirectoryHandle, project: Project
   }
 }
 
+async function writeFaceJson(folder: FileSystemDirectoryHandle, project: Project): Promise<void> {
+  await allowWriting(folder);
+  await writeFile(folder, 'face.json', `${JSON.stringify(project, null, 2)}\n`);
+}
 /**
  * Writes `project` to the folder's `face.json` once the writes before it are done, so the last
  * project written is the one left in the file.
@@ -69,4 +80,41 @@ export function writeProject(folder: FileSystemDirectoryHandle, project: Project
   const write = queuedWrites.then(() => writeFaceJson(folder, project));
   queuedWrites = write.catch(() => undefined);
   return write;
+}
+
+/**
+ * `name`, or `name` with `-2`, `-3`… before its extension, whichever `taken` does not hold yet; it
+ * joins `taken`.
+ */
+export function claimName(taken: Set<string>, name: string): string {
+  const dot = name.lastIndexOf('.');
+  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  let candidate = name;
+  for (let n = 2; taken.has(candidate); n++) candidate = `${stem}-${n}${extension}`;
+  taken.add(candidate);
+  return candidate;
+}
+
+async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
+  const names = new Set<string>();
+  for await (const name of dir.keys()) names.add(name);
+  return names;
+}
+
+/**
+ * Copies `files` into the folder's `assets/` under names no file there has yet, so no picture an
+ * element or an undo step points at is overwritten, and gives their `assets/`-relative paths.
+ */
+export async function addAssets(
+  folder: FileSystemDirectoryHandle,
+  files: readonly File[]
+): Promise<string[]> {
+  await allowWriting(folder);
+  const assets = await folder.getDirectoryHandle('assets', { create: true });
+  const taken = await namesIn(assets);
+  const named = files.map((file) => ({ file, name: claimName(taken, file.name) }));
+  await Promise.all(
+    named.map(async ({ file, name }) => writeFile(assets, name, await file.arrayBuffer()))
+  );
+  return named.map(({ name }) => name);
 }

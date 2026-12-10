@@ -1,7 +1,19 @@
 import { render } from '@fit3/render';
 import { describe, expect, test } from 'vitest';
 
-import { moved, movedFace, sameProject, type Revision } from '@/lib/edit';
+import { styles } from '@fit3/format';
+
+import {
+  appended,
+  moved,
+  movedFace,
+  removed,
+  sameProject,
+  withPictures,
+  withSource,
+  type Revision,
+} from '@/lib/edit';
+import { claimName } from '@/lib/folder';
 import { loadProject } from '@/lib/project';
 import { createViewerStore, type Loaded } from '@/lib/viewer-store';
 
@@ -88,5 +100,46 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     const elsewhere = moved(revisionOf(first), 'style', HOUR_TENS, { dx: 0, dy: 5 });
     store.getState().reload(store.getState().request, { ...first, ...elsewhere });
     expect(store.getState().loaded?.project?.style[HOUR_TENS]).toMatchObject({ x: 0, y: 39 });
+  });
+});
+
+describe.skipIf(!corpusFace(69))('changing what an element is', () => {
+  const BATTERY = 15;
+
+  test('removes a style element from the project and its widget from the face', async () => {
+    const before = revisionOf(await phosphor());
+    const after = removed(before, BATTERY);
+
+    expect(after.project.style.map((e) => e.id)).not.toContain('battery');
+    expect(after.project.style).toHaveLength(before.project.style.length - 1);
+    expect(styles(after.face)[0]?.widgets).toHaveLength(before.project.style.length - 1);
+    expect(removed(before, 999)).toBe(before);
+  });
+
+  test('sets the data source and the pictures in the project only', async () => {
+    const before = revisionOf(await phosphor());
+    const sourced = withSource(before, 'style', BATTERY, 29);
+    const pictured = withPictures(before, 'style', 0, ['new-bg.png']);
+
+    expect(sourced.project.style[BATTERY]).toMatchObject({ source: 29 });
+    expect(sourced.face).toBe(before.face);
+    expect(pictured.project.style[0]).toMatchObject({ image: 'new-bg.png' });
+    expect(withSource(before, 'style', 0, 29).project.style[0]).not.toHaveProperty('source');
+  });
+
+  test('appends a new element on top of the style', async () => {
+    const before = revisionOf(await phosphor());
+    const label = { kind: 'image', id: 'label', x: 0, y: 0, image: 'label.png' } as const;
+    expect(appended(before, label).project.style.at(-1)).toEqual(label);
+  });
+});
+
+describe('claiming a free name', () => {
+  test('numbers a taken name before its extension and keeps what it gave', () => {
+    const taken = new Set(['bg.png', 'bg-2.png', 'battery']);
+    expect(claimName(taken, 'bg.png')).toBe('bg-3.png');
+    expect(claimName(taken, 'bg.png')).toBe('bg-4.png');
+    expect(claimName(taken, 'battery')).toBe('battery-2');
+    expect(claimName(taken, 'new.png')).toBe('new.png');
   });
 });
