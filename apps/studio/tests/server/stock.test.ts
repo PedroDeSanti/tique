@@ -6,7 +6,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { containerName } from '@fit3/project';
 
-import { parseCatalogue, parseStockId, stockStore } from '../../server/stock.ts';
+import { parseCatalogue } from '@fit3/project/node/stock.ts';
+
+import { parseStockId, stockStore } from '../../server/stock.ts';
 
 const dirs: string[] = [];
 const temp = () => {

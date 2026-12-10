@@ -9,6 +9,7 @@ import {
   ARCHIVE,
   downloadContainer,
   fetchCatalogue,
+  parseCatalogue,
   type CatalogFace,
 } from '../packages/project/node/stock.ts';
 
@@ -22,7 +23,7 @@ async function fromArchive(path: string): Promise<Uint8Array | undefined> {
 async function archivedCatalogue(): Promise<CatalogFace[]> {
   const bytes = await fromArchive('stock/catalogue.json');
   if (!bytes) throw new Error('neither the store nor the archive has the catalogue');
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return parseCatalogue(new TextDecoder().decode(bytes));
 }
 
 const catalogue = await fetchCatalogue().catch(archivedCatalogue);
