@@ -86,9 +86,11 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
         return path;
       });
     const formatOf = (w: Widget) => {
-      const [first] = widgetImages(w);
-      const name = first === undefined ? undefined : formatName(style.images[first]!.format);
-      return name ? { format: name } : {};
+      const names = new Set(
+        widgetImages(w).map((i) => style.images[i] && formatName(style.images[i].format))
+      );
+      const [only] = names;
+      return names.size === 1 && only ? { format: only } : {};
     };
     return style.widgets.map((w, reuse): Element => {
       const type = WidgetType[w.type] ?? `Type${w.type}`;
