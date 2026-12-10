@@ -44,7 +44,8 @@ const EMU = join(ROOT, 'tools/emu/emu-render');
 const HELP = `fit3 <command> [options]   (add --json for machine-readable output)
 
   new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME]
-                       start a project; default --from 69 (stock "Bold digital", proven skeleton)
+                       start a project; default --from 69 (stock "Bold digital", proven skeleton).
+                       The stock thumbnail is left out, so build renders one from the face
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
   build <dir> [-o out.bin] [--allow-big-memory]
@@ -52,8 +53,9 @@ const HELP = `fit3 <command> [options]   (add --json for machine-readable output
                        per style/AOD is refused unless --allow-big-memory (also for validate/export/emu)
   validate <dir|bin>             schema + compile checks for a project, §10–§12 checks for a .bin
   export <dir> --zip|--bin [-o path]   FitFace import ZIP or the bare .bin
-  render <dir|bin> -o out.png [--time 10:08 --date 2026-12-09 --hr 72 --steps 4321 --battery 69 --aod --anim-frame N]
-                       render with @fit3/render and the ROM fonts (instant; what the app shows)
+  render <dir|bin> -o out.png [--time HH:MM --date YYYY-MM-DD --hr N --steps N --battery N --aod --anim-frame N]
+                       render with @fit3/render and the ROM fonts (instant; what the app shows).
+                       Defaults: 10:08 on 2023-12-28 (a Thursday), hr 89, steps 3457, battery 75
   emu <dir|bin> -o out.png [same flags as render]
                        render with the watch firmware (tools/emu, ~10 s): the ground truth
 
@@ -94,6 +96,8 @@ const describe = (s: StyleEntry) =>
   s.widgets
     .map((w) => `${WidgetType[w.type]}(${w.source})${'frames' in w ? `×${w.frames.length}` : ''}`)
     .join(' ');
+
+const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
 
 const summary = (face: Face, bytes: Uint8Array) => {
   const [s0, a] = [styles(face)[0]!, aod(face)!];
@@ -161,7 +165,7 @@ function binOf(target: string): Uint8Array {
  * `.bin` → `dir`. A stock face keeps its corpus skeleton; anything else is copied in as its own
  * skeleton. Nothing is written until decompile succeeds, so a bad `.bin` leaves no half-made folder.
  */
-function cmdDecompile(bin: string, dir: string, stockId?: number) {
+function cmdDecompile(bin: string, dir: string, stockId?: number, startingFresh = false) {
   if (existsSync(join(dir, 'face.json')))
     throw new Usage(`${dir}/face.json exists; pick an empty folder`);
   const bytes = new Uint8Array(readFileSync(bin));
@@ -172,6 +176,10 @@ function cmdDecompile(bin: string, dir: string, stockId?: number) {
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
+  if (startingFresh && project.preview) {
+    assets.delete(project.preview);
+    delete project.preview;
+  }
   saveProject(dir, project, assets);
   if (!stock) copyFileSync(bin, join(dir, 'skeleton.bin'));
   const kinds: Record<string, number> = {};
@@ -204,8 +212,8 @@ function run(): number {
       if (/^\d+$/.test(from)) {
         const p = stockPath(Number(from));
         if (!existsSync(p)) throw new Error(`${p} not found (run \`bun run fetch-stock\`)`);
-        cmdDecompile(p, dir, Number(from));
-      } else cmdDecompile(from, dir);
+        cmdDecompile(p, dir, Number(from), true);
+      } else cmdDecompile(from, dir, undefined, true);
       return 0;
     }
     case 'decompile':
@@ -244,11 +252,14 @@ function run(): number {
         return errors ? 1 : 0;
       }
       const r = build(target);
+      const { style, aod: always } = summary(r.face, r.bytes);
       report(
-        { ok: true, errors: [], warnings: r.warnings },
-        [`${target}: ok (${r.bytes.length} bytes)`, ...r.warnings.map((w) => `warning: ${w}`)].join(
-          '\n'
-        )
+        { ok: true, errors: [], warnings: r.warnings, ...summary(r.face, r.bytes) },
+        [
+          `${target}: ok (${r.bytes.length} bytes)`,
+          `picture memory: style ${kib(style.pictureMemory)}, AOD ${kib(always.pictureMemory)} (limit 800 KiB each)`,
+          ...r.warnings.map((w) => `warning: ${w}`),
+        ].join('\n')
       );
       return 0;
     }

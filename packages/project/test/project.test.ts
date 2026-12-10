@@ -412,6 +412,9 @@ describe('CLI (bun fit3)', () => {
     const made = fit3('new', dir, '--json');
     expect(made.status).toBe(0);
     expect(JSON.parse(made.out)).toMatchObject({ faceId: 201, skeleton: 69 });
+    const started = JSON.parse(readFileSync(join(dir, 'face.json'), 'utf8'));
+    expect(started.preview).toBeUndefined();
+    expect(started.style[1]).toMatchObject({ kind: 'digit', format: 'rgb565' });
     expect(fit3('build', dir).status).toBe(0);
   });
 
