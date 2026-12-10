@@ -1,0 +1,40 @@
+name: Pages
+
+# Publishes main to GitHub Pages, at the root of the gh-pages branch; the pull request previews
+# live beside it in pr-preview/, which this leaves alone.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run --cwd apps/studio build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+
+      - uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: apps/studio/dist
+          branch: gh-pages
+          clean-exclude: pr-preview/
+          force: false

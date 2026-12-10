@@ -1,0 +1,34 @@
+name: CI
+
+# Lint, format, typecheck, the unit and browser tests, and the build. The browser tests drive the
+# Google Chrome the runner image ships; with no stock corpus here, the dev API fetches the stock
+# faces they compile onto from Samsung's store.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run check
