@@ -8,6 +8,7 @@
 
 import type { Project } from '@fit3/project';
 
+import { claimName } from './names.ts';
 import type { ReadFile } from './project.ts';
 
 /** Reads `path` (`/`-separated) under `root`. */
@@ -72,6 +73,7 @@ async function writeFaceJson(folder: FileSystemDirectoryHandle, project: Project
   await allowWriting(folder);
   await writeFile(folder, 'face.json', `${JSON.stringify(project, null, 2)}\n`);
 }
+
 /**
  * Writes `project` to the folder's `face.json` once the writes before it are done, so the last
  * project written is the one left in the file.
@@ -82,22 +84,10 @@ export function writeProject(folder: FileSystemDirectoryHandle, project: Project
   return write;
 }
 
-/**
- * `name`, or `name` with `-2`, `-3`… before its extension, whichever `taken` does not hold yet; it
- * joins `taken`.
- */
-export function claimName(taken: Set<string>, name: string): string {
-  const dot = name.lastIndexOf('.');
-  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-  let candidate = name;
-  for (let n = 2; taken.has(candidate); n++) candidate = `${stem}-${n}${extension}`;
-  taken.add(candidate);
-  return candidate;
-}
-
+/** The names of the files in `dir`, in lower case. */
 async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
   const names = new Set<string>();
-  for await (const name of dir.keys()) names.add(name);
+  for await (const name of dir.keys()) names.add(name.toLowerCase());
   return names;
 }
 

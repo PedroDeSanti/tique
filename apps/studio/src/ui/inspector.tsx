@@ -1,8 +1,8 @@
 import { DataSource, dataSourceName } from '@fit3/format';
-import { sourceId, type Element } from '@fit3/project';
+import { picturesOf, sourceId, type Element } from '@fit3/project';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 
-import { hasSource, isPlaced, picturesOf, type SourcedElement } from '@/lib/edit';
+import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 
 import {
   addPicture,
@@ -62,6 +62,13 @@ function CoordinateField({
   );
 }
 
+/** The files picked in `input`, emptying it so that picking the same file again is a change. */
+function takePickedFiles(input: HTMLInputElement): File[] {
+  const files = [...(input.files ?? [])];
+  input.value = '';
+  return files;
+}
+
 /** A button that asks for PNG files and hands over the ones picked. */
 function PngPicker({
   multiple = false,
@@ -82,8 +89,7 @@ function PngPicker({
         multiple={multiple}
         hidden
         onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = '';
+          const files = takePickedFiles(event.target);
           if (files.length > 0) onFiles(files);
         }}
       />

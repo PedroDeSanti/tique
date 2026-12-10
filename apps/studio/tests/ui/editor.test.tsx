@@ -80,7 +80,7 @@ describe('the editor', () => {
     await expect
       .poll(async () => (await savedProject(folder)).style[BATTERY])
       .toMatchObject({
-        source: 29,
+        source: 'Steps',
       });
 
     await screen.getByRole('button', { name: 'Remove' }).click();

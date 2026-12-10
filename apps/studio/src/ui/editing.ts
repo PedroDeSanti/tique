@@ -5,20 +5,20 @@
  */
 
 import { aod, errorMessage } from '@fit3/format';
-import type { Element } from '@fit3/project';
+import { picturesOf } from '@fit3/project';
 
 import {
-  appended,
   isPlaced,
   moved,
   removed,
   shownList,
+  withPicture,
   withPictures,
   withSource,
+  type ElementList,
   type Offset,
-  type Revision,
 } from '@/lib/edit';
-import { addAssets, claimName } from '@/lib/folder';
+import { addAssets } from '@/lib/folder';
 import type { ViewerState } from '@/lib/viewer-store';
 
 import { viewer } from './viewer';
@@ -42,36 +42,29 @@ export const canAddOrRemoveIn = (state: ViewerState) =>
 
 export const isStill = ({ dx, dy }: Offset) => dx === 0 && dy === 0;
 
-/** The project on screen and its face, or nothing when the face on screen is not a project. */
-function revisionOnScreen(): Revision | undefined {
-  const { loaded } = viewer.getState();
-  return loaded?.project ? { project: loaded.project, face: loaded.face } : undefined;
-}
-
-/** Makes `edit` of the project on screen and its selected element, if there is one. */
-function editSelected(edit: (revision: Revision, index: number) => Revision): void {
-  const s = viewer.getState();
-  const revision = revisionOnScreen();
-  const { selected } = s.view;
-  if (revision && selected !== undefined) s.edit(edit(revision, selected));
+/** The selected element: its list and index, while one is selected. */
+function selection(): { list: ElementList; index: number } | undefined {
+  const { selected } = viewer.getState().view;
+  return selected === undefined ? undefined : { list: listShown(), index: selected };
 }
 
 /** Moves the selected element by `offset`, as one edit. */
 export function moveSelected(offset: Offset): void {
-  if (isStill(offset)) return;
-  editSelected((revision, index) => moved(revision, listShown(), index, offset));
+  const at = selection();
+  if (at && !isStill(offset))
+    viewer.getState().edit((revision) => moved(revision, at.list, at.index, offset));
 }
 
-/** Removes the selected element from the style. */
 export function removeSelected(): void {
-  if (!canAddOrRemoveIn(viewer.getState())) return;
-  editSelected(removed);
-  viewer.getState().select(undefined);
+  const at = selection();
+  if (at && canAddOrRemoveIn(viewer.getState()))
+    viewer.getState().edit((revision) => removed(revision, at.index));
 }
 
-/** Makes the selected element draw from data source `source`. */
-export const setSelectedSource = (source: number) =>
-  editSelected((revision, index) => withSource(revision, listShown(), index, source));
+export function setSelectedSource(source: number): void {
+  const at = selection();
+  if (at) viewer.getState().edit((revision) => withSource(revision, at.list, at.index, source));
+}
 
 /** Copies `files` into the project folder's assets, reporting why when it cannot. */
 async function copiedAssets(files: readonly File[]): Promise<string[] | undefined> {
@@ -87,21 +80,34 @@ async function copiedAssets(files: readonly File[]): Promise<string[] | undefine
 
 const byFileName = (a: File, b: File) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
-/** Gives the selected element `files` as its pictures, in file-name order (frame 0 first). */
+/**
+ * Gives the selected element `files` as its pictures, in file-name order (frame 0 first). An element
+ * reusing a stock widget keeps its picture count, so a different count is refused before anything
+ * is copied.
+ */
 export async function replaceSelectedPictures(files: readonly File[]): Promise<void> {
-  const paths = await copiedAssets(files.toSorted(byFileName));
-  if (paths) editSelected((revision, index) => withPictures(revision, listShown(), index, paths));
+  const at = selection();
+  const { loaded, request, fail } = viewer.getState();
+  const element = at && loaded?.project?.[at.list][at.index];
+  if (!at || !element) return;
+  const count = picturesOf(element).length;
+  if (element.reuse !== undefined && files.length !== count) {
+    fail(request, [`${element.id} reuses a stock widget, so it needs exactly ${count} pictures`]);
+    return;
+  }
+  const [first, ...rest] = (await copiedAssets(files.toSorted(byFileName))) ?? [];
+  if (first !== undefined)
+    viewer
+      .getState()
+      .edit((revision) => withPictures(revision, at.list, at.index, [first, ...rest]));
 }
 
 /** Draws picture `file` on top of the style, at the panel's top-left corner, and selects it. */
 export async function addPicture(file: File): Promise<void> {
   const [path] = (await copiedAssets([file])) ?? [];
-  const revision = revisionOnScreen();
-  if (!path || !revision) return;
-  const ids = new Set(revision.project.style.map((element) => element.id));
-  const id = claimName(ids, file.name.replace(/\.[^.]*$/, ''));
-  const element: Element = { kind: 'image', id, x: 0, y: 0, image: path, format: 'rgb565a' };
   const s = viewer.getState();
-  s.edit(appended(revision, element));
-  s.select(revision.project.style.length);
+  if (path === undefined || !s.loaded?.project) return;
+  const index = s.loaded.project.style.length;
+  s.edit((revision) => withPicture(revision, path));
+  s.select(index);
 }

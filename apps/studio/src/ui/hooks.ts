@@ -149,7 +149,9 @@ export function useDevFontPack(): void {
 
 const isTyping = (event: KeyboardEvent) =>
   event.target instanceof Element &&
-  event.target.closest('input, textarea, [role="slider"], [contenteditable="true"]') !== null;
+  event.target.closest(
+    'input, textarea, [role="slider"], [role="listbox"], [contenteditable="true"]'
+  ) !== null;
 
 /** How far Shift with an arrow moves an element, in panel pixels. */
 const BIG_NUDGE = 10;

@@ -7,7 +7,9 @@
  */
 
 import { aod, styles, WidgetType, type Face, type Widget } from '@fit3/format';
-import type { Element, Project } from '@fit3/project';
+import { sourceOf, type Element, type Format, type Project } from '@fit3/project';
+
+import { claimName, stemOf } from './names.ts';
 
 /** The project's two element lists: style 0 and the always-on display. */
 export type ElementList = 'style' | 'aod';
@@ -49,13 +51,15 @@ function movedWidget(widget: Widget, { dx, dy }: Offset): Widget {
   return 'x' in widget ? { ...widget, x: widget.x + dx, y: widget.y + dy } : widget;
 }
 
+const styleOf = (face: Face, list: ElementList) => (list === 'aod' ? aod(face) : styles(face)[0]);
+
 /** `face` with the widgets of `list`'s style replaced by what `change` makes of them. */
 function rewidgeted(
   face: Face,
   list: ElementList,
   change: (widgets: readonly Widget[]) => Widget[]
 ): Face {
-  const style = list === 'aod' ? aod(face) : styles(face)[0];
+  const style = styleOf(face, list);
   if (!style) return face;
   const restyled = { ...style, widgets: change(style.widgets) };
   return { ...face, entries: face.entries.map((entry) => (entry === style ? restyled : entry)) };
@@ -63,7 +67,7 @@ function rewidgeted(
 
 /** `face` with the widget at `index` of `list`'s style moved by `offset`. */
 export function movedFace(face: Face, list: ElementList, index: number, offset: Offset): Face {
-  const widget = (list === 'aod' ? aod(face) : styles(face)[0])?.widgets[index];
+  const widget = styleOf(face, list)?.widgets[index];
   if (!widget) return face;
   return rewidgeted(face, list, (widgets) => widgets.with(index, movedWidget(widget, offset)));
 }
@@ -118,37 +122,44 @@ function changed(
 /** The elements that draw what a data source says: digits, sprites, text and rules. */
 export type SourcedElement = Extract<Element, { kind: 'digit' | 'sprite' | 'text' | 'rule' }>;
 
-const SOURCED_KINDS: ReadonlySet<Element['kind']> = new Set(['digit', 'sprite', 'text', 'rule']);
-
 export const hasSource = (element: Element): element is SourcedElement =>
-  SOURCED_KINDS.has(element.kind);
+  element.kind !== 'image' && 'source' in element;
 
 /** `revision` with the element at `index` of `list` drawing from data source `source`. */
 export const withSource = (revision: Revision, list: ElementList, index: number, source: number) =>
   changed(revision, list, index, (element) =>
-    hasSource(element) ? { ...element, source } : element
+    hasSource(element) ? { ...element, source: sourceOf(source) } : element
   );
-
-/** The `assets/` paths of an element's pictures: none for text, rules and kept widgets. */
-export function picturesOf(element: Element): readonly string[] {
-  if (element.kind === 'image') return [element.image];
-  return 'images' in element ? element.images : [];
-}
 
 /** `revision` with the pictures of the element at `index` of `list` replaced by `paths`. */
 export const withPictures = (
   revision: Revision,
   list: ElementList,
   index: number,
-  paths: readonly string[]
+  paths: readonly [string, ...string[]]
 ) =>
   changed(revision, list, index, (element) => {
-    if (element.kind === 'image') return { ...element, image: paths[0] ?? element.image };
+    if (element.kind === 'image') return { ...element, image: paths[0] };
     return 'images' in element ? { ...element, images: [...paths] } : element;
   });
 
-/** `revision` with `element` drawn on top of the style; the face catches up on recompile. */
-export const appended = (revision: Revision, element: Element): Revision => ({
-  ...revision,
-  project: { ...revision.project, style: [...revision.project.style, element] },
-});
+/** Pictures added to a face keep their transparency. */
+const ADDED_PICTURE_FORMAT: Format = 'rgb565a';
+
+/**
+ * `revision` with picture `path` drawn on top of the style, at the panel's top-left corner, as a new
+ * element named after it; the face catches up on recompile.
+ */
+export function withPicture(revision: Revision, path: string): Revision {
+  const { style } = revision.project;
+  const ids = new Set(style.map((element) => element.id.toLowerCase()));
+  const element: Element = {
+    kind: 'image',
+    id: claimName(ids, stemOf(path)),
+    x: 0,
+    y: 0,
+    image: path,
+    format: ADDED_PICTURE_FORMAT,
+  };
+  return { ...revision, project: { ...revision.project, style: [...style, element] } };
+}

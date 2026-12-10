@@ -4,16 +4,16 @@ import { describe, expect, test } from 'vitest';
 import { styles } from '@fit3/format';
 
 import {
-  appended,
   moved,
   movedFace,
   removed,
   sameProject,
+  withPicture,
   withPictures,
   withSource,
   type Revision,
 } from '@/lib/edit';
-import { claimName } from '@/lib/folder';
+import { claimName } from '@/lib/names';
 import { loadProject } from '@/lib/project';
 import { createViewerStore, type Loaded } from '@/lib/viewer-store';
 
@@ -63,7 +63,7 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     const step = () => {
       const { loaded } = store.getState();
       if (!loaded) throw new Error('nothing loaded');
-      store.getState().edit(moved(revisionOf(loaded), 'style', HOUR_TENS, { dx: 1, dy: 0 }));
+      store.getState().edit((revision) => moved(revision, 'style', HOUR_TENS, { dx: 1, dy: 0 }));
     };
     const x = () => store.getState().loaded?.project?.style[HOUR_TENS];
 
@@ -93,7 +93,7 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     const store = createViewerStore();
     const first = await phosphor();
     store.getState().show(store.getState().begin(), first);
-    store.getState().edit(moved(revisionOf(first), 'style', HOUR_TENS, { dx: 1, dy: 0 }));
+    store.getState().edit((revision) => moved(revision, 'style', HOUR_TENS, { dx: 1, dy: 0 }));
     store.getState().saveFailed(store.getState().request, ['saving: denied']);
 
     expect(store.getState().problems).toEqual(['saving: denied']);
@@ -121,23 +121,30 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
     const sourced = withSource(before, 'style', BATTERY, 29);
     const pictured = withPictures(before, 'style', 0, ['new-bg.png']);
 
-    expect(sourced.project.style[BATTERY]).toMatchObject({ source: 29 });
+    expect(sourced.project.style[BATTERY]).toMatchObject({ source: 'Steps' });
     expect(sourced.face).toBe(before.face);
     expect(pictured.project.style[0]).toMatchObject({ image: 'new-bg.png' });
     expect(withSource(before, 'style', 0, 29).project.style[0]).not.toHaveProperty('source');
   });
 
-  test('appends a new element on top of the style', async () => {
+  test('adds a picture on top of the style under an id of its own', async () => {
     const before = revisionOf(await phosphor());
-    const label = { kind: 'image', id: 'label', x: 0, y: 0, image: 'label.png' } as const;
-    expect(appended(before, label).project.style.at(-1)).toEqual(label);
+    const after = withPicture(before, 'BG.png');
+    expect(after.project.style.at(-1)).toEqual({
+      kind: 'image',
+      id: 'BG-2',
+      x: 0,
+      y: 0,
+      image: 'BG.png',
+      format: 'rgb565a',
+    });
   });
 });
 
 describe('claiming a free name', () => {
   test('numbers a taken name before its extension and keeps what it gave', () => {
     const taken = new Set(['bg.png', 'bg-2.png', 'battery']);
-    expect(claimName(taken, 'bg.png')).toBe('bg-3.png');
+    expect(claimName(taken, 'BG.png')).toBe('BG-3.png');
     expect(claimName(taken, 'bg.png')).toBe('bg-4.png');
     expect(claimName(taken, 'battery')).toBe('battery-2');
     expect(claimName(taken, 'new.png')).toBe('new.png');

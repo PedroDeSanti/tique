@@ -115,8 +115,11 @@ export interface ViewerState {
   readonly setFonts: (fonts: Fonts) => void;
   /** Select the layer at `index` of the shown style, or none. */
   readonly select: (index: number | undefined) => void;
-  /** Show `revision` as the project's new state; the one it replaces can be undone. */
-  readonly edit: (revision: Revision) => void;
+  /**
+   * Show what `change` makes of the project on screen as its new state; the one it replaces can be
+   * undone. A change that gives back the same revision is no edit.
+   */
+  readonly edit: (change: (current: Revision) => Revision) => void;
   readonly undo: () => void;
   readonly redo: () => void;
   /** The folder now holds `project`: nothing is left to save unless the project changed since. */
@@ -136,6 +139,19 @@ const MAX_UNDO = 200;
 
 const revisionOf = (loaded: Loaded | undefined): Revision | undefined =>
   loaded?.project ? { project: loaded.project, face: loaded.face } : undefined;
+
+const sameLayers = (a: Revision, b: Revision) =>
+  a.project.style.length === b.project.style.length &&
+  a.project.aod.length === b.project.aod.length;
+
+/**
+ * `view` once the project goes from `from` to `to`: what it holds by layer index starts over when
+ * the layers were added or removed, since the indices no longer name the same layers.
+ */
+const viewAcross = (view: View, from: Revision, to: Revision): View =>
+  sameLayers(from, to)
+    ? view
+    : { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED };
 
 /**
  * Whether a recompile of the folder is older than the project on screen: one of the edits written
@@ -241,15 +257,17 @@ export function createViewerStore(): StoreApi<ViewerState> {
     },
     setFonts: (fonts) => set({ fonts }),
     select: (selected) => get().setView({ selected, drag: undefined }),
-    edit: (revision) => {
-      const { loaded, history } = get();
+    edit: (change) => {
+      const { loaded, history, view } = get();
       const current = revisionOf(loaded);
       if (!loaded || !current) return;
+      const next = change(current);
+      if (next === current) return;
       set({
-        loaded: { ...loaded, ...revision },
+        loaded: { ...loaded, ...next },
         history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
         unsaved: true,
-        view: { ...get().view, drag: undefined },
+        view: { ...viewAcross(view, current, next), drag: undefined },
       });
     },
     undo: () => {
@@ -259,6 +277,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       if (!loaded || !current || !previous) return;
       set({
         loaded: { ...loaded, ...previous },
+        view: viewAcross(get().view, current, previous),
         history: { past: history.past.slice(0, -1), future: [current, ...history.future] },
         unsaved: true,
       });
@@ -270,6 +289,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       if (!loaded || !current || !next) return;
       set({
         loaded: { ...loaded, ...next },
+        view: viewAcross(get().view, current, next),
         history: { past: [...history.past, current], future },
         unsaved: true,
       });
