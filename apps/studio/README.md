@@ -5,7 +5,7 @@ next.
 
 ```sh
 bun run dev            # http://localhost:5317 (from the repo root: bun run dev)
-bun run dev:tailnet    # the same, on 100.112.153.75 only
+bun run dev --host <ip> # the same, listening on one address, e.g. a private network's
 bun run check          # lint, format, typecheck, unit + browser tests, build
 bun scripts/screenshots.ts <dir>   # screenshots of the running dev server
 ```
