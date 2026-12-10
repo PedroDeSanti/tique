@@ -76,4 +76,17 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     expect(store.getState().unsaved).toBe(false);
     expect(sameProject(store.getState().loaded?.project, current)).toBe(true);
   });
+
+  test('takes edits made elsewhere again after a save fails', async () => {
+    const store = createViewerStore();
+    const first = await phosphor();
+    store.getState().show(store.getState().begin(), first);
+    store.getState().edit(moved(revisionOf(first), 'style', HOUR_TENS, { dx: 1, dy: 0 }));
+    store.getState().saveFailed(store.getState().request, ['saving: denied']);
+
+    expect(store.getState().problems).toEqual(['saving: denied']);
+    const elsewhere = moved(revisionOf(first), 'style', HOUR_TENS, { dx: 0, dy: 5 });
+    store.getState().reload(store.getState().request, { ...first, ...elsewhere });
+    expect(store.getState().loaded?.project?.style[HOUR_TENS]).toMatchObject({ x: 0, y: 39 });
+  });
 });

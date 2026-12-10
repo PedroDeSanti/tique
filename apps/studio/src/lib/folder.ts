@@ -45,21 +45,28 @@ export async function folderSignature(
   return lines.toSorted().join('\n');
 }
 
-/** Each write waits for the one before, so the last project written is the one left in the file. */
-let lastWrite: Promise<void> = Promise.resolve();
+let queuedWrites: Promise<void> = Promise.resolve();
 
 async function writeFaceJson(folder: FileSystemDirectoryHandle, project: Project): Promise<void> {
   const permission = (await folder.requestPermission?.({ mode: 'readwrite' })) ?? 'granted';
   if (permission !== 'granted')
     throw new Error(`the browser did not allow writing to ${folder.name}`);
   const file = await (await folder.getFileHandle('face.json')).createWritable();
-  await file.write(`${JSON.stringify(project, null, 2)}\n`);
-  await file.close();
+  try {
+    await file.write(`${JSON.stringify(project, null, 2)}\n`);
+    await file.close();
+  } catch (e) {
+    await file.abort();
+    throw e;
+  }
 }
 
-/** Writes `project` to the folder's `face.json`, asking once for permission to write to it. */
+/**
+ * Writes `project` to the folder's `face.json` once the writes before it are done, so the last
+ * project written is the one left in the file.
+ */
 export function writeProject(folder: FileSystemDirectoryHandle, project: Project): Promise<void> {
-  const write = lastWrite.then(() => writeFaceJson(folder, project));
-  lastWrite = write.catch(() => undefined);
+  const write = queuedWrites.then(() => writeFaceJson(folder, project));
+  queuedWrites = write.catch(() => undefined);
   return write;
 }

@@ -1,12 +1,15 @@
 import { isPlaced } from '@/lib/edit';
 import { useState, type KeyboardEvent } from 'react';
 
-import { listShown, moveSelected } from './editing';
+import { listShownIn, moveSelected } from './editing';
 import { ArrowClockwise, ArrowCounterClockwise } from './icons';
 import { IslandButton, PanelHeading } from './island';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { useViewer, viewer } from './viewer';
+
+/** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
+const isCoordinate = (n: number) => Number.isInteger(n) && n >= -32_768 && n <= 32_767;
 
 /** A coordinate typed in: committed on Enter or on leaving the field, reset on Escape. */
 function CoordinateField({
@@ -21,11 +24,10 @@ function CoordinateField({
   const [draft, setDraft] = useState(String(value));
   const commit = () => {
     const typed = Number(draft);
-    if (draft.trim() !== '' && Number.isInteger(typed)) onCommit(typed);
+    if (draft.trim() !== '' && isCoordinate(typed)) onCommit(typed);
     else setDraft(String(value));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    event.stopPropagation();
     if (event.key === 'Enter') event.currentTarget.blur();
     if (event.key === 'Escape') setDraft(String(value));
   };
@@ -77,8 +79,9 @@ function HistoryButtons() {
 export function Inspector() {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
+  const list = useViewer(listShownIn);
   if (!project) return null;
-  const element = selected === undefined ? undefined : project[listShown()][selected];
+  const element = selected === undefined ? undefined : project[list][selected];
   const placed = element && isPlaced(element) ? element : undefined;
   return (
     <section aria-label="Element" className="flex flex-none flex-col border-t">

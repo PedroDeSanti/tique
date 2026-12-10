@@ -121,6 +121,8 @@ export interface ViewerState {
   readonly redo: () => void;
   /** The folder now holds `project`: nothing is left to save unless the project changed since. */
   readonly saved: (project: Project) => void;
+  /** Writing the edits failed: show why, and take the folder's recompiles again. */
+  readonly saveFailed: (request: number, problems: readonly string[]) => void;
 }
 
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
@@ -200,7 +202,12 @@ export function createViewerStore(): StoreApi<ViewerState> {
         loaded,
         busy: false,
         problems: [],
-        view: { ...get().view, hoverLayer: undefined, drag: undefined },
+        view: {
+          ...get().view,
+          hoverLayer: undefined,
+          drag: undefined,
+          ...(changedElsewhere ? NOTHING_SELECTED : {}),
+        },
         ...(changedElsewhere ? { history: NO_HISTORY } : {}),
       });
     },
@@ -269,6 +276,10 @@ export function createViewerStore(): StoreApi<ViewerState> {
     },
     saved: (project) => {
       if (sameProject(project, get().loaded?.project)) set({ unsaved: false });
+    },
+    saveFailed: (request, problems) => {
+      set({ unsaved: false });
+      get().fail(request, problems);
     },
   }));
 }

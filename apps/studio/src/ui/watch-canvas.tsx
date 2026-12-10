@@ -25,7 +25,7 @@ const reportPixel = (pixel: { x: number; y: number } | undefined) =>
  * store; pressing it selects the layer under the pointer, among the rendered `boxes`, and drags it.
  */
 export function WatchCanvas({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
-  const drag = useElementDrag(boxes);
+  const { onPointerMove: dragTo, ...pressHandlers } = useElementDrag(boxes);
   return (
     <div
       className="shadow-slab"
@@ -50,10 +50,10 @@ export function WatchCanvas({ boxes }: { readonly boxes: readonly (Area | null)[
             width: PANEL_WIDTH,
             height: PANEL_HEIGHT,
           }}
-          {...drag}
+          {...pressHandlers}
           onPointerMove={(event) => {
             reportPixel(pixelUnder(event));
-            drag.onPointerMove(event);
+            dragTo(event);
           }}
           onPointerLeave={() => reportPixel(undefined)}
         />

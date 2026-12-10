@@ -118,7 +118,8 @@ export function useWriteBack(): void {
     if (!unsaved || source?.kind !== 'project' || !project) return;
     writeProject(source.handle, project).then(
       () => viewer.getState().saved(project),
-      (e: unknown) => viewer.getState().fail(request, [`saving ${source.name}: ${errorMessage(e)}`])
+      (e: unknown) =>
+        viewer.getState().saveFailed(request, [`saving ${source.name}: ${errorMessage(e)}`])
     );
   }, [unsaved, loaded, request]);
 }
@@ -178,10 +179,13 @@ function historyAction(event: KeyboardEvent): (() => void) | undefined {
   return key === 'y' ? s.redo : undefined;
 }
 
-/** What a key does to the viewer, or `false` when it does nothing. */
-function keyAction(key: string, viewport: ViewportControls): (() => void) | false {
+/** What a key does to the viewer, or `false` when it does nothing; Space plays on its release. */
+function keyAction(key: string, shift: boolean, viewport: ViewportControls): (() => void) | false {
   const s = viewer.getState();
+  const nudge = nudgeFor(key, shift);
+  if (nudge) return () => moveSelected(nudge);
   const actions: Record<string, () => void> = {
+    ' ': () => undefined,
     arrowright: () => stepFrames(1),
     arrowleft: () => stepFrames(-1),
     escape: () => s.select(undefined),
@@ -244,13 +248,7 @@ export function useShortcuts(viewport: ViewportControls): void {
         return;
       }
       if (ignored(event)) return;
-      const key = event.key.toLowerCase();
-      const nudge = nudgeFor(key, event.shiftKey);
-      const action = nudge
-        ? () => moveSelected(nudge)
-        : key === ' '
-          ? () => undefined
-          : keyAction(key, viewport);
+      const action = keyAction(event.key.toLowerCase(), event.shiftKey, viewport);
       if (!action) return;
       event.preventDefault();
       action();
