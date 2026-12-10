@@ -8,6 +8,9 @@ import { viewer } from '@/ui/viewer';
 
 import { openPhosphor } from './phosphor';
 
+/** The export recompiles the project, which takes seconds on a slow CI runner. */
+const EXPORT_RECOMPILE_MS = 15_000;
+
 const ZIP_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
 
 const holds = (bytes: Uint8Array, text: string) => new TextDecoder().decode(bytes).includes(text);
@@ -50,6 +53,8 @@ describe('exporting a project', () => {
 
     await screen.getByRole('button', { name: 'Export' }).click();
     await screen.getByRole('menuitem', { name: 'FitFace ZIP' }).click();
-    await expect.poll(() => downloads).toEqual(['phosphor-download-fitface.zip']);
+    await expect
+      .poll(() => downloads, { timeout: EXPORT_RECOMPILE_MS })
+      .toEqual(['phosphor-download-fitface.zip']);
   });
 });

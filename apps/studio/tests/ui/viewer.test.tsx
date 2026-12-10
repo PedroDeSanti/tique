@@ -15,6 +15,9 @@ const donutFrame = () => Math.floor(viewer.getState().preview.elapsedMs / DONUT_
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** How long the first animation frames after opening a face may catch up on the time the load took. */
+const STEADY_AFTER_LOAD_MS = 500;
+
 afterEach(() => {
   viewer.getState().setPreview({ aod: false, playing: true, elapsedMs: 0 });
 });
@@ -42,8 +45,9 @@ describe('the viewer', () => {
     await openPhosphor('phosphor-fps');
     await expect.element(screen.getByTestId('frame')).toHaveTextContent('12 fps');
 
+    await pause(STEADY_AFTER_LOAD_MS);
     const [startFrame, startedAt] = [donutFrame(), performance.now()];
-    await pause(1500);
+    await pause(3000);
     const framesPerSecond = (donutFrame() - startFrame) / ((performance.now() - startedAt) / 1000);
     expect(framesPerSecond).toBeGreaterThan(10);
     expect(framesPerSecond).toBeLessThan(13.5);
