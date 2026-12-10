@@ -8,11 +8,10 @@
 
 import { errorMessage } from '@fit3/format';
 
-/** The archive's base URL; the browser tests set it empty to stay on the local dev server. */
 const ARCHIVE: string =
   import.meta.env.VITE_FIT3_ARCHIVE ?? 'https://pedrodesanti.github.io/fit3-archive';
 
-/** Where a file of the archive, such as `stock/catalogue.json`, can be fetched, in order. */
+/** The URLs to try for `archived`, in order: the archive mirror, then `/api/<devApi>` in dev. */
 export function sourcesOf(archived: string, devApi: string): string[] {
   return [
     ...(ARCHIVE ? [`${ARCHIVE}/${archived}`] : []),
@@ -20,16 +19,25 @@ export function sourcesOf(archived: string, devApi: string): string[] {
   ];
 }
 
+/** A failed response's plain-text body, such as the dev server's reasons; not an HTML error page. */
+async function plainReason(res: Response): Promise<string> {
+  return res.headers.get('content-type')?.startsWith('text/plain') ? res.text() : '';
+}
+
 /** The first of `urls` that answers, or an error naming why each one did not. */
-export async function fetchFirst(
+export function fetchFirst(urls: readonly string[]): Promise<Response> {
+  return firstAnswer(urls, []);
+}
+
+async function firstAnswer(
   urls: readonly string[],
-  failures: string[] = []
+  failures: readonly string[]
 ): Promise<Response> {
   const [url, ...rest] = urls;
   if (url === undefined) throw new Error(failures.join('; ') || 'no source to fetch from');
   const answer = await fetch(url).then(
-    async (res) => (res.ok ? res : `${url}: ${(await res.text()) || `HTTP ${res.status}`}`),
+    async (res) => (res.ok ? res : `${url}: ${(await plainReason(res)) || `HTTP ${res.status}`}`),
     (e: unknown) => `${url}: ${errorMessage(e)}`
   );
-  return answer instanceof Response ? answer : fetchFirst(rest, [...failures, answer]);
+  return answer instanceof Response ? answer : firstAnswer(rest, [...failures, answer]);
 }

@@ -10,6 +10,9 @@ import { repoDevApi } from './server/dev-api.ts';
 
 const REPO_ROOT = join(import.meta.dirname, '../..');
 
+/** Keeps the browser tests on the local dev server, away from the fit3-archive mirror. */
+const SKIP_ARCHIVE = { VITE_FIT3_ARCHIVE: '' };
+
 /**
  * The browser tests run in the installed Google Chrome: Playwright's own Chromium build crashes the
  * page when a folder handle is stored in IndexedDB, which the viewer does to reopen the last face.
@@ -45,7 +48,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: ['tests/**/*.test.tsx'],
-          env: { VITE_FIT3_ARCHIVE: '' },
+          env: SKIP_ARCHIVE,
           testTimeout: 60_000,
           browser: {
             enabled: true,

@@ -32,4 +32,32 @@ describe('fetching from the first source that has it', () => {
     stubFetch({ archive: new Error('offline'), dev: new Response('', { status: 502 }) });
     await expect(fetchFirst(['archive', 'dev'])).rejects.toThrow('archive: offline; dev: HTTP 502');
   });
+
+  test('names a plain-text reason, not an html error page', async () => {
+    stubFetch({
+      archive: new Response('<html>404</html>', {
+        status: 404,
+        headers: { 'content-type': 'text/html' },
+      }),
+      dev: new Response('no font pack', { status: 404, headers: { 'content-type': 'text/plain' } }),
+    });
+    await expect(fetchFirst(['archive', 'dev'])).rejects.toThrow(
+      'archive: HTTP 404; dev: no font pack'
+    );
+  });
+});
+
+describe('where a stock face is fetched from', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('the archive mirror first, then the dev server', async () => {
+    vi.stubEnv('VITE_FIT3_ARCHIVE', 'https://mirror');
+    vi.resetModules();
+    const asked = stubFetch({});
+    const { fetchStock } = await import('@/lib/stock');
+    await expect(fetchStock(69)).rejects.toThrow('/api/stock/69: offline');
+    expect(asked).toEqual(['https://mirror/stock/SM-R390_00069_256x402.bin', '/api/stock/69']);
+  });
 });
