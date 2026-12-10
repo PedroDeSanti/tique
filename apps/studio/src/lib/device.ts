@@ -27,10 +27,10 @@ const BODY_MARGIN = { side: 34, top: 34, bottom: 60 } as const;
 const PANEL_CORNER_RADIUS = 35;
 
 /**
- * The radius of the body's outer corners: concentric with the panel's corners across the top
- * margin, which also follows the strapless photo's corners better than the 60 px fitted by eye.
+ * The radius of the body's outer corners, fitted by eye on the strapless photo with the margins.
+ * Samsung publishes no radius, and one concentric with the panel's, 69 px, sits outside the photo's.
  */
-const BODY_RADIUS = PANEL_CORNER_RADIUS + BODY_MARGIN.top;
+const BODY_RADIUS = 60;
 
 /** Pixels per inch of the panel. */
 export const PANEL_PPI = 302;
