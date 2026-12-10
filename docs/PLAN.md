@@ -27,9 +27,10 @@ The goal is a static web editor and viewer for Galaxy Fit3 (SM-R390) watch faces
   - `tools/emu` (the AZA3 firmware under Unicorn) is the ground truth.
   - The in-browser renderer is our own TS code, kept honest by golden tests against emulator renders.
   - ROM font glyphs are extracted locally from the user's firmware and gitignored, never committed or published.
-- **Licensing**:
-  - Samsung stock faces, firmware and fonts are never committed or bundled.
-  - Stock faces are fetched at runtime: through the dev-server proxy in v1, and a Worker later.
+- **Samsung's files** (decided 2026-12-10, for preservation):
+  - Stock faces, the firmware and its font pack are never committed to this repository or bundled into the app.
+  - They are preserved in a separate public archive, [fit3-archive](https://github.com/PedroDeSanti/fit3-archive), served with open CORS on its own Pages, updated weekly from Samsung's store and copied to the Internet Archive. If Samsung drops the Fit3, the app keeps working.
+  - The app fetches them in order: the archive, then the dev server (the local corpus or Samsung's store), then a file the user picks.
 
 ## Packages
 
