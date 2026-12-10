@@ -17,6 +17,7 @@ import {
   errorMessage,
   parse,
   pictureMemory,
+  PICTURE_MEMORY_WARN_BYTES,
   setting,
   styles,
   validate,
@@ -27,7 +28,8 @@ import {
   type RgbaImage,
   type StyleEntry,
 } from '../packages/format/src/index.ts';
-import { loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
+import { encodePng, loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
+import { ARCHIVE } from '../packages/project/node/stock.ts';
 import {
   compile,
   CompileError,
@@ -35,7 +37,7 @@ import {
   decompile,
   fitfaceZip,
 } from '../packages/project/src/index.ts';
-import { render, type FontPack } from '../packages/render/src/index.ts';
+import { asFontPack, render, type FontPack } from '../packages/render/src/index.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const EMU = join(ROOT, 'tools/emu/emu-render');
@@ -43,7 +45,8 @@ const EMU = join(ROOT, 'tools/emu/emu-render');
 const HELP = `fit3 <command> [options]   (add --json for machine-readable output)
 
   new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME]
-                       start a project; default --from 69 (stock "Bold digital", proven skeleton)
+                       start a project; default --from 69 (stock "Bold digital", proven skeleton).
+                       The source's thumbnail is left out, so build renders one from the face
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
   build <dir> [-o out.bin] [--allow-big-memory]
@@ -51,8 +54,11 @@ const HELP = `fit3 <command> [options]   (add --json for machine-readable output
                        per style/AOD is refused unless --allow-big-memory (also for validate/export/emu)
   validate <dir|bin>             schema + compile checks for a project, §10–§12 checks for a .bin
   export <dir> --zip|--bin [-o path]   FitFace import ZIP or the bare .bin
-  emu <dir|bin> -o out.png [--time 10:08 --date 2026-12-09 --hr 72 --steps 4321 --battery 69 --aod --anim-frame N]
-                       render with the watch firmware (tools/emu, ~10 s)
+  render <dir|bin> -o out.png [--time HH:MM --date YYYY-MM-DD --hr N --steps N --battery N --aod --anim-frame N]
+                       render with @fit3/render and the ROM fonts (instant; what the app shows).
+                       Defaults: 10:08 on 2023-12-28 (a Thursday), hr 89, steps 3457, battery 75
+  emu <dir|bin> -o out.png [same flags as render]
+                       render with the watch firmware (tools/emu, ~10 s): the ground truth
 
 Exit status: 0 ok, 1 the face or project has errors, 2 bad usage.`;
 
@@ -92,6 +98,19 @@ const describe = (s: StyleEntry) =>
     .map((w) => `${WidgetType[w.type]}(${w.source})${'frames' in w ? `×${w.frames.length}` : ''}`)
     .join(' ');
 
+const SCENE_FLAGS = ['time', 'date', 'hr', 'steps', 'battery', 'anim-frame'] as const;
+
+/** `--name N` as `{ [key]: N }`, nothing when absent; a non-number is a usage error. */
+function numberFlag(name: 'hr' | 'steps' | 'battery' | 'anim-frame', key: string = name) {
+  const text = opt[name];
+  if (text === undefined) return {};
+  const value = Number(text);
+  if (!Number.isFinite(value)) throw new Usage(`--${name} must be a number, got ${text}`);
+  return { [key]: value };
+}
+
+const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
+
 const summary = (face: Face, bytes: Uint8Array) => {
   const [s0, a] = [styles(face)[0]!, aod(face)!];
   return {
@@ -112,13 +131,28 @@ const summary = (face: Face, bytes: Uint8Array) => {
   };
 };
 
-/** The picker thumbnail when the project has none: @fit3/render at 10:08, with the local font pack if extracted. */
-const FONTPACK = join(ROOT, 'packages/render/data/fontpack.json');
-const renderPreview = (face: Face): RgbaImage => {
-  if (!existsSync(FONTPACK)) return toImage(render(face).rgba);
-  const fonts: FontPack = JSON.parse(readFileSync(FONTPACK, 'utf8'));
-  return toImage(render(face, { fonts }).rgba);
-};
+const FONTPACK_PATH = join(ROOT, 'packages/render/data/fontpack.json');
+const COMMANDS_WITHOUT_RENDERING = new Set([undefined, 'help', 'new', 'decompile']);
+
+/** The ROM fonts, downloaded from the fit3-archive mirror the first time; without them text renders approximately. */
+async function romFontPack(): Promise<FontPack | undefined> {
+  if (existsSync(FONTPACK_PATH)) return asFontPack(JSON.parse(readFileSync(FONTPACK_PATH, 'utf8')));
+  const res = await fetch(`${ARCHIVE}/fonts/fontpack.json`).catch(() => undefined);
+  if (!res?.ok) {
+    console.error('warning: no ROM font pack; text renders approximately');
+    return undefined;
+  }
+  const text = await res.text();
+  const pack = asFontPack(JSON.parse(text));
+  mkdirSync(dirname(FONTPACK_PATH), { recursive: true });
+  writeFileSync(FONTPACK_PATH, text);
+  return pack;
+}
+
+const fonts = COMMANDS_WITHOUT_RENDERING.has(cmd) ? undefined : await romFontPack();
+const withFonts = fonts ? { fonts } : {};
+
+const fallbackThumbnail = (face: Face): RgbaImage => toImage(render(face, withFonts).rgba);
 const toImage = (data: Uint8ClampedArray): RgbaImage => ({
   width: PANEL_WIDTH,
   height: PANEL_HEIGHT,
@@ -130,7 +164,7 @@ function build(dir: string) {
   return {
     ...p,
     ...compile(p.project, p.assets, p.skeleton, {
-      renderPreview,
+      renderPreview: fallbackThumbnail,
       allowBigMemory: opt['allow-big-memory'] === true,
     }),
   };
@@ -145,17 +179,25 @@ function binOf(target: string): Uint8Array {
  * `.bin` → `dir`. A stock face keeps its corpus skeleton; anything else is copied in as its own
  * skeleton. Nothing is written until decompile succeeds, so a bad `.bin` leaves no half-made folder.
  */
-function cmdDecompile(bin: string, dir: string, stockId?: number) {
+function cmdDecompile(
+  bin: string,
+  dir: string,
+  { stockId, withoutPreview = false }: { stockId?: number; withoutPreview?: boolean } = {}
+) {
   if (existsSync(join(dir, 'face.json')))
     throw new Usage(`${dir}/face.json exists; pick an empty folder`);
   const bytes = new Uint8Array(readFileSync(bin));
   const id = stockId ?? Number(setting(parse(bytes))?.faceId);
   const stock = existsSync(stockPath(id)) && Buffer.from(readFileSync(stockPath(id))).equals(bytes);
-  const { project, assets } = decompile(bytes, {
+  const decompiled = decompile(bytes, {
     skeleton: stock ? id : 'skeleton.bin',
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
+  const { preview, ...withoutThumbnail } = decompiled.project;
+  const project = withoutPreview ? withoutThumbnail : decompiled.project;
+  const assets = decompiled.assets;
+  if (withoutPreview && preview) assets.delete(preview);
   saveProject(dir, project, assets);
   if (!stock) copyFileSync(bin, join(dir, 'skeleton.bin'));
   const kinds: Record<string, number> = {};
@@ -185,11 +227,11 @@ function run(): number {
     case 'new': {
       const dir = need(args[0], '<dir>');
       const from = opt.from ?? '69';
-      if (/^\d+$/.test(from)) {
-        const p = stockPath(Number(from));
-        if (!existsSync(p)) throw new Error(`${p} not found (run \`bun run fetch-stock\`)`);
-        cmdDecompile(p, dir, Number(from));
-      } else cmdDecompile(from, dir);
+      const stockId = /^\d+$/.test(from) ? Number(from) : undefined;
+      const bin = stockId === undefined ? from : stockPath(stockId);
+      if (stockId !== undefined && !existsSync(bin))
+        throw new Error(`${bin} not found (run \`bun run fetch-stock\`)`);
+      cmdDecompile(bin, dir, { stockId, withoutPreview: true });
       return 0;
     }
     case 'decompile':
@@ -228,11 +270,14 @@ function run(): number {
         return errors ? 1 : 0;
       }
       const r = build(target);
+      const s = summary(r.face, r.bytes);
       report(
-        { ok: true, errors: [], warnings: r.warnings },
-        [`${target}: ok (${r.bytes.length} bytes)`, ...r.warnings.map((w) => `warning: ${w}`)].join(
-          '\n'
-        )
+        { ok: true, errors: [], warnings: r.warnings, ...s },
+        [
+          `${target}: ok (${r.bytes.length} bytes)`,
+          `picture memory: style ${kib(s.style.pictureMemory)}, AOD ${kib(s.aod.pictureMemory)} (limit ${kib(PICTURE_MEMORY_WARN_BYTES)} each)`,
+          ...r.warnings.map((w) => `warning: ${w}`),
+        ].join('\n')
       );
       return 0;
     }
@@ -259,6 +304,21 @@ function run(): number {
       );
       return 0;
     }
+    case 'render': {
+      const target = need(args[0], '<dir|bin>');
+      const out = need(opt.out, '-o out.png');
+      const { rgba } = render(parse(binOf(target)), {
+        ...withFonts,
+        ...(opt.time ? { time: opt.time } : {}),
+        ...(opt.date ? { date: opt.date } : {}),
+        ...numberFlag('anim-frame', 'animFrame'),
+        aod: opt.aod === true,
+        values: { ...numberFlag('hr'), ...numberFlag('steps'), ...numberFlag('battery') },
+      });
+      writeFileSync(out, encodePng(toImage(rgba)));
+      report({ ok: true, out, exactFonts: fonts !== undefined }, out);
+      return 0;
+    }
     case 'emu': {
       const target = need(args[0], '<dir|bin>');
       const out = need(opt.out, '-o out.png');
@@ -268,9 +328,7 @@ function run(): number {
       try {
         const bin = target.endsWith('.bin') ? target : join(tmp, 'face.bin');
         if (bin !== target) writeFileSync(bin, binOf(target));
-        const flags = (['time', 'date', 'hr', 'steps', 'battery', 'anim-frame'] as const).flatMap(
-          (k) => (opt[k] ? [`--${k}`, opt[k]] : [])
-        );
+        const flags = SCENE_FLAGS.flatMap((k) => (opt[k] ? [`--${k}`, opt[k]] : []));
         const r = spawnSync(EMU, [bin, ...flags, ...(opt.aod ? ['--aod'] : []), '-o', out], {
           encoding: 'utf8',
         });

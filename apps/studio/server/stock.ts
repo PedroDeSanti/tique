@@ -8,7 +8,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { containerName } from '@fit3/project/src/zip.ts';
-import { downloadContainer, fetchCatalogue, type CatalogFace } from '@fit3/project/node/stock.ts';
+import {
+  downloadContainer,
+  fetchCatalogue,
+  parseCatalogue,
+  type CatalogFace,
+} from '@fit3/project/node/stock.ts';
 
 /** A stock id from a URL segment: 1–5 digits, else `undefined` (no path can sneak through). */
 export function parseStockId(segment: string): number | undefined {
@@ -21,24 +26,6 @@ export interface StockDirs {
   readonly corpus: readonly string[];
   /** The gitignored cache the downloads go to. */
   readonly cache: string;
-}
-
-/** A catalogue file's faces; entries that are not faces are dropped. */
-export function parseCatalogue(text: string): CatalogFace[] {
-  const json: unknown = JSON.parse(text);
-  if (!Array.isArray(json)) throw new Error('catalogue.json is not a list');
-  return json.flatMap((f: unknown) =>
-    typeof f === 'object' &&
-    f !== null &&
-    'id' in f &&
-    typeof f.id === 'string' &&
-    'appId' in f &&
-    typeof f.appId === 'string' &&
-    'name' in f &&
-    typeof f.name === 'string'
-      ? [{ id: f.id, appId: f.appId, name: f.name }]
-      : []
-  );
 }
 
 export function stockStore(dirs: StockDirs, net = { fetchCatalogue, downloadContainer }) {

@@ -8,6 +8,7 @@
   },
   "include": [
     "scripts",
+    "projects",
     "packages/format/test",
     "packages/format/src",
     "packages/project/src",

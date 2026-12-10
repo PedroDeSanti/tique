@@ -41,17 +41,17 @@ const { project: p2, assets: a2 } = decompile(bytes, { skeleton: 'skeleton.bin' 
 
 Every element has `kind`, a unique `id`, optional `notes`, and optional **`reuse`**. Image paths are relative to `assets/`. Sources are a number or a `DataSource` name (`"Steps"`, `"HourTens"`, …, §9). Colours are `#RRGGBB` or `#AARRGGBB`.
 
-| `kind`      | Widget        | Fields                                                                                                               |
-| ----------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `image`     | Static (1)    | `x, y, image`, optional `align`, `interaction`, `source`, `format`                                                   |
-| `digit`     | Sprite (3)    | `source, x, y, images` (1–10): frame i shows when the digit is i                                                     |
-| `sprite`    | Sprite (3)    | `source, x, y, images` (1–255), value-indexed (below)                                                                |
-| `text`      | Pair (5)      | `source, x, y, width, height, font: { selector, size, binding? }, color, align, numberFormat`, optional `dictionary` |
-| `rule`      | Rule (7)      | `source, x, y, x2, y2, thickness, color, rounded`: a line from (x, y) towards (x2, y2) by the source's percentage    |
-| `animation` | Animation (4) | `x, y, images` (1–255), `fps`: the record stores round(1000 / fps) ms per frame                                      |
-| `keep`      | any           | `reuse, type`: a skeleton widget kept byte for byte (Hand, Arc, Comp, ImageArc, LineBar, …)                          |
+| `kind`      | Widget        | Fields                                                                                                                                                                        |
+| ----------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image`     | Static (1)    | `x, y, image`, optional `align`, `interaction`, `source`, `format`                                                                                                            |
+| `digit`     | Sprite (3)    | `source, x, y, images` (1–10): frame i shows when the digit is i                                                                                                              |
+| `sprite`    | Sprite (3)    | `source, x, y, images` (1–255), value-indexed (below)                                                                                                                         |
+| `text`      | Pair (5)      | `source, x, y, width, height, font: { selector, size, binding? }, color, align, numberFormat`, optional `dictionary`                                                          |
+| `rule`      | Rule (7)      | `source, x, y, x2, y2, thickness, color, rounded`: a line from (x, y) towards (x2, y2) by the source's percentage; the stroke is centred on the line and the end is exclusive |
+| `animation` | Animation (4) | `x, y, images` (1–255), `fps`: the record stores round(1000 / fps) ms per frame                                                                                               |
+| `keep`      | any           | `reuse, type`: a skeleton widget kept byte for byte (Hand, Arc, Comp, ImageArc, LineBar, …)                                                                                   |
 
-- **`reuse: n`** writes the element over widget n of the skeleton's style0 (or AOD) table, keeping its record bytes and raster slots: the device-proven edit (§13.1/§13.2).
+- **`reuse: n`** writes the element over widget n of the skeleton's style0 (or AOD) table, keeping its record bytes and raster slots: the device-proven edit (§13.1/§13.2). The element must be the same widget type as widget n (a reused `text` stays a `text`); for another kind, drop `reuse` and append it.
   - A reused element keeps its image count; the watch ignored Sprites resized by appending frames (§13.2).
   - Reused elements come first, in skeleton order. Elements without `reuse` are appended on top (§13.3). Skeleton widgets nobody reuses are removed (§13.4).
   - Reused Sprites that share rasters in the skeleton (00069's time digits share one pool) must give them the same images.
@@ -171,6 +171,7 @@ Every widget becomes an element that reuses itself. Compiling the result onto th
 
 - Only style0 and the AOD are kept; other styles are dropped, as the compiler always keeps one.
 - A decompiled custom face is its own skeleton. Its appended widgets come back as reused ones, so they keep their image counts. Rebuilding it on 00069 means rewriting the elements without `reuse`.
+- Every picture's `format` is written out, so you can see which slots are opaque (`rgb565`) and which have alpha.
 - `matte` cannot be recovered. The baked patches come back as plain `indexed8` images.
 - Hand, Arc, Comp, ImageArc, LineBar, Complication and inert widgets come back as `keep`, with no editable fields yet.
 - Unread record bytes (Sprite alignment junk, Pair `+0x29/+0x2B/+0x2E`, Rule's jump flag, Animation mode/repeat) live in the skeleton, not in face.json.

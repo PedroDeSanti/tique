@@ -19,6 +19,7 @@ import {
 } from '../../format/src/index.ts';
 import {
   formatColor,
+  formatName,
   SCHEMA_VERSION,
   sourceOf,
   type Align,
@@ -84,6 +85,13 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
         }
         return path;
       });
+    const formatOf = (w: Widget) => {
+      const names = new Set(
+        widgetImages(w).map((i) => style.images[i] && formatName(style.images[i].format))
+      );
+      const [only] = names;
+      return names.size === 1 && only ? { format: only } : {};
+    };
     return style.widgets.map((w, reuse): Element => {
       const type = WidgetType[w.type] ?? `Type${w.type}`;
       const id = `w${String(reuse).padStart(2, '0')}-${type.toLowerCase()}${'source' in w && w.source ? `-${dataSourceName(w.source).replace(/ /g, '')}` : ''}`;
@@ -96,6 +104,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             x: w.x,
             y: w.y,
             image: exported(w, id)[0]!,
+            ...formatOf(w),
             align: align(w.alignCode, w.alignTarget),
             ...(w.interaction ? { interaction: w.interaction } : {}),
             ...(w.source ? { source: sourceOf(w.source) } : {}),
@@ -112,6 +121,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             x: w.x,
             y: w.y,
             images,
+            ...formatOf(w),
           };
         }
         case WidgetType.Animation:
@@ -123,6 +133,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             y: w.y,
             images: exported(w, id),
             fps: fpsOf(w.periodMs),
+            ...formatOf(w),
           };
         case WidgetType.Pair: {
           const b = bindings.get(w.font);

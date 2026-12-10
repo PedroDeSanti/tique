@@ -397,11 +397,24 @@ describe('CLI (bun fit3)', () => {
     expect(zip.includes('fitface/project.json')).toBe(true);
   });
 
+  it('renders a project to a panel-sized PNG, and the AOD apart from the style', () => {
+    const [shownPng, aodPng] = [join(tmp, 'face.png'), join(tmp, 'aod.png')];
+    const project = join(PROJECTS, 'phosphor-status');
+    expect(fit3('render', project, '-o', shownPng, '--time', '21:47').status).toBe(0);
+    expect(fit3('render', project, '-o', aodPng, '--aod').status).toBe(0);
+    const [shown, dimmed] = [decodePng(readFileSync(shownPng)), decodePng(readFileSync(aodPng))];
+    expect([shown.width, shown.height]).toEqual([256, 402]);
+    expect(Buffer.from(shown.data).equals(Buffer.from(dimmed.data))).toBe(false);
+  });
+
   it('starts a project from stock 69, then builds it', () => {
     const dir = join(tmp, 'new');
     const made = fit3('new', dir, '--json');
     expect(made.status).toBe(0);
     expect(JSON.parse(made.out)).toMatchObject({ faceId: 201, skeleton: 69 });
+    const started = JSON.parse(readFileSync(join(dir, 'face.json'), 'utf8'));
+    expect(started.preview).toBeUndefined();
+    expect(started.style[1]).toMatchObject({ kind: 'digit', format: 'rgb565' });
     expect(fit3('build', dir).status).toBe(0);
   });
 

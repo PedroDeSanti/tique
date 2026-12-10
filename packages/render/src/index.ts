@@ -37,6 +37,7 @@ import { drawRect } from './rect.ts';
 import { drawLabel, type LvFont } from './text.ts';
 
 export type { Area } from './core.ts';
+export { asFontPack } from './font.ts';
 export type { FontPack, PackFont } from './font.ts';
 
 /** Live data shown by the face. `null` means "no data" (the firmware draws "--"). */

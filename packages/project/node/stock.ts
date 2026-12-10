@@ -6,6 +6,27 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+/** The fit3-archive mirror of the stock faces, the firmware and its font pack (open CORS, static). */
+export const ARCHIVE = 'https://pedrodesanti.github.io/fit3-archive';
+
+/** A catalogue file's faces; entries that are not faces are dropped. */
+export function parseCatalogue(text: string): CatalogFace[] {
+  const json: unknown = JSON.parse(text);
+  if (!Array.isArray(json)) throw new Error('catalogue.json is not a list');
+  return json.flatMap((f: unknown) =>
+    typeof f === 'object' &&
+    f !== null &&
+    'id' in f &&
+    typeof f.id === 'string' &&
+    'appId' in f &&
+    typeof f.appId === 'string' &&
+    'name' in f &&
+    typeof f.name === 'string'
+      ? [{ id: f.id, appId: f.appId, name: f.name }]
+      : []
+  );
+}
+
 const BASE = 'https://vas.samsungapps.com/vas';
 
 const COMMON = {

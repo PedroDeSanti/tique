@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
-import { asFontPack, readFontPack } from '@/lib/fontpack';
+import { asFontPack } from '@fit3/render';
+
+import { readFontPack } from '@/lib/fontpack';
 
 const pack = {
   format: 'fit3-fontpack',

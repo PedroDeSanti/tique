@@ -47,7 +47,7 @@ import {
   validateProject,
   type Align,
   type Element,
-  type Format,
+  FORMAT,
   type Project,
 } from './schema.ts';
 
@@ -79,11 +79,6 @@ export class CompileError extends Error {
   }
 }
 
-const FORMAT: Record<Format, ImageFormat> = {
-  rgb565: ImageFormat.RGB565,
-  rgb565a: ImageFormat.RGB565A,
-  indexed8: ImageFormat.Indexed8,
-};
 const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
   image: WidgetType.Static,
   digit: WidgetType.Sprite,

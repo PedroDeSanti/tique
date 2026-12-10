@@ -7,3 +7,4 @@ coverage
 corpus/
 # @fit3/render font pack and goldens: Samsung glyph data and firmware renders
 packages/render/data/
+.claude/worktrees/

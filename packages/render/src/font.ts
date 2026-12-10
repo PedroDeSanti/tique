@@ -17,6 +17,29 @@ export interface FontPack {
   fonts: PackFont[];
 }
 
+/** Check that `json` looks like a font pack, and type it. Throws otherwise. */
+export function asFontPack(json: unknown): FontPack {
+  if (!isFontPack(json)) {
+    throw new Error('not a fit3 font pack (expected format "fit3-fontpack", version 1)');
+  }
+  return json;
+}
+
+function isFontPack(json: unknown): json is FontPack {
+  return (
+    typeof json === 'object' &&
+    json !== null &&
+    'format' in json &&
+    json.format === 'fit3-fontpack' &&
+    'version' in json &&
+    json.version === 1 &&
+    'map' in json &&
+    typeof json.map === 'object' &&
+    'fonts' in json &&
+    Array.isArray(json.fonts)
+  );
+}
+
 /** One lv_font_t: metrics, glyphs by code point and kerning by "left,right" code points. */
 export interface PackFont {
   lineHeight: number;

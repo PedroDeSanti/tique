@@ -1,0 +1,94 @@
+---
+name: fit3-face
+description: Build or change a Galaxy Fit3 (SM-R390) watch face in this repository with the person watching live in Tique. Use when asked to make, edit, restyle or fix a Fit3 watch face, a face.json project, or its pictures.
+---
+
+# Making a Fit3 watch face
+
+A face is a project folder: `face.json` plus the PNGs under `assets/`. You edit the folder and check it with the
+`fit3` CLI. The person opens the same folder in Tique and sees every change you save, live. They may also move or
+change things in Tique, which writes back to `face.json`. You work together on one folder until the face is the way
+they want it.
+
+`packages/project/README.md` is the reference for `face.json`: every element kind and field, `reuse`, image formats,
+fonts and the safety rules. Read it before your first edit.
+
+## 1. Set up once
+
+```sh
+bun install
+bun run fetch-stock 69       # the stock face new projects are built on (from the fit3-archive mirror)
+```
+
+Both are safe to run again; `fetch-stock` skips what is already in `corpus/stock`.
+
+## 2. Start a project
+
+```sh
+bun fit3 new projects/<name> --name "<Name>" --id <201–250>
+```
+
+This copies stock face 69 ("Bold digital") into an editable project:
+
+| Element                   | What it is                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| `w00-static` (image)      | the full-panel background, 256 × 402                                              |
+| `w01`–`w04` (digit)       | hour tens, hour units, minute tens, minute units: one opaque picture per digit    |
+| `w05-pair-Weekday` (text) | the weekday, in the ROM font MiSans 24                                            |
+| `w06`–`w09` (keep)        | the date block and three progress arcs, kept as they are                          |
+| `w10`–`w12` (text)        | steps, calories, battery, Roboto Medium 16                                        |
+| `w13-pair-AmPm` (text)    | AM/PM, MiSans 40                                                                  |
+| `aod`                     | the always-on display: four time digits. It must keep exactly these four elements |
+
+Each picture element states its `format`: `rgb565` is opaque (stock 69's digits are, so a transparent pixel shows as
+black), `rgb565a` has alpha. Set `"format": "rgb565a"` on digits you draw over a background.
+
+Keep what you need and restyle it; delete elements you don't need (from `style` only); add new ones at the end of
+`style` (without `reuse`): appended elements work on the band (PHOSPHOR's battery and bars are appended). A reused
+element must stay the same widget kind: to turn the weekday text into pictures, delete `w05` and append a `sprite`. Each face id from 201 to 250 is a separate slot on the band; the same id replaces the face
+already there.
+
+Then tell the person how to watch it: open https://tique.desanti.dev (or `bun run dev`, http://localhost:5317) in
+Chrome or Edge, "Open folder", and pick `projects/<name>`.
+
+## 3. The loop
+
+1. **Read `face.json` again before each change.** The person may have moved or changed something in Tique since you
+   last read it. Edit only the fields your change needs; never rewrite the file from memory, and never undo what they
+   did by hand unless they ask. For many changes at once (removing elements, renaming pictures), a small script that
+   reads, changes and writes `face.json` is fine.
+2. **Make the pictures with a script**, kept in the project (for example `projects/<name>/art.ts`), so they can be
+   regenerated after any change. `encodePng` and `decodePng` from `packages/project/node/index.ts` (in a project
+   script, `../../packages/project/node/index.ts`) read and write `{ width, height, data }` RGBA images. The panel is 256 × 402 and shows RGB565 (5-6-5 bits), so plan for banding
+   in gradients (dither them) and keep important things off the rounded corners.
+3. **Check it**: `bun fit3 validate projects/<name>`. It must report no errors; fix warnings unless you know why they
+   are fine. It also prints the picture memory against the 800 KiB limit.
+4. **Look at it**: `bun fit3 render projects/<name> -o /tmp/<name>.png`, then open the PNG and look. Check the other
+   states too: `--time 23:59`, `--aod`, `--battery 5`, `--steps 12345`. The defaults are 10:08 on Thursday
+   2023-12-28, heart rate 89, steps 3457, battery 75. Never claim a face looks right without looking at a render.
+5. Tell the person what changed and what to look at in Tique, then ask what to change next.
+
+## 4. What the band allows
+
+- Positions are panel pixels: x 0–255, y 0–401, the origin at the top left. Later elements draw on top.
+- A `digit` needs one picture per value of its source: hour tens 3 (0–2), minute tens 6 (0–5), units 10.
+- A reused element keeps its picture count; to change the count, drop `reuse` (the element is appended instead).
+- Stock 69's four time digits share one set of pictures: give `w01`–`w04` the same files (`time/0.png` …), or drop
+  their `reuse` to give each its own. In the AOD, the two hour digits share one set and the two minute digits
+  another; giving all four the same files also works.
+- Index sources start at 0: the weekday's frame 0 is Monday; the month's frame 0 is January.
+- A `rule` is centred on its line (`y: 370` with `thickness: 4` covers rows 368–371) and stops before `x2`.
+- Text uses the ROM fonts the skeleton binds: MiSans 24 and 40, Roboto Medium 16. For other looks, draw digits as
+  pictures.
+- One `animation` per face at most; picture memory under 800 KiB per style and per AOD (`validate` checks it).
+- The AOD has the same element kinds but must keep the skeleton's AOD elements, no more and no fewer.
+
+## 5. Finish
+
+```sh
+bun fit3 build projects/<name>            # projects/<name>/dist/<faceId>.bin
+bun fit3 export projects/<name> --zip     # the FitFace import ZIP
+```
+
+If `tools/emu` is set up (`tools/emu/setup.sh`), `bun fit3 emu projects/<name> -o /tmp/emu.png` renders with the
+band's own firmware: the ground truth when the render and the band might differ.

@@ -1,11 +1,23 @@
 // The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
-import { dataSourceId, ruleLeavesPanel, sourceName } from '../../format/src/index.ts';
+import { dataSourceId, ImageFormat, ruleLeavesPanel, sourceName } from '../../format/src/index.ts';
 
 export const SCHEMA_VERSION = 1;
 
 /** Raster encodings (§7.1): RGB565 opaque, RGB565 + 8-bit alpha, or a 256-colour palette. */
-export type Format = 'rgb565' | 'rgb565a' | 'indexed8';
+const FORMAT_NAMES = ['rgb565', 'rgb565a', 'indexed8'] as const;
+export type Format = (typeof FORMAT_NAMES)[number];
+
+/** The raster format each `Format` name encodes to. */
+export const FORMAT: Readonly<Record<Format, ImageFormat>> = {
+  rgb565: ImageFormat.RGB565,
+  rgb565a: ImageFormat.RGB565A,
+  indexed8: ImageFormat.Indexed8,
+};
+
+/** The `Format` name of a raster format, when face.json can name it. */
+export const formatName = (format: ImageFormat): Format | undefined =>
+  FORMAT_NAMES.find((name) => FORMAT[name] === format);
 
 /**
  * Where an image or text box is anchored (§8.2). The shorthands are relative to record 0 (a full-panel
@@ -174,7 +186,6 @@ export interface ProjectIssue {
 }
 
 const KINDS: readonly unknown[] = ['image', 'digit', 'sprite', 'text', 'rule', 'animation', 'keep'];
-const FORMATS: readonly unknown[] = ['rgb565', 'rgb565a', 'indexed8'];
 /** A Sprite or Animation holds 1–255 frames: the pointer table's count is one byte (§10). */
 const MAX_FRAMES = 255;
 const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -264,7 +275,11 @@ export function validateProject(json: unknown): ProjectIssue[] {
       need('x', int(e.x), 'must be an i16');
       need('y', int(e.y), 'must be an i16');
       if (e.format !== undefined)
-        need('format', FORMATS.includes(e.format), `must be one of ${FORMATS.join(', ')}`);
+        need(
+          'format',
+          FORMAT_NAMES.some((name) => name === e.format),
+          `must be one of ${FORMAT_NAMES.join(', ')}`
+        );
       if (e.matte !== undefined) need('matte', typeof e.matte === 'boolean', 'must be a boolean');
       if (e.kind !== 'animation' && (e.kind !== 'image' || e.source !== undefined)) {
         const s =
