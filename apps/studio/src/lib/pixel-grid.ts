@@ -1,6 +1,6 @@
 /**
- * The pixel grid's look, after Photoshop's: shown above 500%, and each line lightens a dark pixel
- * and darkens a light one, so it reads evenly over any picture.
+ * The pixel grid's look, after Photoshop's: shown above {@link GRID_MIN_SCALE}, and each line
+ * lightens a dark pixel and darkens a light one, so it reads evenly over any picture.
  *
  * @module
  */
