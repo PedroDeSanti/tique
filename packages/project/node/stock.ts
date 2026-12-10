@@ -6,6 +6,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+/** The fit3-archive mirror of the stock faces, the firmware and its font pack (open CORS, static). */
+export const ARCHIVE = 'https://pedrodesanti.github.io/fit3-archive';
+
 const BASE = 'https://vas.samsungapps.com/vas';
 
 const COMMON = {
