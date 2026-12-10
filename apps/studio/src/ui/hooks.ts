@@ -140,7 +140,7 @@ export function useFontPack(): void {
   useEffect(() => {
     fetchFontPack().then(
       (pack) => {
-        if (!viewer.getState().fonts) viewer.getState().setFonts({ pack });
+        if (!viewer.getState().fonts) viewer.getState().setFonts(pack);
       },
       () => undefined
     );

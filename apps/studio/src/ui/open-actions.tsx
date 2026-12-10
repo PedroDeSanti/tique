@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './primitives/popover';
 import { canOpenFolder, openBinFile, pickFolder } from './open-files';
 import { viewer } from './viewer';
 
-/** The stock face picker: an id, or a face of the catalogue the dev proxy lists. */
+/** The stock face picker: an id, or a face of the stock catalogue. */
 export function StockPicker({ children }: { readonly children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -81,7 +81,7 @@ export function StockPicker({ children }: { readonly children: React.ReactNode }
   );
 }
 
-/** The ways to open a face: a folder, a `.bin`, and in dev a stock face. */
+/** The ways to open a face: a folder, a `.bin` or a stock face. */
 export function OpenButtons({ labels = false }: { readonly labels?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   return (
@@ -144,7 +144,7 @@ export function FontPackButton() {
           e.target.value = '';
           if (f)
             readFontPack(f).then(
-              (pack) => viewer.getState().setFonts({ pack }),
+              (pack) => viewer.getState().setFonts(pack),
               (err: unknown) => {
                 const { fail, request } = viewer.getState();
                 fail(request, [`${f.name}: ${errorMessage(err)}`]);

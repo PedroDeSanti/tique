@@ -85,7 +85,7 @@ function LayerRow({
   const hovered = useViewer((s) => s.view.hoverLayer === layer.index);
   const selected = useViewer((s) => s.view.selected === layer.index);
   const shown = useViewer((s) => isLayerShown(s.view, layer.index));
-  const fonts = useViewer((s) => s.fonts?.pack);
+  const fonts = useViewer((s) => s.fonts);
   const showsAod = useViewer((s) => s.preview.aod) && aodStyle(face) !== undefined;
   const name = layer.id ?? layer.type;
   return (

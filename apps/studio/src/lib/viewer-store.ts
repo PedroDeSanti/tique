@@ -77,11 +77,6 @@ export interface History {
   readonly future: readonly Revision[];
 }
 
-/** The ROM font pack, fetched or picked by the user. */
-export interface Fonts {
-  readonly pack: FontPack;
-}
-
 export interface ViewerState {
   readonly loaded: Loaded | undefined;
   readonly busy: boolean;
@@ -89,7 +84,7 @@ export interface ViewerState {
   readonly problems: readonly string[];
   readonly preview: Preview;
   readonly view: View;
-  readonly fonts: Fonts | undefined;
+  readonly fonts: FontPack | undefined;
   /** The latest open: what an earlier one shows or fails is stale and dropped. */
   readonly request: number;
   readonly history: History;
@@ -111,7 +106,7 @@ export interface ViewerState {
   readonly toggleSolo: (index: number) => void;
   /** Move the animations by `deltaMs` and pause them. */
   readonly step: (deltaMs: number) => void;
-  readonly setFonts: (fonts: Fonts) => void;
+  readonly setFonts: (fonts: FontPack) => void;
   /** Select the layer at `index` of the shown style, or none. */
   readonly select: (index: number | undefined) => void;
   /**
@@ -358,7 +353,7 @@ const showsEveryLayer = (view: Pick<View, 'hiddenLayers' | 'soloLayer'>) =>
  */
 export function renderOptions(
   preview: Preview,
-  fonts: Fonts | undefined,
+  fonts: FontPack | undefined,
   now: Date,
   layers: Pick<View, 'hiddenLayers' | 'soloLayer'> = ALL_LAYERS_SHOWN
 ): RenderOptions {
@@ -371,6 +366,6 @@ export function renderOptions(
     values: { hr: values.hr, steps: values.steps, battery: values.battery, kcal: values.kcal },
     goals: { steps: values.stepsGoal },
     elapsedMs: preview.elapsedMs,
-    ...(fonts ? { fonts: fonts.pack } : {}),
+    ...(fonts ? { fonts } : {}),
   };
 }

@@ -44,7 +44,7 @@ export function TitleIsland({ className }: { readonly className?: string }) {
   );
 }
 
-/** Whether the render is firmware-exact, and where the ROM fonts come from. */
+/** Whether the render is firmware-exact, and whether the ROM fonts are loaded. */
 export function StatusIsland({
   className,
   result,
