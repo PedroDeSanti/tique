@@ -116,14 +116,12 @@ export function OpenButtons({ labels = false }: { readonly labels?: boolean }) {
           e.target.value = '';
         }}
       />
-      {import.meta.env.DEV ? (
-        <StockPicker>
-          <IslandButton aria-label="Open stock face">
-            <Storefront />
-            {labels ? 'Stock face' : null}
-          </IslandButton>
-        </StockPicker>
-      ) : null}
+      <StockPicker>
+        <IslandButton aria-label="Open stock face">
+          <Storefront />
+          {labels ? 'Stock face' : null}
+        </IslandButton>
+      </StockPicker>
     </>
   );
 }
@@ -146,7 +144,7 @@ export function FontPackButton() {
           e.target.value = '';
           if (f)
             readFontPack(f).then(
-              (pack) => viewer.getState().setFonts({ pack, from: 'file' }),
+              (pack) => viewer.getState().setFonts({ pack }),
               (err: unknown) => {
                 const { fail, request } = viewer.getState();
                 fail(request, [`${f.name}: ${errorMessage(err)}`]);

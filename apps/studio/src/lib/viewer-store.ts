@@ -77,10 +77,9 @@ export interface History {
   readonly future: readonly Revision[];
 }
 
-/** The ROM font pack and whether the dev server or the user's file supplied it. */
+/** The ROM font pack, fetched or picked by the user. */
 export interface Fonts {
   readonly pack: FontPack;
-  readonly from: 'dev' | 'file';
 }
 
 export interface ViewerState {

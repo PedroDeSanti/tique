@@ -10,7 +10,7 @@ import { animationFrame } from '@fit3/render';
 import { useEffect, useState } from 'react';
 
 import type { Offset } from '@/lib/edit';
-import { fetchDevFontPack } from '@/lib/fontpack';
+import { fetchFontPack } from '@/lib/fontpack';
 import { folderSignature, writeProject } from '@/lib/folder';
 import { rememberFace, restoreLastFace } from '@/lib/last-face';
 import { playingAnimations } from '@/lib/layers';
@@ -135,12 +135,12 @@ export function useLastFace(): void {
   }, [loaded]);
 }
 
-/** Load the dev server's font pack once, if it has one. */
-export function useDevFontPack(): void {
+/** Load the archived or the dev server's font pack once, unless the user picked one first. */
+export function useFontPack(): void {
   useEffect(() => {
-    fetchDevFontPack().then(
+    fetchFontPack().then(
       (pack) => {
-        if (pack && !viewer.getState().fonts) viewer.getState().setFonts({ pack, from: 'dev' });
+        if (!viewer.getState().fonts) viewer.getState().setFonts({ pack });
       },
       () => undefined
     );

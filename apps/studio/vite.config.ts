@@ -45,6 +45,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: ['tests/**/*.test.tsx'],
+          env: { VITE_FIT3_ARCHIVE: '' },
           testTimeout: 60_000,
           browser: {
             enabled: true,

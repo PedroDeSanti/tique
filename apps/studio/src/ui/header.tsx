@@ -52,7 +52,7 @@ export function StatusIsland({
   readonly className?: string;
   readonly result: RenderResult | undefined;
 }) {
-  const fontsFrom = useViewer((s) => s.fonts?.from);
+  const hasFonts = useViewer((s) => s.fonts !== undefined);
   const reasons = [...new Set(result?.approximate ?? [])];
   return (
     <Island className={cn('px-2', className)}>
@@ -78,10 +78,10 @@ export function StatusIsland({
           Firmware-exact
         </Badge>
       ) : null}
-      {fontsFrom ? (
+      {hasFonts ? (
         <span className="flex h-9 items-center gap-1.5 px-2 text-[12px] text-muted-foreground">
           <TextAa className="size-4" />
-          ROM fonts {fontsFrom === 'dev' ? '(dev)' : ''}
+          ROM fonts
         </span>
       ) : (
         <FontPackButton />

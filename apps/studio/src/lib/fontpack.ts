@@ -1,11 +1,13 @@
 /**
- * The ROM font pack (`packages/render/data/fontpack.json`, Samsung glyphs, never committed or
- * bundled): from the dev server's `/api/fontpack` when it exists, else from a file the user picks.
+ * The ROM font pack (Samsung's glyphs, extracted from the firmware; never committed here): from the
+ * fit3-archive mirror or the dev server's `/api/fontpack`, else from a file the user picks.
  *
  * @module
  */
 
 import type { FontPack } from '@fit3/render';
+
+import { fetchFirst, sourcesOf } from './sources.ts';
 
 /** Check that `json` looks like a font pack, and type it. Throws otherwise. */
 export function asFontPack(json: unknown): FontPack {
@@ -30,11 +32,9 @@ function isFontPack(json: unknown): json is FontPack {
   );
 }
 
-/** The dev server's font pack, or `undefined` when there is none (production, or not extracted). */
-export async function fetchDevFontPack(): Promise<FontPack | undefined> {
-  if (!import.meta.env.DEV) return undefined;
-  const res = await fetch('/api/fontpack').catch(() => undefined);
-  return res?.ok ? asFontPack(await res.json()) : undefined;
+/** The archived or the dev server's font pack. Throws when neither has one. */
+export async function fetchFontPack(): Promise<FontPack> {
+  return asFontPack(await (await fetchFirst(sourcesOf('fonts/fontpack.json', 'fontpack'))).json());
 }
 
 /** The font pack in `file`. */

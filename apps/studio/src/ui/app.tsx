@@ -9,7 +9,7 @@ import { DeskChrome } from './desk-chrome';
 import { listShown } from './editing';
 import {
   useAnimation,
-  useDevFontPack,
+  useFontPack,
   useDropOpen,
   useFolderWatch,
   useLastFace,
@@ -61,7 +61,7 @@ export function App() {
   useAnimation();
   useFolderWatch();
   useLastFace();
-  useDevFontPack();
+  useFontPack();
   useNoPageZoom();
   useWriteBack();
   const phone = usePhoneLayout();
