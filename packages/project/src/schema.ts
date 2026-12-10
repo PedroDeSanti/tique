@@ -1,6 +1,6 @@
 // The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
-import { dataSourceId, ruleLeavesPanel } from '../../format/src/index.ts';
+import { dataSourceId, ruleLeavesPanel, sourceName } from '../../format/src/index.ts';
 
 export const SCHEMA_VERSION = 1;
 
@@ -178,6 +178,15 @@ const FORMATS: readonly unknown[] = ['rgb565', 'rgb565a', 'indexed8'];
 /** A Sprite or Animation holds 1–255 frames: the pointer table's count is one byte (§10). */
 const MAX_FRAMES = 255;
 const COLOR = /^#([0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/** Source `id` as face.json spells it: by name when it has one. */
+export const sourceOf = (id: number): Source => sourceName(id) ?? id;
+
+/** The `assets/` paths of an element's pictures, in frame order: none for text, rules and kept widgets. */
+export function picturesOf(element: Element): readonly string[] {
+  if (element.kind === 'image') return [element.image];
+  return 'images' in element ? element.images : [];
+}
 
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
 export function sourceId(s: Source): number | undefined {

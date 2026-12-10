@@ -42,6 +42,7 @@ import {
 } from '../../format/src/index.ts';
 import {
   parseColor,
+  picturesOf,
   sourceId,
   validateProject,
   type Align,
@@ -169,7 +170,7 @@ export function compile(
     for (const e of elements) {
       const w = e.reuse === undefined ? undefined : style.widgets[reusedSoFar++]!;
       if (e.kind === 'keep') continue;
-      const pics = 'images' in e ? e.images : e.kind === 'image' ? [e.image] : [];
+      const pics = picturesOf(e);
       const fmt = 'format' in e ? e.format : undefined;
       const matte = 'matte' in e && e.matte === true;
       const picture = (path: string): RgbaImage => {

@@ -10,7 +10,6 @@ import {
   parse,
   preview,
   setting,
-  sourceName,
   styles,
   WidgetType,
   widgetImages,
@@ -21,10 +20,10 @@ import {
 import {
   formatColor,
   SCHEMA_VERSION,
+  sourceOf,
   type Align,
   type Element,
   type Project,
-  type Source,
 } from './schema.ts';
 
 export interface DecompileOptions {
@@ -41,8 +40,6 @@ export interface Decompiled {
   /** Asset path (relative to `assets/`) → pixels. */
   assets: Map<string, RgbaImage>;
 }
-
-const source = (id: number): Source => sourceName(id) ?? id;
 
 /** A whole fps when it gives back the same period (83 ms → 12), else the exact ratio. */
 const fpsOf = (periodMs: number): number =>
@@ -101,7 +98,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             image: exported(w, id)[0]!,
             align: align(w.alignCode, w.alignTarget),
             ...(w.interaction ? { interaction: w.interaction } : {}),
-            ...(w.source ? { source: source(w.source) } : {}),
+            ...(w.source ? { source: sourceOf(w.source) } : {}),
           };
         case WidgetType.Sprite: {
           const images = exported(w, id);
@@ -111,7 +108,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             kind: digit ? 'digit' : 'sprite',
             id,
             reuse,
-            source: source(w.source),
+            source: sourceOf(w.source),
             x: w.x,
             y: w.y,
             images,
@@ -137,7 +134,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             kind: 'text',
             id,
             reuse,
-            source: source(w.source),
+            source: sourceOf(w.source),
             x: w.x,
             y: w.y,
             width: w.width,
@@ -160,7 +157,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             kind: 'rule',
             id,
             reuse,
-            source: source(w.source),
+            source: sourceOf(w.source),
             x: w.x1,
             y: w.y1,
             x2: w.x2,
