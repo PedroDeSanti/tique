@@ -1,10 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '../../packages/format/src/index.ts';
 import { encodePng } from '../../packages/project/node/index.ts';
 
 const ASSETS = join(import.meta.dirname, 'assets');
-const PANEL_WIDTH = 256;
-const PANEL_HEIGHT = 402;
 const GLYPH_WIDTH = 5;
 const GLYPH_HEIGHT = 7;
 
@@ -59,13 +58,11 @@ const LAVENDER: Rgb = [200, 180, 255];
 const AOD_GREY: Rgb = [170, 160, 190];
 const TRACK: Rgb = [70, 48, 100];
 
-function blank(width: number, height: number) {
+function blank(width: number, height: number): RgbaImage {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
 }
 
-type Image = ReturnType<typeof blank>;
-
-function paint(image: Image, x: number, y: number, [r, g, b]: Rgb) {
+function paint(image: RgbaImage, x: number, y: number, [r, g, b]: Rgb) {
   const offset = (y * image.width + x) * 4;
   image.data.set([r, g, b, 255], offset);
 }
@@ -85,12 +82,12 @@ function bitmapText(
     columns * grid.cell - (grid.cell - grid.block),
     GLYPH_HEIGHT * grid.cell - (grid.cell - grid.block)
   );
-  [...text].forEach((character, index) => {
+  text.split('').forEach((character, index) => {
     const rows = GLYPHS[character];
     if (!rows) throw new Error(`no glyph for ${character}`);
     const glyphLeft = index * (GLYPH_WIDTH + glyphGap);
     rows.forEach((row, dotY) =>
-      [...row].forEach((dot, dotX) => {
+      row.split('').forEach((dot, dotX) => {
         if (dot !== '1') return;
         const left = (glyphLeft + dotX) * grid.cell;
         const top = dotY * grid.cell;
@@ -102,6 +99,10 @@ function bitmapText(
   return image;
 }
 
+/** The ordered-dither threshold in 0–1 for a cell of the 4×4 Bayer matrix. */
+const bayerThreshold = (x: number, y: number) =>
+  ((BAYER_4X4[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
+
 function background() {
   const image = blank(PANEL_WIDTH, PANEL_HEIGHT);
   const levels = BACKGROUND_SHADES.length - 1;
@@ -110,7 +111,7 @@ function background() {
       const towardsBottom = (y / (PANEL_HEIGHT - 1)) ** 1.4;
       const towardsRight = x / (PANEL_WIDTH - 1);
       const shade = (towardsBottom * 0.85 + towardsRight * 0.15) * levels;
-      const threshold = ((BAYER_4X4[((y >> 1) % 4) * 4 + ((x >> 1) % 4)] ?? 0) + 0.5) / 16;
+      const threshold = bayerThreshold(x >> 1, y >> 1);
       const level = Math.min(levels, Math.floor(shade) + (shade % 1 > threshold ? 1 : 0));
       paint(image, x, y, BACKGROUND_SHADES[level] ?? NEAR_BLACK);
     }
@@ -121,7 +122,7 @@ function background() {
   return image;
 }
 
-function save(path: string, image: Image) {
+function save(path: string, image: RgbaImage) {
   const file = join(ASSETS, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, encodePng(image));

@@ -12,7 +12,7 @@
     "census": "bun scripts/census.ts",
     "fit3": "bun scripts/fit3.ts",
     "typecheck": "tsc -b",
-    "lint": "oxlint packages scripts",
+    "lint": "oxlint packages scripts projects",
     "format": "oxfmt packages scripts",
     "format:check": "oxfmt --check packages scripts",
     "test": "vitest run",
