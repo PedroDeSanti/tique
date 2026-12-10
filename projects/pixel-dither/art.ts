@@ -1,7 +1,3 @@
-/**
- * Pictures for "Trial" (face 230): a dithered dark-purple background, 5×7 bitmap digits built from square
- * blocks, pixel weekday labels and dimmer checker-dithered AOD digits. Run: `bun projects/pixel-dither/art.ts`.
- */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { encodePng } from '../../packages/project/node/index.ts';
@@ -9,6 +5,8 @@ import { encodePng } from '../../packages/project/node/index.ts';
 const ASSETS = join(import.meta.dirname, 'assets');
 const PANEL_WIDTH = 256;
 const PANEL_HEIGHT = 402;
+const GLYPH_WIDTH = 5;
+const GLYPH_HEIGHT = 7;
 
 type Rgb = readonly [number, number, number];
 
@@ -39,12 +37,10 @@ const GLYPHS: Record<string, readonly string[]> = {
   X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
 };
 
-/** Frame 0 is Monday, as the Weekday source counts. */
-const WEEKDAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'DOM'];
+const WEEKDAYS_FROM_MONDAY = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'DOM'];
 
 const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-/** Background shades from near-black to dusk purple; the dither picks between neighbours. */
 const NEAR_BLACK: Rgb = [6, 4, 10];
 const BACKGROUND_SHADES: readonly Rgb[] = [
   NEAR_BLACK,
@@ -54,8 +50,8 @@ const BACKGROUND_SHADES: readonly Rgb[] = [
   [46, 22, 74],
 ];
 
-const DIGIT = { cell: 18, block: 16 };
-const WEEKDAY = { cell: 5, block: 4 };
+const DIGIT: DotGrid = { cell: 18, block: 16 };
+const WEEKDAY: DotGrid = { cell: 5, block: 4 };
 const BATTERY_TRACK = { x: 40, x2: 215, y: 368, thickness: 4 };
 
 const WHITE: Rgb = [255, 255, 255];
@@ -74,23 +70,33 @@ function paint(image: Image, x: number, y: number, [r, g, b]: Rgb) {
   image.data.set([r, g, b, 255], offset);
 }
 
-/** Draws text from 5×7 glyphs where each lit dot is a `block`-sized square on a `cell` grid. */
-function bitmapText(text: string, scale: { cell: number; block: number }, color: Rgb, isLit = (_x: number, _y: number) => true) {
+/** Each lit glyph dot becomes a `block`-sized square placed on a `cell`-sized grid. */
+type DotGrid = { cell: number; block: number };
+
+function bitmapText(
+  text: string,
+  grid: DotGrid,
+  color: Rgb,
+  isLit = (_x: number, _y: number) => true
+) {
   const glyphGap = 1;
-  const columns = text.length * 5 + (text.length - 1) * glyphGap;
-  const image = blank(columns * scale.cell - (scale.cell - scale.block), 7 * scale.cell - (scale.cell - scale.block));
+  const columns = text.length * GLYPH_WIDTH + (text.length - 1) * glyphGap;
+  const image = blank(
+    columns * grid.cell - (grid.cell - grid.block),
+    GLYPH_HEIGHT * grid.cell - (grid.cell - grid.block)
+  );
   [...text].forEach((character, index) => {
     const rows = GLYPHS[character];
     if (!rows) throw new Error(`no glyph for ${character}`);
-    const glyphLeft = index * (5 + glyphGap);
+    const glyphLeft = index * (GLYPH_WIDTH + glyphGap);
     rows.forEach((row, dotY) =>
       [...row].forEach((dot, dotX) => {
         if (dot !== '1') return;
-        const left = (glyphLeft + dotX) * scale.cell;
-        const top = dotY * scale.cell;
-        for (let y = top; y < top + scale.block; y++)
-          for (let x = left; x < left + scale.block; x++) if (isLit(x, y)) paint(image, x, y, color);
-      }),
+        const left = (glyphLeft + dotX) * grid.cell;
+        const top = dotY * grid.cell;
+        for (let y = top; y < top + grid.block; y++)
+          for (let x = left; x < left + grid.block; x++) if (isLit(x, y)) paint(image, x, y, color);
+      })
     );
   });
   return image;
@@ -110,7 +116,8 @@ function background() {
     }
   const { x, x2, y, thickness } = BATTERY_TRACK;
   for (let row = y; row < y + thickness; row++)
-    for (let column = x; column <= x2; column++) if ((column + row) % 2 === 0) paint(image, column, row, TRACK);
+    for (let column = x; column <= x2; column++)
+      if ((column + row) % 2 === 0) paint(image, column, row, TRACK);
   return image;
 }
 
@@ -124,7 +131,12 @@ if (import.meta.main) {
   save('bg.png', background());
   for (let digit = 0; digit <= 9; digit++) {
     save(`time/${digit}.png`, bitmapText(String(digit), DIGIT, WHITE));
-    save(`aod/time/${digit}.png`, bitmapText(String(digit), DIGIT, AOD_GREY, (x, y) => (x + y) % 2 === 0));
+    save(
+      `aod/time/${digit}.png`,
+      bitmapText(String(digit), DIGIT, AOD_GREY, (x, y) => (x + y) % 2 === 0)
+    );
   }
-  WEEKDAYS.forEach((label, index) => save(`weekday/${index}.png`, bitmapText(label, WEEKDAY, LAVENDER)));
+  WEEKDAYS_FROM_MONDAY.forEach((label, index) =>
+    save(`weekday/${index}.png`, bitmapText(label, WEEKDAY, LAVENDER))
+  );
 }

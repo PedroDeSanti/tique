@@ -119,23 +119,20 @@ const summary = (face: Face, bytes: Uint8Array) => {
   };
 };
 
-/** The ROM font pack: extracted locally, or downloaded once from the fit3-archive mirror. */
-const FONTPACK = join(ROOT, 'packages/render/data/fontpack.json');
+const FONTPACK_PATH = join(ROOT, 'packages/render/data/fontpack.json');
 
-/** Fetch the font pack into FONTPACK when it is missing; without it, text renders as block letters. */
-async function downloadFontPack(): Promise<void> {
-  if (existsSync(FONTPACK)) return;
+async function downloadFontPackIfMissing(): Promise<void> {
+  if (existsSync(FONTPACK_PATH)) return;
   const res = await fetch(`${ARCHIVE}/fonts/fontpack.json`).catch(() => undefined);
   if (!res?.ok) return console.error('warning: no ROM font pack; text renders approximately');
-  mkdirSync(dirname(FONTPACK), { recursive: true });
-  writeFileSync(FONTPACK, new Uint8Array(await res.arrayBuffer()));
+  mkdirSync(dirname(FONTPACK_PATH), { recursive: true });
+  writeFileSync(FONTPACK_PATH, new Uint8Array(await res.arrayBuffer()));
 }
 
 const localFontPack = (): FontPack | undefined =>
-  existsSync(FONTPACK) ? JSON.parse(readFileSync(FONTPACK, 'utf8')) : undefined;
+  existsSync(FONTPACK_PATH) ? JSON.parse(readFileSync(FONTPACK_PATH, 'utf8')) : undefined;
 
-/** The picker thumbnail when the project has none: @fit3/render at 10:08. */
-const renderPreview = (face: Face): RgbaImage => {
+const fallbackThumbnail = (face: Face): RgbaImage => {
   const fonts = localFontPack();
   return toImage(render(face, fonts ? { fonts } : {}).rgba);
 };
@@ -150,7 +147,7 @@ function build(dir: string) {
   return {
     ...p,
     ...compile(p.project, p.assets, p.skeleton, {
-      renderPreview,
+      renderPreview: fallbackThumbnail,
       allowBigMemory: opt['allow-big-memory'] === true,
     }),
   };
@@ -335,7 +332,7 @@ function run(): number {
 }
 
 try {
-  if (cmd === 'render' || cmd === 'build' || cmd === 'export') await downloadFontPack();
+  if (cmd === 'render' || cmd === 'build' || cmd === 'export') await downloadFontPackIfMissing();
   process.exitCode = run();
 } catch (err) {
   const usage = err instanceof Usage;

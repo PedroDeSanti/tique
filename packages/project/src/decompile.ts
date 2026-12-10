@@ -85,7 +85,6 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
         }
         return path;
       });
-    /** The widget's picture format, named so a reader of face.json sees whether it has alpha. */
     const formatOf = (w: Widget) => {
       const [first] = widgetImages(w);
       const name = first === undefined ? undefined : formatName(style.images[first]!.format);

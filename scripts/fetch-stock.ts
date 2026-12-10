@@ -1,6 +1,4 @@
-// Downloads every stock Galaxy Fit3 face container into corpus/stock/: from the fit3-archive mirror,
-// else from Samsung's store. The catalogue comes from the store first, so new faces are found, and
-// from the archive when the store is gone.
+// Downloads every stock Galaxy Fit3 face container into corpus/stock/.
 // Usage: bun scripts/fetch-stock.ts [faceId ...]   (re-runs skip files already present)
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +14,6 @@ import {
 
 mkdirSync(CORPUS, { recursive: true });
 const wanted = process.argv.slice(2).map((s) => s.padStart(5, '0'));
-/** `path` from the archive mirror, or `undefined` when it does not have it. */
 async function fromArchive(path: string): Promise<Uint8Array | undefined> {
   const res = await fetch(`${ARCHIVE}/${path}`).catch(() => undefined);
   return res?.ok ? new Uint8Array(await res.arrayBuffer()) : undefined;
