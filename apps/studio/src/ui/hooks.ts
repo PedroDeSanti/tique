@@ -153,6 +153,33 @@ const togglePlaying = () => {
   s.setPreview({ playing: !s.preview.playing });
 };
 
+const zoomsThePage = (event: WheelEvent) => event.ctrlKey || event.metaKey;
+
+function keepPageScale(event: Event) {
+  event.preventDefault();
+}
+
+/**
+ * Keeps the browser from zooming the page, as canvas editors such as Excalidraw and draw.io do: a
+ * trackpad pinch arrives as a wheel with Ctrl, and Safari pinches as gestures, over the panels as
+ * well as the stage, which zooms the watch on its own.
+ */
+export function useNoPageZoom(): void {
+  useEffect(() => {
+    const onWheel = (event: WheelEvent) => {
+      if (zoomsThePage(event)) keepPageScale(event);
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    document.addEventListener('gesturestart', keepPageScale);
+    document.addEventListener('gesturechange', keepPageScale);
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      document.removeEventListener('gesturestart', keepPageScale);
+      document.removeEventListener('gesturechange', keepPageScale);
+    };
+  }, []);
+}
+
 /**
  * Space plays (unless it was held to drag the view), arrows step, the zoom menu's keys zoom, and
  * A, M, G and O toggle the AOD, mask, grid and active area.

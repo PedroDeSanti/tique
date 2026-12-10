@@ -11,6 +11,7 @@ import {
   useDropOpen,
   useFolderWatch,
   useLastFace,
+  useNoPageZoom,
   useNow,
   useShortcuts,
 } from './hooks';
@@ -56,6 +57,7 @@ export function App() {
   useFolderWatch();
   useLastFace();
   useDevFontPack();
+  useNoPageZoom();
   const phone = usePhoneLayout();
   const viewport = useViewport({ content: BODY, insets: phone ? PHONE_INSETS : DESK_INSETS });
   useShortcuts(viewport);

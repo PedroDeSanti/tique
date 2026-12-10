@@ -100,6 +100,18 @@ describe('the viewport', () => {
     await expect.poll(panelScale).toBeLessThan(3);
   });
 
+  test('keeps a pinch over the panels from zooming the page', async () => {
+    const screen = await render(<App />);
+    await openPhosphor('phosphor-page-zoom');
+    const pinch = new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true });
+    screen.getByRole('list', { name: 'Layers' }).element().dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+
+    const scroll = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 });
+    screen.getByRole('list', { name: 'Layers' }).element().dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+  });
+
   test('lists every zoom with the key that does it', async () => {
     const screen = await render(<App />);
     await openPhosphor('phosphor-zoom-menu');
