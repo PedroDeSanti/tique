@@ -6,9 +6,17 @@ for (let i = 0; i < 256; i++) {
   TABLE[i] = c & 0xffff;
 }
 
+/** CRC contribution of a high byte followed by one more byte of input, so two bytes fold per step. */
+const TABLE_SHIFTED = TABLE.map((t) => ((t << 8) & 0xffff) ^ TABLE[t >> 8]!);
+
+const crcByte = (crc: number, byte: number) => ((crc << 8) & 0xffff) ^ TABLE[(crc >> 8) ^ byte]!;
+
 export function crc16(data: Uint8Array, start = 0, end = data.length): number {
   let crc = 0xffff;
-  for (let i = start; i < end; i++)
-    crc = ((crc << 8) ^ TABLE[((crc >> 8) ^ data[i]!) & 0xff]!) & 0xffff;
-  return crc;
+  let i = start;
+  for (; i + 1 < end; i += 2) {
+    const folded = crc ^ ((data[i]! << 8) | data[i + 1]!);
+    crc = TABLE_SHIFTED[folded >> 8]! ^ TABLE[folded & 0xff]!;
+  }
+  return i < end ? crcByte(crc, data[i]!) : crc;
 }
