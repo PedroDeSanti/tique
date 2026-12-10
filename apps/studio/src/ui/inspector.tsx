@@ -1,11 +1,23 @@
-import { isPlaced } from '@/lib/edit';
-import { useState, type KeyboardEvent } from 'react';
+import { DataSource, dataSourceName } from '@fit3/format';
+import { sourceId, type Element } from '@fit3/project';
+import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 
-import { listShownIn, moveSelected } from './editing';
-import { ArrowClockwise, ArrowCounterClockwise } from './icons';
+import { hasSource, isPlaced, picturesOf, type SourcedElement } from '@/lib/edit';
+
+import {
+  addPicture,
+  canAddOrRemoveIn,
+  listShownIn,
+  moveSelected,
+  removeSelected,
+  replaceSelectedPictures,
+  setSelectedSource,
+} from './editing';
+import { ArrowClockwise, ArrowCounterClockwise, ImageSquare, Plus, Trash } from './icons';
 import { IslandButton, PanelHeading } from './island';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
 import { useViewer, viewer } from './viewer';
 
 /** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
@@ -50,14 +62,56 @@ function CoordinateField({
   );
 }
 
-function HistoryButtons() {
+/** A button that asks for PNG files and hands over the ones picked. */
+function PngPicker({
+  multiple = false,
+  onFiles,
+  ...props
+}: Omit<ComponentProps<typeof IslandButton>, 'onClick'> & {
+  readonly multiple?: boolean;
+  readonly onFiles: (files: File[]) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <IslandButton {...props} onClick={() => input.current?.click()} />
+      <input
+        ref={input}
+        type="file"
+        accept="image/png"
+        multiple={multiple}
+        hidden
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = '';
+          if (files.length > 0) onFiles(files);
+        }}
+      />
+    </>
+  );
+}
+
+const SMALL_BUTTON = 'h-7 min-w-7';
+
+function HeadingButtons() {
   const canUndo = useViewer((s) => s.history.past.length > 0);
   const canRedo = useViewer((s) => s.history.future.length > 0);
+  const canAdd = useViewer(canAddOrRemoveIn);
   return (
     <span className="flex gap-0.5">
+      <PngPicker
+        aria-label="Add picture"
+        className={SMALL_BUTTON}
+        disabled={!canAdd}
+        onFiles={([file]) => {
+          if (file) void addPicture(file);
+        }}
+      >
+        <Plus />
+      </PngPicker>
       <IslandButton
         aria-label="Undo"
-        className="h-7 min-w-7"
+        className={SMALL_BUTTON}
         disabled={!canUndo}
         onClick={() => viewer.getState().undo()}
       >
@@ -65,7 +119,7 @@ function HistoryButtons() {
       </IslandButton>
       <IslandButton
         aria-label="Redo"
-        className="h-7 min-w-7"
+        className={SMALL_BUTTON}
         disabled={!canRedo}
         onClick={() => viewer.getState().redo()}
       >
@@ -75,38 +129,117 @@ function HistoryButtons() {
   );
 }
 
-/** The selected element of a project: its name and kind, and where it sits, to type a new place. */
+const NAMED_SOURCES = Object.values(DataSource).filter((id) => typeof id === 'number');
+
+/** The data source an element draws, picked from the firmware's sources by name. */
+function SourceField({ element }: { readonly element: SourcedElement }) {
+  const current = sourceId(element.source);
+  const choices =
+    current === undefined || NAMED_SOURCES.includes(current)
+      ? NAMED_SOURCES
+      : [current, ...NAMED_SOURCES];
+  return (
+    <div className="flex items-center gap-2">
+      <Label htmlFor="element-source" className="w-12 text-muted-foreground">
+        Source
+      </Label>
+      <Select
+        value={current === undefined ? undefined : String(current)}
+        onValueChange={(value) => setSelectedSource(Number(value))}
+      >
+        <SelectTrigger id="element-source" className="h-8 flex-1 max-md:h-10">
+          <SelectValue placeholder={String(element.source)} />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((id) => (
+            <SelectItem key={id} value={String(id)}>
+              {dataSourceName(id)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** How many pictures an element has, and a button to replace them with picked PNGs. */
+function PicturesField({ pictures }: { readonly pictures: readonly string[] }) {
+  const frames = pictures.length === 1 ? pictures[0] : `${pictures.length} pictures`;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-12 text-[13px] font-medium text-muted-foreground">Pictures</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{frames}</span>
+      <PngPicker
+        multiple={pictures.length > 1}
+        variant="outline"
+        className="h-8 max-md:h-10"
+        onFiles={(files) => void replaceSelectedPictures(files)}
+      >
+        <ImageSquare />
+        Replace
+      </PngPicker>
+    </div>
+  );
+}
+
+function ElementFields({ element, index }: { readonly element: Element; readonly index: number }) {
+  const canRemove = useViewer(canAddOrRemoveIn);
+  const pictures = picturesOf(element);
+  if (!isPlaced(element))
+    return (
+      <p className="px-3 pb-3 text-[12px] text-muted-foreground">Kept from the stock face as is.</p>
+    );
+  return (
+    <div className="grid gap-2 px-3 pb-3">
+      <div className="flex gap-3">
+        <CoordinateField
+          key={`${index} x ${element.x}`}
+          label="X"
+          value={element.x}
+          onCommit={(x) => moveSelected({ dx: x - element.x, dy: 0 })}
+        />
+        <CoordinateField
+          key={`${index} y ${element.y}`}
+          label="Y"
+          value={element.y}
+          onCommit={(y) => moveSelected({ dx: 0, dy: y - element.y })}
+        />
+      </div>
+      {hasSource(element) ? <SourceField element={element} /> : null}
+      {pictures.length > 0 ? <PicturesField pictures={pictures} /> : null}
+      {canRemove ? (
+        <IslandButton
+          variant="outline"
+          className="h-8 text-destructive max-md:h-10"
+          onClick={removeSelected}
+        >
+          <Trash />
+          Remove
+        </IslandButton>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The selected element of a project: where it sits, what it draws from and its pictures, to change
+ * them; and the buttons that add a picture, undo and redo.
+ */
 export function Inspector() {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
   const list = useViewer(listShownIn);
   if (!project) return null;
   const element = selected === undefined ? undefined : project[list][selected];
-  const placed = element && isPlaced(element) ? element : undefined;
   return (
     <section aria-label="Element" className="flex flex-none flex-col border-t">
-      <PanelHeading aside={<HistoryButtons />}>
+      <PanelHeading aside={<HeadingButtons />}>
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
-      {placed ? (
-        <div className="flex gap-3 px-3 pb-3">
-          <CoordinateField
-            key={`${selected} x ${placed.x}`}
-            label="X"
-            value={placed.x}
-            onCommit={(x) => moveSelected({ dx: x - placed.x, dy: 0 })}
-          />
-          <CoordinateField
-            key={`${selected} y ${placed.y}`}
-            label="Y"
-            value={placed.y}
-            onCommit={(y) => moveSelected({ dx: 0, dy: y - placed.y })}
-          />
-        </div>
+      {element && selected !== undefined ? (
+        <ElementFields element={element} index={selected} />
       ) : (
-        <p className="px-3 pb-3 text-[12px] text-muted-foreground">
-          {element ? 'Kept from the stock face as is.' : 'Select a layer to move it.'}
-        </p>
+        <p className="px-3 pb-3 text-[12px] text-muted-foreground">Select a layer to edit it.</p>
       )}
     </section>
   );

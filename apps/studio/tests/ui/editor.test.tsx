@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react';
 
 import { App } from '@/ui/app';
 
-import { openPhosphor, panelElement } from './phosphor';
+import { openPhosphor, panelElement, readPhosphor } from './phosphor';
 
 const BATTERY = 15;
 
@@ -19,10 +19,13 @@ function onPanel(x: number, y: number) {
   };
 }
 
-async function batteryPlace(folder: FileSystemDirectoryHandle) {
+async function savedProject(folder: FileSystemDirectoryHandle): Promise<Project> {
   const file = await (await folder.getFileHandle('face.json')).getFile();
-  const project: Project = JSON.parse(await file.text());
-  const battery = project.style[BATTERY];
+  return JSON.parse(await file.text());
+}
+
+async function batteryPlace(folder: FileSystemDirectoryHandle) {
+  const battery = (await savedProject(folder)).style[BATTERY];
   return battery && 'x' in battery ? { x: battery.x, y: battery.y } : undefined;
 }
 
@@ -64,5 +67,39 @@ describe('the editor', () => {
     await expect
       .element(screen.getByRole('region', { name: 'Element' }))
       .toHaveTextContent('battery');
+  });
+
+  test('changes a data source, removes a layer and adds a picture', async () => {
+    const screen = await render(<App />);
+    const folder = await openPhosphor('phosphor-elements');
+    const ids = async () => (await savedProject(folder)).style.map((e) => e.id);
+    await screen.getByRole('button', { name: /^15 battery/ }).click();
+
+    await screen.getByRole('combobox', { name: 'Source' }).click();
+    await screen.getByRole('option', { name: 'Steps' }).click();
+    await expect
+      .poll(async () => (await savedProject(folder)).style[BATTERY])
+      .toMatchObject({
+        source: 29,
+      });
+
+    await screen.getByRole('button', { name: 'Remove' }).click();
+    await expect.poll(ids).not.toContain('battery');
+
+    const picture = new File([await readPhosphor('assets/bg.png')], 'bg.png', {
+      type: 'image/png',
+    });
+    const addPicture = document.querySelector('input[type="file"][accept="image/png"]');
+    if (!(addPicture instanceof HTMLInputElement)) throw new Error('no picture input');
+    await userEvent.upload(addPicture, picture);
+    await expect.poll(async () => (await ids()).at(-1)).toBe('bg-2');
+    await expect
+      .poll(async () => (await savedProject(folder)).style.at(-1))
+      .toMatchObject({
+        image: 'bg-2.png',
+      });
+    await expect
+      .element(screen.getByRole('region', { name: 'Element' }))
+      .toHaveTextContent('bg-2 · image');
   });
 });

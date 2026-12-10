@@ -17,7 +17,7 @@ import { playingAnimations } from '@/lib/layers';
 import { reloadFolder } from '@/lib/open';
 import { shownStyle } from '@/lib/viewer-store';
 
-import { canMove, moveSelected } from './editing';
+import { canMove, moveSelected, removeSelected } from './editing';
 import { openDropped } from './open-files';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
@@ -189,6 +189,8 @@ function keyAction(key: string, shift: boolean, viewport: ViewportControls): (()
     arrowright: () => stepFrames(1),
     arrowleft: () => stepFrames(-1),
     escape: () => s.select(undefined),
+    delete: removeSelected,
+    backspace: removeSelected,
     a: () => s.setPreview({ aod: !s.preview.aod }),
     m: () => s.setView({ mask: !s.view.mask }),
     g: () => s.setView({ grid: !s.view.grid }),
@@ -232,9 +234,9 @@ export function useNoPageZoom(): void {
 
 /**
  * Space plays (unless it was held to drag the view), arrows move the selected element (ten pixels
- * with Shift) or else step the animation, Esc drops the selection, Ctrl or Cmd with Z undoes and
- * with Shift-Z or Y redoes, the zoom menu's keys zoom, and A, M, G and O toggle the AOD, mask, grid
- * and active area.
+ * with Shift) or else step the animation, Esc drops the selection and Delete or Backspace removes
+ * the element, Ctrl or Cmd with Z undoes and with Shift-Z or Y redoes, the zoom menu's keys zoom,
+ * and A, M, G and O toggle the AOD, mask, grid and active area.
  */
 export function useShortcuts(viewport: ViewportControls): void {
   useEffect(() => {
