@@ -1,0 +1,194 @@
+{
+  "format": "fit3-face",
+  "version": 1,
+  "name": "Pixel dither",
+  "faceId": 230,
+  "skeleton": 69,
+  "style": [
+    {
+      "kind": "image",
+      "id": "w00-static",
+      "reuse": 0,
+      "x": 0,
+      "y": 0,
+      "image": "bg.png",
+      "align": {
+        "code": 0,
+        "target": 0
+      },
+      "format": "rgb565"
+    },
+    {
+      "kind": "digit",
+      "id": "w01-sprite-HourTens",
+      "reuse": 1,
+      "source": "HourTens",
+      "x": 30,
+      "y": 34,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png"
+      ],
+      "format": "rgb565a"
+    },
+    {
+      "kind": "digit",
+      "id": "w02-sprite-HourUnits",
+      "reuse": 2,
+      "source": "HourUnits",
+      "x": 138,
+      "y": 34,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png",
+        "time/3.png",
+        "time/4.png",
+        "time/5.png",
+        "time/6.png",
+        "time/7.png",
+        "time/8.png",
+        "time/9.png"
+      ],
+      "format": "rgb565a"
+    },
+    {
+      "kind": "digit",
+      "id": "w03-sprite-MinuteTens",
+      "reuse": 3,
+      "source": "MinuteTens",
+      "x": 30,
+      "y": 178,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png",
+        "time/3.png",
+        "time/4.png",
+        "time/5.png"
+      ],
+      "format": "rgb565a"
+    },
+    {
+      "kind": "digit",
+      "id": "w04-sprite-MinuteUnits",
+      "reuse": 4,
+      "source": "MinuteUnits",
+      "x": 138,
+      "y": 178,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png",
+        "time/3.png",
+        "time/4.png",
+        "time/5.png",
+        "time/6.png",
+        "time/7.png",
+        "time/8.png",
+        "time/9.png"
+      ],
+      "format": "rgb565a"
+    },
+    {
+      "kind": "sprite",
+      "id": "weekday",
+      "source": "Weekday",
+      "x": 86,
+      "y": 318,
+      "images": [
+        "weekday/0.png",
+        "weekday/1.png",
+        "weekday/2.png",
+        "weekday/3.png",
+        "weekday/4.png",
+        "weekday/5.png",
+        "weekday/6.png"
+      ]
+    },
+    {
+      "kind": "rule",
+      "id": "battery",
+      "source": "Battery",
+      "x": 40,
+      "y": 370,
+      "x2": 216,
+      "y2": 370,
+      "thickness": 4,
+      "color": "#ffffff",
+      "rounded": false
+    }
+  ],
+  "aod": [
+    {
+      "kind": "digit",
+      "id": "w00-sprite-HourTens",
+      "reuse": 0,
+      "source": "HourTens",
+      "x": 30,
+      "y": 34,
+      "images": [
+        "aod/time/0.png",
+        "aod/time/1.png",
+        "aod/time/2.png"
+      ]
+    },
+    {
+      "kind": "digit",
+      "id": "w01-sprite-HourUnits",
+      "reuse": 1,
+      "source": "HourUnits",
+      "x": 138,
+      "y": 34,
+      "images": [
+        "aod/time/0.png",
+        "aod/time/1.png",
+        "aod/time/2.png",
+        "aod/time/3.png",
+        "aod/time/4.png",
+        "aod/time/5.png",
+        "aod/time/6.png",
+        "aod/time/7.png",
+        "aod/time/8.png",
+        "aod/time/9.png"
+      ]
+    },
+    {
+      "kind": "digit",
+      "id": "w02-sprite-MinuteTens",
+      "reuse": 2,
+      "source": "MinuteTens",
+      "x": 30,
+      "y": 178,
+      "images": [
+        "aod/time/0.png",
+        "aod/time/1.png",
+        "aod/time/2.png",
+        "aod/time/3.png",
+        "aod/time/4.png",
+        "aod/time/5.png"
+      ]
+    },
+    {
+      "kind": "digit",
+      "id": "w03-sprite-MinuteUnits",
+      "reuse": 3,
+      "source": "MinuteUnits",
+      "x": 138,
+      "y": 178,
+      "images": [
+        "aod/time/0.png",
+        "aod/time/1.png",
+        "aod/time/2.png",
+        "aod/time/3.png",
+        "aod/time/4.png",
+        "aod/time/5.png",
+        "aod/time/6.png",
+        "aod/time/7.png",
+        "aod/time/8.png",
+        "aod/time/9.png"
+      ]
+    }
+  ]
+}
