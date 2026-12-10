@@ -11,6 +11,8 @@ import type { Project } from '@fit3/project';
 import type { FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import { sameProject, type Offset, type Revision } from './edit.ts';
+
 export type FaceSource =
   | { readonly kind: 'project'; readonly name: string; readonly handle: FileSystemDirectoryHandle }
   | { readonly kind: 'bin'; readonly name: string }
@@ -63,6 +65,16 @@ export interface View {
   readonly hiddenLayers: ReadonlySet<number>;
   /** The one layer the preview shows, when one is soloed. */
   readonly soloLayer: number | undefined;
+  /** The layer being edited, by index in the shown style. */
+  readonly selected: number | undefined;
+  /** How far the selected layer is being dragged, before the drop makes it an edit. */
+  readonly drag: Offset | undefined;
+}
+
+/** The revisions before and after the one on screen, for undo and redo. */
+export interface History {
+  readonly past: readonly Revision[];
+  readonly future: readonly Revision[];
 }
 
 /** The ROM font pack and whether the dev server or the user's file supplied it. */
@@ -81,6 +93,9 @@ export interface ViewerState {
   readonly fonts: Fonts | undefined;
   /** The latest open: what an earlier one shows or fails is stale and dropped. */
   readonly request: number;
+  readonly history: History;
+  /** The project on screen has edits the folder does not have yet. */
+  readonly unsaved: boolean;
 
   readonly begin: () => number;
   /** Show a new face from the open `request`, its animation from the start. */
@@ -98,9 +113,37 @@ export interface ViewerState {
   /** Move the animations by `deltaMs` and pause them. */
   readonly step: (deltaMs: number) => void;
   readonly setFonts: (fonts: Fonts) => void;
+  /** Select the layer at `index` of the shown style, or none. */
+  readonly select: (index: number | undefined) => void;
+  /** Show `revision` as the project's new state; the one it replaces can be undone. */
+  readonly edit: (revision: Revision) => void;
+  readonly undo: () => void;
+  readonly redo: () => void;
+  /** The folder now holds `project`: nothing is left to save unless the project changed since. */
+  readonly saved: (project: Project) => void;
 }
 
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
+
+const NOTHING_SELECTED = { selected: undefined, drag: undefined } as const;
+
+const NO_HISTORY: History = { past: [], future: [] };
+
+/** How many edits can be undone. */
+const MAX_UNDO = 200;
+
+const revisionOf = (loaded: Loaded | undefined): Revision | undefined =>
+  loaded?.project ? { project: loaded.project, face: loaded.face } : undefined;
+
+/**
+ * Whether a recompile of the folder is older than the project on screen: one of the edits written
+ * while newer ones were made, or the write of an edit still on its way.
+ */
+function isStale(state: ViewerState, project: Project | undefined): boolean {
+  if (sameProject(project, state.loaded?.project)) return false;
+  const { past, future } = state.history;
+  return state.unsaved || [...past, ...future].some((r) => sameProject(r.project, project));
+}
 
 /** The preview a fresh viewer starts with: the emulator's defaults, plus a steps goal. */
 export const DEFAULT_PREVIEW: Preview = {
@@ -126,9 +169,12 @@ export function createViewerStore(): StoreApi<ViewerState> {
       pixel: undefined,
       hoverLayer: undefined,
       ...ALL_LAYERS_SHOWN,
+      ...NOTHING_SELECTED,
     },
     fonts: undefined,
     request: 0,
+    history: NO_HISTORY,
+    unsaved: false,
 
     begin: () => {
       const request = get().request + 1;
@@ -142,12 +188,21 @@ export function createViewerStore(): StoreApi<ViewerState> {
         busy: false,
         problems: [],
         preview: { ...get().preview, elapsedMs: 0 },
-        view: { ...get().view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN },
+        view: { ...get().view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED },
+        history: NO_HISTORY,
+        unsaved: false,
       });
     },
     reload: (request, loaded) => {
-      if (request !== get().request) return;
-      set({ loaded, busy: false, problems: [], view: { ...get().view, hoverLayer: undefined } });
+      if (request !== get().request || isStale(get(), loaded.project)) return;
+      const changedElsewhere = !sameProject(loaded.project, get().loaded?.project);
+      set({
+        loaded,
+        busy: false,
+        problems: [],
+        view: { ...get().view, hoverLayer: undefined, drag: undefined },
+        ...(changedElsewhere ? { history: NO_HISTORY } : {}),
+      });
     },
     fail: (request, problems) => {
       if (request === get().request) set({ busy: false, problems });
@@ -157,7 +212,9 @@ export function createViewerStore(): StoreApi<ViewerState> {
       const styleChanged = patch.aod !== undefined && patch.aod !== preview.aod;
       set({
         preview: { ...preview, ...patch },
-        view: styleChanged ? { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN } : view,
+        view: styleChanged
+          ? { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED }
+          : view,
       });
     },
     setValues: (patch) =>
@@ -176,6 +233,43 @@ export function createViewerStore(): StoreApi<ViewerState> {
       set({ preview: { ...preview, playing: false, elapsedMs } });
     },
     setFonts: (fonts) => set({ fonts }),
+    select: (selected) => get().setView({ selected, drag: undefined }),
+    edit: (revision) => {
+      const { loaded, history } = get();
+      const current = revisionOf(loaded);
+      if (!loaded || !current) return;
+      set({
+        loaded: { ...loaded, ...revision },
+        history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
+        unsaved: true,
+        view: { ...get().view, drag: undefined },
+      });
+    },
+    undo: () => {
+      const { loaded, history } = get();
+      const current = revisionOf(loaded);
+      const previous = history.past.at(-1);
+      if (!loaded || !current || !previous) return;
+      set({
+        loaded: { ...loaded, ...previous },
+        history: { past: history.past.slice(0, -1), future: [current, ...history.future] },
+        unsaved: true,
+      });
+    },
+    redo: () => {
+      const { loaded, history } = get();
+      const current = revisionOf(loaded);
+      const [next, ...future] = history.future;
+      if (!loaded || !current || !next) return;
+      set({
+        loaded: { ...loaded, ...next },
+        history: { past: [...history.past, current], future },
+        unsaved: true,
+      });
+    },
+    saved: (project) => {
+      if (sameProject(project, get().loaded?.project)) set({ unsaved: false });
+    },
   }));
 }
 
