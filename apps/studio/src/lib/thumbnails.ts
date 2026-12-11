@@ -9,6 +9,7 @@ import { PANEL_HEIGHT, PANEL_WIDTH, type Face } from '@fit3/format';
 import { render, type Area, type FontPack } from '@fit3/render';
 
 import { boxAround } from './layers.ts';
+import { DEFAULT_PREVIEW } from './viewer-store.ts';
 
 /** An RGBA crop of the panel, laid out like `ImageData.data`. */
 export interface Thumbnail {
@@ -19,6 +20,9 @@ export interface Thumbnail {
 
 const BYTES_PER_PIXEL = 4;
 const PANEL = { x1: 0, y1: 0, x2: PANEL_WIDTH - 1, y2: PANEL_HEIGHT - 1 } as const;
+
+/** The fresh viewer's steps goal, so that a steps progress line draws in its thumbnail. */
+const GOALS = { steps: DEFAULT_PREVIEW.values.stepsGoal };
 
 const NO_FONT_PACK = {};
 const cache = new WeakMap<
@@ -58,6 +62,7 @@ function renderAlone(
 ) {
   const alone = render(face, {
     aod,
+    goals: GOALS,
     ...(fonts ? { fonts } : {}),
     visible: (i) => indices.includes(i),
   });

@@ -205,6 +205,9 @@ test.skipIf(!skeleton || !existsSync(ARCHIVE_TIMES))(
 const coloursOf = (offered: readonly WidgetStyle[]) =>
   new Set(offered.flatMap((s) => s.elements.map((e) => ('color' in e ? e.color : undefined))));
 
+const ALPHA = 3;
+const isLitChannel = (value: number, index: number) => index % 4 !== ALPHA && value > 0;
+
 describe('text and progress styles', () => {
   test.skipIf(!skeleton)('use the fonts and the weekday names stock 69 binds', () => {
     if (!skeleton) return;
@@ -276,7 +279,7 @@ describe('text and progress styles', () => {
         const drawn = trial.ok ? styles(trial.face)[0]?.widgets.length : trial.problems;
         expect([trial.ok && trial.added, drawn]).toEqual([[kept], kept + 1]);
         const preview = trial.ok ? layerThumbnail(trial.face, false, undefined, trial.added) : null;
-        expect(preview?.width).toBeGreaterThan(0);
+        expect(preview?.rgba.some(isLitChannel)).toBe(true);
       }
   });
 
