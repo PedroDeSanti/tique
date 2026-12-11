@@ -24,6 +24,18 @@ type Boxes = readonly (Area | null)[];
 /** The side a handle takes the pointer in, in CSS pixels: past a fingertip's 44 on a touch screen. */
 const HIT_SIZE = { mouse: 14, touch: 48 } as const;
 
+/**
+ * How much of a handle's hit square lies outside the box: most of it on a touch screen, so a
+ * finger inside a small selection drags it instead of resizing it.
+ */
+const OUTSIDE = { mouse: 0.5, touch: 0.75 } as const;
+
+/** Where a handle's hit square of side `hit` starts on one axis of the box. */
+function hitStart(point: number, before: boolean, after: boolean, hit: number, outside: number) {
+  if (before) return point - hit * outside;
+  return after ? point - hit * (1 - outside) : point - hit / 2;
+}
+
 const CURSORS: Readonly<Record<Handle, CSSProperties['cursor']>> = {
   nw: 'nwse-resize',
   se: 'nwse-resize',
@@ -111,6 +123,7 @@ export function TransformBox({
     cancelTransform();
   };
   const hit = (touch ? HIT_SIZE.touch : HIT_SIZE.mouse) / scale;
+  const outside = touch ? OUTSIDE.touch : OUTSIDE.mouse;
 
   return (
     <div ref={panel} className="pointer-events-none absolute" style={place}>
@@ -124,8 +137,8 @@ export function TransformBox({
             data-no-pan
             className="pointer-events-auto absolute touch-none"
             style={{
-              left: point.x - hit / 2,
-              top: point.y - hit / 2,
+              left: hitStart(point.x, handle.includes('w'), handle.includes('e'), hit, outside),
+              top: hitStart(point.y, handle.includes('n'), handle.includes('s'), hit, outside),
               width: hit,
               height: hit,
               cursor: CURSORS[handle],

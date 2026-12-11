@@ -100,3 +100,19 @@ export function boxAround(boxes: readonly (Area | null)[]): Area | null {
     null
   );
 }
+
+/**
+ * Whether pressing `point` over layer `hit` keeps the `selected` layers selected: it is one of
+ * them, or it is drawn below them inside the box around them, like the background between digits.
+ */
+export function keepsSelection(
+  boxes: readonly (Area | null)[],
+  selected: readonly number[],
+  hit: number,
+  point: { x: number; y: number }
+): boolean {
+  if (selected.includes(hit)) return true;
+  const around = boxAround(selected.map((index) => boxes[index] ?? null));
+  const drawnBelow = selected.some((index) => index > hit);
+  return drawnBelow && around !== null && contains(around, point);
+}
