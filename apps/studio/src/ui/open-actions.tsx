@@ -2,10 +2,10 @@ import { errorMessage } from '@fit3/format';
 import { useRef, useState } from 'react';
 
 import { readFontPack } from '@/lib/fontpack';
-import { openStock } from '@/lib/open';
+import { openNewFace, openStock } from '@/lib/open';
 import { fetchCatalogue, type StockFace } from '@/lib/stock';
 
-import { FileArrowUp, FolderOpen, Storefront, TextAa } from './icons';
+import { FileArrowUp, FolderOpen, Plus, Storefront, TextAa } from './icons';
 import { Hint, IslandButton } from './island';
 import { Input } from './primitives/input';
 import { Popover, PopoverContent, PopoverTrigger } from './primitives/popover';
@@ -81,11 +81,17 @@ export function StockPicker({ children }: { readonly children: React.ReactNode }
   );
 }
 
-/** The ways to open a face: a folder, a `.bin` or a stock face. */
+/** The ways to open a face: a new one, a folder, a `.bin` or a stock face. */
 export function OpenButtons({ labels = false }: { readonly labels?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   return (
     <>
+      <Hint label="Start a blank face, kept in this browser" side="bottom">
+        <IslandButton onClick={() => void openNewFace(viewer)} aria-label="New face">
+          <Plus />
+          {labels ? 'New face' : null}
+        </IslandButton>
+      </Hint>
       <Hint
         label={canOpenFolder ? 'Open a project folder' : 'Folders need Chrome or Edge'}
         side="bottom"

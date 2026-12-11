@@ -14,7 +14,7 @@ export function EmptyStage() {
       <div className="grid gap-1.5">
         <h1 className="text-lg font-semibold">Open a watch face</h1>
         <p className="text-[13px] text-balance text-muted-foreground">
-          A project folder (
+          A new face kept in this browser, a project folder (
           {canOpenFolder ? 'live-reloads when its files change' : 'Chrome or Edge only'}), a{' '}
           <span className="font-mono">.bin</span>, or a stock face from Samsung’s catalogue. You can
           also drop a folder or a <span className="font-mono">.bin</span> here.

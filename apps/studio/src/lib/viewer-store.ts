@@ -14,7 +14,13 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { sameProject, type Offset, type Revision } from './edit.ts';
 
 export type FaceSource =
-  | { readonly kind: 'project'; readonly name: string; readonly handle: FileSystemDirectoryHandle }
+  | {
+      readonly kind: 'project';
+      readonly name: string;
+      readonly handle: FileSystemDirectoryHandle;
+      /** Made in this browser, with no folder on disk; see `new-face.ts`. */
+      readonly inBrowser: boolean;
+    }
   | { readonly kind: 'bin'; readonly name: string }
   | { readonly kind: 'stock'; readonly id: number; readonly name: string };
 

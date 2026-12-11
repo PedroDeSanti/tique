@@ -57,7 +57,7 @@ async function allowWriting(folder: FileSystemDirectoryHandle): Promise<void> {
 async function writeFile(
   dir: FileSystemDirectoryHandle,
   name: string,
-  data: string | BufferSource
+  data: string | BufferSource | Blob
 ): Promise<void> {
   const file = await (await dir.getFileHandle(name, { create: true })).createWritable();
   try {
@@ -85,7 +85,7 @@ export function writeProject(folder: FileSystemDirectoryHandle, project: Project
 }
 
 /** The names of the files in `dir`, in lower case. */
-async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
+export async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
   const names = new Set<string>();
   for await (const name of dir.keys()) names.add(name.toLowerCase());
   return names;
@@ -107,4 +107,40 @@ export async function addAssets(
     named.map(async ({ file, name }) => writeFile(assets, name, await file.arrayBuffer()))
   );
   return named.map(({ name }) => name);
+}
+
+/** Writes `data` to `path` (`/`-separated) under `root`, making the folders on the way. */
+export async function writeFileAt(
+  root: FileSystemDirectoryHandle,
+  path: string,
+  data: BufferSource
+): Promise<void> {
+  const parts = path.split('/');
+  const dir = await parts
+    .slice(0, -1)
+    .reduce(
+      async (parent, part) => (await parent).getDirectoryHandle(part, { create: true }),
+      Promise.resolve(root)
+    );
+  await writeFile(dir, parts.at(-1) ?? '', data);
+}
+
+async function copyInto(from: FileSystemDirectoryHandle, to: FileSystemDirectoryHandle) {
+  for await (const handle of from.values()) {
+    if (handle instanceof FileSystemDirectoryHandle)
+      await copyInto(handle, await to.getDirectoryHandle(handle.name, { create: true }));
+    else if (handle instanceof FileSystemFileHandle)
+      await writeFile(to, handle.name, await handle.getFile());
+  }
+}
+
+/** Copies every file of project folder `from` into `to`, which must not hold a project yet. */
+export async function copyProject(
+  from: FileSystemDirectoryHandle,
+  to: FileSystemDirectoryHandle
+): Promise<void> {
+  await allowWriting(to);
+  if ((await namesIn(to)).has('face.json'))
+    throw new Error(`${to.name} already holds a face; pick an empty folder`);
+  await copyInto(from, to);
 }

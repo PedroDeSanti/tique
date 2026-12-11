@@ -1,7 +1,7 @@
 /**
- * Opening faces into the viewer store: a project folder, a `.bin` or a stock face. Each open takes
- * a request from the store, so a slower earlier open cannot replace a later one; a failure keeps
- * the face on screen.
+ * Opening faces into the viewer store: a project folder, a `.bin`, a stock face or a new face. Each
+ * open takes a request from the store, so a slower earlier open cannot replace a later one; a
+ * failure keeps the face on screen.
  *
  * @module
  */
@@ -10,6 +10,7 @@ import { errorMessage } from '@fit3/format';
 import type { StoreApi } from 'zustand/vanilla';
 
 import { folderReader } from './folder.ts';
+import { createNewFace, isInBrowser } from './new-face.ts';
 import { loadProject, openBin, ProjectLoadError } from './project.ts';
 import { fetchStock } from './stock.ts';
 import type { FaceSource, Loaded, ViewerState } from './viewer-store.ts';
@@ -37,7 +38,11 @@ export async function reloadFolder(
 ) {
   try {
     const compiled = await loadProject(folderReader(handle), fetchStock);
-    const loaded: Loaded = { source: { kind: 'project', name: handle.name, handle }, ...compiled };
+    const inBrowser = await isInBrowser(handle);
+    const loaded: Loaded = {
+      source: { kind: 'project', name: handle.name, handle, inBrowser },
+      ...compiled,
+    };
     const sameFolder = await showsFolder(store.getState().loaded, handle);
     if (sameFolder) store.getState().reload(request, loaded);
     else store.getState().show(request, loaded);
@@ -70,5 +75,15 @@ export async function openStock(store: StoreApi<ViewerState>, id: number, name =
     store.getState().show(request, binLoaded({ kind: 'stock', id, name: label }, bytes));
   } catch (e) {
     store.getState().fail(request, [`stock face ${id}: ${errorMessage(e)}`]);
+  }
+}
+
+/** Make a blank face in the browser and open it. */
+export async function openNewFace(store: StoreApi<ViewerState>) {
+  const request = store.getState().begin();
+  try {
+    await reloadFolder(store, await createNewFace(), request);
+  } catch (e) {
+    store.getState().fail(request, [`a new face: ${errorMessage(e)}`]);
   }
 }

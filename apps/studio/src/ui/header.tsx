@@ -1,14 +1,40 @@
 import type { RenderResult } from '@fit3/render';
 
+import type { FaceSource } from '@/lib/viewer-store';
+
 import { ExportMenu } from './export-menu';
-import { Info, TextAa, Watch } from './icons';
-import { Hint, Island } from './island';
+import { FloppyDisk, Info, TextAa, Watch } from './icons';
+import { Hint, Island, IslandButton } from './island';
 import { FontPackButton, OpenButtons } from './open-actions';
+import { canOpenFolder, saveToFolder } from './open-files';
 import { Badge } from './primitives/badge';
 import { cn } from './primitives/utils';
 import { useViewer } from './viewer';
 
 const SOURCE_KIND = { project: 'Project folder', bin: '.bin file', stock: 'Stock face' } as const;
+
+/** Where the face on screen comes from, in words. */
+function sourceKind(source: FaceSource): string {
+  return source.kind === 'project' && source.inBrowser
+    ? 'In this browser'
+    : SOURCE_KIND[source.kind];
+}
+
+/** Copies a face made in the browser to a folder the user picks, and opens it from there. */
+function SaveToFolderButton({ folder }: { readonly folder: FileSystemDirectoryHandle }) {
+  const saving = useViewer((s) => s.unsaved);
+  return (
+    <Hint label={canOpenFolder ? 'Save to a folder' : 'Folders need Chrome or Edge'} side="bottom">
+      <IslandButton
+        disabled={!canOpenFolder || saving}
+        onClick={() => void saveToFolder(folder)}
+        aria-label="Save to a folder"
+      >
+        <FloppyDisk />
+      </IslandButton>
+    </Hint>
+  );
+}
 
 /** The face's name and source, and what can be done with it. */
 export function TitleIsland({ className }: { readonly className?: string }) {
@@ -27,7 +53,7 @@ export function TitleIsland({ className }: { readonly className?: string }) {
               ? 'Opening…'
               : loaded
                 ? [
-                    SOURCE_KIND[loaded.source.kind],
+                    sourceKind(loaded.source),
                     loaded.source.kind === 'project' ? 'watching' : undefined,
                     `${(loaded.bytes.length / 1024).toFixed(0)} KiB`,
                   ]
@@ -39,6 +65,9 @@ export function TitleIsland({ className }: { readonly className?: string }) {
       </div>
       <span aria-hidden className="mx-1 h-5 w-px flex-none bg-border" />
       <OpenButtons />
+      {loaded?.source.kind === 'project' && loaded.source.inBrowser ? (
+        <SaveToFolderButton folder={loaded.source.handle} />
+      ) : null}
       {loaded?.source.kind === 'project' ? <ExportMenu folder={loaded.source.handle} /> : null}
     </Island>
   );
