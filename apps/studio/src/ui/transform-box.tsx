@@ -12,6 +12,7 @@ import {
   startTransform,
   transformTo,
 } from './resizing';
+import { useFingers } from './use-fingers';
 import { useCoarsePointer, usePhoneLayout } from './use-media-query';
 import { useViewer, viewer } from './viewer';
 
@@ -154,13 +155,18 @@ export function TransformBox({
   const resizable = useViewer(canResizeIn);
   const phone = usePhoneLayout();
   const touch = useCoarsePointer() || phone;
+  const fingers = useFingers(() => {
+    if (!gesture.current) return;
+    gesture.current = undefined;
+    cancelTransform();
+  });
   useTransformKeys(boxes, gesture, () => setReadoutShown((shown) => !shown));
   const from = selectionBox(boxes, selected);
   const box = transform?.to ?? from;
   if (!resizable || !box || !from) return null;
 
   const begin = (event: PointerEvent<HTMLElement>, handle: Handle) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || fingers() > 1) return;
     event.stopPropagation();
     if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
     startTransform(boxes);

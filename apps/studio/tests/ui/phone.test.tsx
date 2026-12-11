@@ -105,7 +105,7 @@ describe('the phone layout', () => {
     }
   );
 
-  test('pans with one finger and zooms with two', async () => {
+  test('pans and zooms with two fingers', async () => {
     await page.viewport(390, 844);
     const screen = await render(<App />);
     await openPhosphor('phosphor-touch');
@@ -113,8 +113,11 @@ describe('the phone layout', () => {
     const before = panelElement().getBoundingClientRect();
 
     touch('pointerdown', 1, 200, 400);
+    touch('pointerdown', 2, 250, 400);
     touch('pointermove', 1, 170, 380);
+    touch('pointermove', 2, 220, 380);
     touch('pointerup', 1, 170, 380);
+    touch('pointerup', 2, 220, 380);
     await expect
       .poll(() => panelElement().getBoundingClientRect().left)
       .toBeCloseTo(before.left - 30, 3);

@@ -63,7 +63,8 @@ const isTyping = (event: KeyboardEvent) =>
 /**
  * Free zoom and pan of fixed-size content on a measured stage: Ctrl or Cmd with the wheel and
  * trackpad pinches zoom at the pointer, the wheel pans, and so do Space-drag, middle- and
- * right-drag and one finger, except from a control such as a resize handle; two fingers pinch. The stage offers no context menu. Until the user moves it, the view follows the fit.
+ * right-drag, except from a control such as a resize handle, and two fingers, which also pinch; one
+ * finger is left to edit. The stage offers no context menu. Until the user moves it, the view follows the fit.
  */
 export function useViewport({ content, insets }: ViewportOptions): ViewportControls {
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -119,6 +120,7 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
   useEffect(() => {
     if (!element) return undefined;
     const pointers = new Map<number, Point>();
+    const touches = new Map<number, Point>();
     let pinch: { start: Viewport; from: [Point, Point] } | undefined;
     const fingers = (): [Point, Point] | undefined => {
       const [first, second, third] = pointers.values();
@@ -131,11 +133,23 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     };
     const pans = (event: PointerEvent) =>
       !startsOnControl(event) &&
-      (event.pointerType === 'touch' ||
-        event.button === MIDDLE_BUTTON ||
+      (event.button === MIDDLE_BUTTON ||
         event.button === SECONDARY_BUTTON ||
         (event.button === PRIMARY_BUTTON && spaceHeld.current));
+    const isTouch = (event: PointerEvent) => event.pointerType === 'touch';
+    const panWithFingers = (event: PointerEvent) => {
+      touches.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
+      if (touches.size < 2) return;
+      event.preventDefault();
+      if (event.isTrusted) element.setPointerCapture(event.pointerId);
+      for (const [id, at] of touches) pointers.set(id, at);
+      beginPinch();
+    };
     const onDown = (event: PointerEvent) => {
+      if (isTouch(event)) {
+        panWithFingers(event);
+        return;
+      }
       if (!pans(event)) return;
       event.preventDefault();
       if (event.isTrusted) element.setPointerCapture(event.pointerId);
@@ -144,6 +158,8 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       beginPinch();
     };
     const onMove = (event: PointerEvent) => {
+      if (touches.has(event.pointerId))
+        touches.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
       const last = pointers.get(event.pointerId);
       if (!last) return;
       const now = pointOf(event, element.getBoundingClientRect());
@@ -155,7 +171,9 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       } else move((from) => panBy(from, now.x - last.x, now.y - last.y));
     };
     const onUp = (event: PointerEvent) => {
+      touches.delete(event.pointerId);
       if (!pointers.delete(event.pointerId)) return;
+      if (isTouch(event) && touches.size < 2) for (const id of touches.keys()) pointers.delete(id);
       beginPinch();
     };
     const holdBackMenu = (event: MouseEvent) => event.preventDefault();
