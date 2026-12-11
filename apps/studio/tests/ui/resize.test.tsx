@@ -14,7 +14,6 @@ const LOGO_PICTURE = 'weekday/0.png';
 const LOGO_PLACE = { x: 100, y: 200 };
 const TIME = [1, 2, 3, 4];
 
-/** A resize compiles the whole face before it is written, which takes a while in a busy run. */
 const COMMITTED = { timeout: 20_000 } as const;
 
 /** Where panel pixel (`x`, `y`) sits on the page, relative to the panel. */

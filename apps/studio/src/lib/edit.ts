@@ -174,10 +174,7 @@ export const withFont = (
     element.kind === 'text' ? { ...element, font } : element
   );
 
-/**
- * `revision` with the pictures of the element at `index` of `list` replaced by `paths`, which are
- * originals of their own: a resize starts from them.
- */
+/** `revision` with the element at `index` of `list` showing `paths`, as originals of their own. */
 export const withPictures = (
   revision: Revision,
   list: ElementList,

@@ -47,7 +47,6 @@ function renderSafely(...args: Parameters<typeof render>): RenderResult | string
   }
 }
 
-/** `options` with the layers at `indices` left out of the picture. */
 const withoutLayers = (options: RenderOptions, indices: readonly number[]): RenderOptions => ({
   ...options,
   visible: (index) => !indices.includes(index) && (options.visible?.(index) ?? true),

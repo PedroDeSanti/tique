@@ -17,7 +17,6 @@ function pixelUnder(event: PointerEvent<HTMLElement>): { x: number; y: number } 
   return onPanel ? { x, y } : undefined;
 }
 
-/** Where the panel sits on the glass. */
 const PANEL_PLACE = {
   left: PANEL_ORIGIN.x - FRAME_WIDTH,
   top: PANEL_ORIGIN.y - FRAME_WIDTH,

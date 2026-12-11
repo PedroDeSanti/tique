@@ -290,7 +290,6 @@ export function PixelView({
   readonly view: Viewport;
   readonly outline: Area | null;
   readonly selection: Area | null;
-  /** The box to draw resize handles on, if any. */
   readonly handles: Area | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);

@@ -16,7 +16,6 @@ const PREVIEW_SIDE = 120;
 const NOT_ON_A_BAND_YET =
   "This kind of widget renders right in the band's firmware emulator but hasn't been installed on a real band yet.";
 
-/** A quiet note on a style only the emulator has drawn, explained on hover. */
 function UntestedNote() {
   return (
     <Tooltip>
