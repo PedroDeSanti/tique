@@ -58,15 +58,18 @@ const align = (code: number, target: number): Align =>
     ? (['left', 'center', 'right'] as const)[code - 1]!
     : { code, target };
 
-const TIME_DIGIT_SOURCES = new Set<number | undefined>([
+const TIME_DIGIT_SOURCES = new Set<number>([
   DataSource.HourTens,
   DataSource.HourUnits,
   DataSource.MinuteTens,
   DataSource.MinuteUnits,
 ]);
 
-const isTimeDigit = (element: Element) =>
-  element.kind === 'digit' && TIME_DIGIT_SOURCES.has(sourceId(element.source));
+function isTimeDigit(element: Element): boolean {
+  if (element.kind !== 'digit') return false;
+  const id = sourceId(element.source);
+  return id !== undefined && TIME_DIGIT_SOURCES.has(id);
+}
 
 /** `elements` with their hour and minute digits in the layer group `time`, when they sit together. */
 function withTimeGroup(elements: Element[]): Element[] {
