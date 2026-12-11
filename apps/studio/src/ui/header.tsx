@@ -13,21 +13,25 @@ import { useViewer } from './viewer';
 
 const SOURCE_KIND = { project: 'Project folder', bin: '.bin file', stock: 'Stock face' } as const;
 
-/** Where the face on screen comes from, in words. */
 function sourceKind(source: FaceSource): string {
   return source.kind === 'project' && source.inBrowser
     ? 'In this browser'
     : SOURCE_KIND[source.kind];
 }
 
-/** Copies a face made in the browser to a folder the user picks, and opens it from there. */
-function SaveToFolderButton({ folder }: { readonly folder: FileSystemDirectoryHandle }) {
+function SaveToFolderButton({
+  folder,
+  name,
+}: {
+  readonly folder: FileSystemDirectoryHandle;
+  readonly name: string;
+}) {
   const saving = useViewer((s) => s.unsaved);
   return (
     <Hint label={canOpenFolder ? 'Save to a folder' : 'Folders need Chrome or Edge'} side="bottom">
       <IslandButton
         disabled={!canOpenFolder || saving}
-        onClick={() => void saveToFolder(folder)}
+        onClick={() => void saveToFolder(folder, name)}
         aria-label="Save to a folder"
       >
         <FloppyDisk />
@@ -66,7 +70,10 @@ export function TitleIsland({ className }: { readonly className?: string }) {
       <span aria-hidden className="mx-1 h-5 w-px flex-none bg-border" />
       <OpenButtons />
       {loaded?.source.kind === 'project' && loaded.source.inBrowser ? (
-        <SaveToFolderButton folder={loaded.source.handle} />
+        <SaveToFolderButton
+          folder={loaded.source.handle}
+          name={loaded.project?.name ?? loaded.source.name}
+        />
       ) : null}
       {loaded?.source.kind === 'project' ? <ExportMenu folder={loaded.source.handle} /> : null}
     </Island>

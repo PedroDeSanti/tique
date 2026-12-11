@@ -1,9 +1,9 @@
+import { filledPanel } from '@fit3/project';
 import { useState } from 'react';
 
 import { ditheredToRgb565 } from '@/lib/dither';
-import { filledPanel } from '@/lib/fill';
 import { soleIndex } from '@/lib/groups';
-import { encodePng } from '@/lib/png';
+import { pngFile } from '@/lib/png';
 import type { ViewerState } from '@/lib/viewer-store';
 
 import { listShownIn, replaceSelectedPictures } from './editing';
@@ -17,20 +17,15 @@ import { useViewer } from './viewer';
 
 const BLACK = '#000000';
 
-/** Whether the one layer selected is the face's background: the picture at the bottom of the style. */
-const selectsBackground = (state: ViewerState) =>
+const isBackgroundSelected = (state: ViewerState) =>
   listShownIn(state) === 'style' &&
   soleIndex(state.view.selected) === 0 &&
   state.loaded?.project?.style[0]?.kind === 'image';
 
-/**
- * Gives the selected background a picture of colour `top` blending down to `bottom`, a gradient
- * dithered so it does not band on the band's 16-bit colour.
- */
 async function fillSelected(top: string, bottom: string): Promise<void> {
   const panel = filledPanel(top, bottom);
-  const png = await encodePng(top === bottom ? panel : ditheredToRgb565(panel));
-  await replaceSelectedPictures([new File([png], 'background.png', { type: 'image/png' })]);
+  const picture = top === bottom ? panel : ditheredToRgb565(panel);
+  await replaceSelectedPictures([await pngFile('background.png', picture)]);
 }
 
 function ColourField({
@@ -63,7 +58,7 @@ function ColourField({
  * a picture in the browser. A picture of one's own goes through Replace, as for any layer.
  */
 export function BackgroundFill() {
-  const isBackground = useViewer(selectsBackground);
+  const isBackground = useViewer(isBackgroundSelected);
   const [open, setOpen] = useState(false);
   const [gradient, setGradient] = useState(false);
   const [top, setTop] = useState(BLACK);

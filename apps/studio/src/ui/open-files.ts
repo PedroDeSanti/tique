@@ -7,7 +7,9 @@
 
 import { errorMessage } from '@fit3/format';
 
-import { copyProject } from '@/lib/folder';
+import { copyProjectInto } from '@/lib/folder';
+import { slugOf } from '@/lib/names';
+import { deleteBrowserFace } from '@/lib/new-face';
 import { openFolder, showBin } from '@/lib/open';
 
 import { viewer } from './viewer';
@@ -43,18 +45,18 @@ export async function openDropped(items: DataTransferItemList): Promise<void> {
 }
 
 /**
- * Ask for an empty folder, copy the face made in the browser in `from` into it and open it from
- * there, so it live-reloads from the folder; a cancelled picker does nothing.
+ * Ask for a folder, copy the face made in the browser in `from` into a new folder there named after
+ * the face `name`, open it from there so it live-reloads from disk, and drop the browser's copy; a
+ * cancelled picker does nothing.
  */
-export async function saveToFolder(from: FileSystemDirectoryHandle): Promise<void> {
-  const to = await window.showDirectoryPicker?.({ mode: 'readwrite' }).catch(() => undefined);
-  if (!to) return;
+export async function saveToFolder(from: FileSystemDirectoryHandle, name: string): Promise<void> {
+  const parent = await window.showDirectoryPicker?.({ mode: 'readwrite' }).catch(() => undefined);
+  if (!parent) return;
   try {
-    await copyProject(from, to);
+    await openFolder(viewer, await copyProjectInto(from, parent, slugOf(name)));
+    await deleteBrowserFace(from);
   } catch (e) {
     const { request, fail } = viewer.getState();
-    fail(request, [`saving to ${to.name}: ${errorMessage(e)}`]);
-    return;
+    fail(request, [`saving to ${parent.name}: ${errorMessage(e)}`]);
   }
-  await openFolder(viewer, to);
 }

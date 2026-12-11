@@ -1,10 +1,9 @@
 import type { RgbaImage } from '@fit3/format';
+import { filledPanel } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
 import { ditheredToRgb565 } from '@/lib/dither';
-import { filledPanel } from '@/lib/fill';
 
-/** The most rows in a row of the picture that are identical, as a band shows. */
 function longestRunOfSameRows({ width, height, data }: RgbaImage): number {
   const rowAt = (y: number) => data.subarray(y * width * 4, (y + 1) * width * 4).join();
   let longest = 1;
@@ -18,16 +17,14 @@ function longestRunOfSameRows({ width, height, data }: RgbaImage): number {
 
 const MAX_SAME_ROWS = 2;
 
-/** What the compiler stores of a channel with `levels` levels, back in 0–255. */
-const onLevel = (value: number, levels: number) =>
+const storedChannel = (value: number, levels: number) =>
   Math.round((Math.round((value * levels) / 255) * 255) / levels);
 
 const LEVELS = [31, 63, 31, 255];
 
-/** `image` stored as RGB565 without dithering. */
-const storedAsIs = (image: RgbaImage): RgbaImage => ({
+const undithered565 = (image: RgbaImage): RgbaImage => ({
   ...image,
-  data: image.data.map((value, i) => onLevel(value, LEVELS[i % 4] ?? 255)),
+  data: image.data.map((value, i) => storedChannel(value, LEVELS[i % 4] ?? 255)),
 });
 
 describe('ditheredToRgb565', () => {
@@ -41,7 +38,7 @@ describe('ditheredToRgb565', () => {
     for (let at = 0; at < data.length; at += 4) {
       LEVELS.slice(0, 3).forEach((level, channel) => {
         const value = data[at + channel] ?? -1;
-        if (onLevel(value, level) !== value) throw new Error(`${value} is not on a level`);
+        if (storedChannel(value, level) !== value) throw new Error(`${value} is not on a level`);
       });
       if (data[at + 3] !== 255) throw new Error('alpha changed');
     }
@@ -49,7 +46,7 @@ describe('ditheredToRgb565', () => {
   });
 
   test('stored without it, the same gradient bands', () => {
-    const gradient = storedAsIs(filledPanel('#ff3d7f', '#1b0b5e'));
+    const gradient = undithered565(filledPanel('#ff3d7f', '#1b0b5e'));
     expect(longestRunOfSameRows(gradient)).toBeGreaterThan(MAX_SAME_ROWS);
   });
 });

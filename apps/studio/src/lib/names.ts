@@ -23,3 +23,11 @@ export function claimName(taken: Set<string>, name: string): string {
   taken.add(candidate.toLowerCase());
   return candidate;
 }
+
+/** `name` in lower case with every run of other characters than letters and digits as one `-`. */
+export const slugOf = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[^a-z\d]+/)
+    .filter(Boolean)
+    .join('-');

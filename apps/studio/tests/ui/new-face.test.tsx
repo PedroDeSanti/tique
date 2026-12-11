@@ -1,20 +1,19 @@
 import { aod, parse, styles, validate } from '@fit3/format';
 import { render as renderFace } from '@fit3/render';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 
 import { rememberFace, restoreLastFace } from '@/lib/last-face';
+import { browserFaces } from '@/lib/new-face';
 import { createViewerStore } from '@/lib/viewer-store';
 import { App } from '@/ui/app';
 import { viewer } from '@/ui/viewer';
 import '@/ui/styles.css';
 
-/** A new face fetches its skeleton and compiles, and an export compiles it again. */
 const COMPILE_MS = 15_000;
 
 const DODGER_BLUE = [0x1e, 0x90, 0xff];
 
-/** How far the band's 16-bit colour may round a channel. */
 const RGB565_ROUNDING = 8;
 
 const newFaceSource = () => {
@@ -36,6 +35,31 @@ function capturedDownloads(): Blob[] {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
   return blobs;
 }
+
+const BROWSER_FACES = 'faces';
+
+async function emptyFolder(name: string): Promise<FileSystemDirectoryHandle> {
+  const storage = await navigator.storage.getDirectory();
+  await storage.removeEntry(name, { recursive: true }).catch(() => undefined);
+  return storage.getDirectoryHandle(name, { create: true });
+}
+
+async function writeText(folder: FileSystemDirectoryHandle, name: string, text: string) {
+  const writer = await (await folder.getFileHandle(name, { create: true })).createWritable();
+  await writer.write(text);
+  await writer.close();
+}
+
+const folderNames = async (folder: FileSystemDirectoryHandle) => {
+  const names: string[] = [];
+  for await (const name of folder.keys()) names.push(name);
+  return names.toSorted();
+};
+
+beforeEach(async () => {
+  viewer.setState({ loaded: undefined });
+  await emptyFolder(BROWSER_FACES);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -90,19 +114,76 @@ describe('a new face', () => {
     expect(reloaded.getState().loaded?.project?.name).toBe('New face');
   });
 
-  test('saves to a folder and opens it from there', async () => {
-    const storage = await navigator.storage.getDirectory();
-    await storage.removeEntry('saved-face', { recursive: true }).catch(() => undefined);
-    const picked = await storage.getDirectoryHandle('saved-face', { create: true });
+  test('saves into a new folder of the one picked, overwriting nothing, and drops its own copy', async () => {
+    const picked = await emptyFolder('saved-face');
+    const theirs = '{"keep": "me"}';
+    await writeText(picked, 'face.json', theirs);
+    await (
+      await picked.getDirectoryHandle('new-face', { create: true })
+    ).getFileHandle('x', {
+      create: true,
+    });
     vi.stubGlobal('showDirectoryPicker', async () => picked);
+    const persist = vi.spyOn(navigator.storage, 'persist');
     const screen = await render(<App />);
     await screen.getByRole('button', { name: 'New face' }).first().click();
     await expect.poll(newFaceSource, { timeout: COMPILE_MS }).toBeDefined();
+    expect(persist).toHaveBeenCalled();
 
     await screen.getByRole('button', { name: 'Save to a folder' }).click();
     await expect
       .poll(() => viewer.getState().loaded?.source, { timeout: COMPILE_MS })
-      .toMatchObject({ kind: 'project', name: 'saved-face', inBrowser: false });
+      .toMatchObject({ kind: 'project', name: 'new-face-2', inBrowser: false });
     expect(viewer.getState().loaded?.project?.name).toBe('New face');
+    expect(await (await (await picked.getFileHandle('face.json')).getFile()).text()).toBe(theirs);
+    expect(await folderNames(picked)).toEqual(['face.json', 'new-face', 'new-face-2']);
+    expect(await folderNames(await picked.getDirectoryHandle('new-face-2'))).toEqual([
+      'assets',
+      'face.json',
+      'skeleton.bin',
+    ]);
+    await expect.poll(browserFaces).toEqual([]);
+  });
+
+  test('lists the faces kept in this browser, to open again or delete', async () => {
+    const screen = await render(<App />);
+    await screen.getByRole('button', { name: 'New face' }).first().click();
+    await expect.poll(newFaceSource, { timeout: COMPILE_MS }).toBeDefined();
+    await screen.getByRole('button', { name: 'Open stock face' }).first().click();
+    const list = screen.getByRole('list', { name: 'Faces in this browser' });
+    await list.getByRole('button', { name: 'New face new-face' }).click();
+    await expect
+      .poll(() => viewer.getState().loaded?.source)
+      .toMatchObject({ kind: 'project', name: 'new-face', inBrowser: true });
+
+    await screen.getByRole('button', { name: 'Open stock face' }).first().click();
+    await list.getByRole('button', { name: 'Delete New face' }).click();
+    expect(await browserFaces()).toHaveLength(1);
+    await list.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect.poll(browserFaces).toEqual([]);
+    await expect.element(list).not.toBeInTheDocument();
+  });
+
+  test('says so when every custom face id is taken', async () => {
+    const faces = await emptyFolder(BROWSER_FACES);
+    const faceIds = Array.from({ length: 50 }, (_, i) => 201 + i);
+    await Promise.all(
+      faceIds.map(async (faceId) => {
+        const project = { format: 'fit3-face', version: 1, name: 'x', faceId, skeleton: 69 };
+        const folder = await faces.getDirectoryHandle(`face-${faceId}`, { create: true });
+        const kept = [{ kind: 'keep', id: 'kept', reuse: 0, type: 'Static' }];
+        await writeText(
+          folder,
+          'face.json',
+          JSON.stringify({ ...project, style: kept, aod: kept })
+        );
+      })
+    );
+    const screen = await render(<App />);
+    await screen.getByRole('button', { name: 'New face' }).first().click();
+    await expect
+      .poll(() => viewer.getState().problems.join('\n'))
+      .toMatch(/every custom face id \(201–250\) is taken/);
+    expect(await browserFaces()).toHaveLength(50);
   });
 });

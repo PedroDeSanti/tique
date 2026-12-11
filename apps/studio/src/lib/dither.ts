@@ -7,13 +7,10 @@
 
 import type { RgbaImage } from '@fit3/format';
 
-/** The 4×4 Bayer matrix, its thresholds 0–15 in row order. */
 const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-/** The highest level of the red, green and blue channels in RGB565. */
-const LEVELS = [31, 63, 31];
+const RGB565_MAX_LEVELS = [31, 63, 31];
 
-/** `value` (0–255) moved to one of the channel's `levels`, up or down as `threshold` (0–1) says. */
 function ditheredChannel(value: number, levels: number, threshold: number): number {
   const scaled = (value * levels) / 255;
   const below = Math.floor(scaled);
@@ -31,7 +28,7 @@ export function ditheredToRgb565({ width, height, data }: RgbaImage): RgbaImage 
     for (let x = 0; x < width; x++) {
       const threshold = ((BAYER_4X4[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
       const at = (y * width + x) * 4;
-      LEVELS.forEach((levels, channel) => {
+      RGB565_MAX_LEVELS.forEach((levels, channel) => {
         out[at + channel] = ditheredChannel(data[at + channel] ?? 0, levels, threshold);
       });
     }

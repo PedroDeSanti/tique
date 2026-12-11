@@ -6,9 +6,11 @@
  * @module
  */
 
+import type { RgbaImage } from '@fit3/format';
 import type { Project } from '@fit3/project';
 
 import { claimName } from './names.ts';
+import { encodePng } from './png.ts';
 import type { ReadFile } from './project.ts';
 
 /** Reads `path` (`/`-separated) under `root`. */
@@ -110,7 +112,7 @@ export async function addAssets(
 }
 
 /** Writes `data` to `path` (`/`-separated) under `root`, making the folders on the way. */
-export async function writeFileAt(
+async function writeFileAt(
   root: FileSystemDirectoryHandle,
   path: string,
   data: BufferSource
@@ -125,6 +127,35 @@ export async function writeFileAt(
   await writeFile(dir, parts.at(-1) ?? '', data);
 }
 
+interface FileToWrite {
+  readonly path: string;
+  readonly data: BufferSource;
+}
+
+/**
+ * Writes `project`'s `face.json`, each of `pictures` as a PNG under `assets/` and, when the project
+ * names a `.bin` as its skeleton, `skeleton` there: the browser's `saveProject` of
+ * `@fit3/project/node`. Every picture is encoded before the first file is written.
+ */
+export async function saveProject(
+  folder: FileSystemDirectoryHandle,
+  project: Project,
+  pictures: ReadonlyMap<string, RgbaImage>,
+  skeleton?: Uint8Array<ArrayBuffer>
+): Promise<void> {
+  const files = await Promise.all(
+    [...pictures].map(async ([path, picture]): Promise<FileToWrite> => ({
+      path: `assets/${path}`,
+      data: await encodePng(picture),
+    }))
+  );
+  if (skeleton && typeof project.skeleton === 'string')
+    files.push({ path: project.skeleton, data: skeleton });
+  await allowWriting(folder);
+  await Promise.all(files.map(({ path, data }) => writeFileAt(folder, path, data)));
+  await writeFaceJson(folder, project);
+}
+
 async function copyInto(from: FileSystemDirectoryHandle, to: FileSystemDirectoryHandle) {
   for await (const handle of from.values()) {
     if (handle instanceof FileSystemDirectoryHandle)
@@ -134,13 +165,24 @@ async function copyInto(from: FileSystemDirectoryHandle, to: FileSystemDirectory
   }
 }
 
-/** Copies every file of project folder `from` into `to`, which must not hold a project yet. */
-export async function copyProject(
+/**
+ * Copies every file of project folder `from` into a new folder of `parent` named `name`, or
+ * `name-2`, `name-3`… whichever is free, and gives it; nothing already in `parent` is overwritten,
+ * and a copy that fails leaves no folder behind.
+ */
+export async function copyProjectInto(
   from: FileSystemDirectoryHandle,
-  to: FileSystemDirectoryHandle
-): Promise<void> {
-  await allowWriting(to);
-  if ((await namesIn(to)).has('face.json'))
-    throw new Error(`${to.name} already holds a face; pick an empty folder`);
-  await copyInto(from, to);
+  parent: FileSystemDirectoryHandle,
+  name: string
+): Promise<FileSystemDirectoryHandle> {
+  await allowWriting(parent);
+  const folderName = claimName(await namesIn(parent), name);
+  const folder = await parent.getDirectoryHandle(folderName, { create: true });
+  try {
+    await copyInto(from, folder);
+  } catch (e) {
+    await parent.removeEntry(folderName, { recursive: true });
+    throw e;
+  }
+  return folder;
 }

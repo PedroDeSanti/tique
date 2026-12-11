@@ -7,7 +7,7 @@
  */
 
 import type { RgbaImage } from '@fit3/format';
-import { encodePng as encodeWith, scanPng, unfilterPng, type PngChunks } from '@fit3/project';
+import { assemblePng, pngScanlines, scanPng, unfilterPng, type PngChunks } from '@fit3/project';
 
 async function inflate(png: PngChunks): Promise<Uint8Array> {
   const enoughToTellItIsTooLong = png.inflatedSize + 1;
@@ -35,13 +35,12 @@ async function deflate(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/**
- * Encode `image` as PNG. The codec deflates synchronously and the browser does not, so a first pass
- * only collects the rows it would deflate, and the second packs them deflated.
- */
+/** Encode `image` as PNG, deflated by the browser. */
 export async function encodePng(image: RgbaImage): Promise<Uint8Array<ArrayBuffer>> {
-  let scanlines: Uint8Array = new Uint8Array();
-  encodeWith(image, (rows) => (scanlines = rows));
-  const deflated = await deflate(scanlines);
-  return new Uint8Array(encodeWith(image, () => deflated));
+  return assemblePng(image, await deflate(pngScanlines(image)));
+}
+
+/** `image` as a PNG file named `name`. */
+export async function pngFile(name: string, image: RgbaImage): Promise<File> {
+  return new File([await encodePng(image)], name, { type: 'image/png' });
 }

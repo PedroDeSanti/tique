@@ -1,102 +1,97 @@
 /**
  * Faces made in the browser, with no folder of their own: each is a project folder in the
  * origin-private file system, so it opens, live-reloads and exports like any other, and survives a
- * reload. A new one starts as a blank canvas on stock face 69.
+ * reload. A new one starts as a blank canvas on stock face 69, whose `.bin` it keeps as its
+ * skeleton so that it recompiles without the network.
  *
  * @module
  */
 
-import type { RgbaImage } from '@fit3/format';
-import { decompile, parseProject, type Project } from '@fit3/project';
+import { blankFace, CUSTOM_FACE_IDS, decompile, parseProject, type Project } from '@fit3/project';
 
-import { filledPanel } from './fill.ts';
-import { folderReader, namesIn, writeFileAt, writeProject } from './folder.ts';
-import { claimName } from './names.ts';
-import { encodePng } from './png.ts';
-import { assetPaths } from './project.ts';
+import { folderReader, namesIn, saveProject } from './folder.ts';
+import { claimName, slugOf } from './names.ts';
 import { fetchStock } from './stock.ts';
 
 /** The stock face a new face is built on, as `bun fit3 new` does. */
-const SKELETON = 69;
+const SKELETON_STOCK_ID = 69;
+const SKELETON_FILE = 'skeleton.bin';
 
 const NAME = 'New face';
-const FOLDER = 'new-face';
 const BROWSER_FACES = 'faces';
-const BACKGROUND = 'background.png';
-const BLACK = '#000000';
 
-/** The face ids the band leaves to custom faces. */
-const FIRST_FACE_ID = 201;
-const LAST_FACE_ID = 250;
-
-/** The folder that holds the faces made in this browser. */
-async function browserFaces(): Promise<FileSystemDirectoryHandle> {
+async function facesFolder(): Promise<FileSystemDirectoryHandle> {
   const storage = await navigator.storage.getDirectory();
   return storage.getDirectoryHandle(BROWSER_FACES, { create: true });
 }
 
-/** Whether `folder` is a face made in this browser rather than a folder on disk. */
 export async function isInBrowser(folder: FileSystemDirectoryHandle): Promise<boolean> {
-  return (await (await browserFaces()).resolve(folder)) !== null;
+  try {
+    const storage = await navigator.storage.getDirectory();
+    const faces = await storage.getDirectoryHandle(BROWSER_FACES);
+    return (await faces.resolve(folder)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** A face kept in this browser: its folder and its project. */
+export interface BrowserFace {
+  readonly folder: FileSystemDirectoryHandle;
+  readonly project: Project;
 }
 
 async function projectIn(folder: FileSystemDirectoryHandle): Promise<Project | undefined> {
-  return folderReader(folder)('face.json').then(
-    (bytes) => parseProject(new TextDecoder().decode(bytes)),
-    () => undefined
-  );
+  return folderReader(folder)('face.json')
+    .then((bytes) => parseProject(new TextDecoder().decode(bytes)))
+    .catch(() => undefined);
 }
 
-/** The first custom face id none of the faces in `faces` has, or the first of all when all are. */
-async function freeFaceId(faces: FileSystemDirectoryHandle): Promise<number> {
-  const taken = new Set<number>();
-  for await (const handle of faces.values())
-    if (handle instanceof FileSystemDirectoryHandle) {
-      const project = await projectIn(handle);
-      if (project) taken.add(project.faceId);
-    }
-  for (let id = FIRST_FACE_ID; id <= LAST_FACE_ID; id++) if (!taken.has(id)) return id;
-  return FIRST_FACE_ID;
+/** The faces kept in this browser, by folder name. */
+export async function browserFaces(): Promise<BrowserFace[]> {
+  const faces: BrowserFace[] = [];
+  for await (const folder of (await facesFolder()).values()) {
+    if (!(folder instanceof FileSystemDirectoryHandle)) continue;
+    const project = await projectIn(folder);
+    if (project) faces.push({ folder, project });
+  }
+  return faces.toSorted((a, b) => a.folder.name.localeCompare(b.folder.name));
+}
+
+/** Deletes the face kept in this browser in `folder`, files and all. */
+export async function deleteBrowserFace(folder: FileSystemDirectoryHandle): Promise<void> {
+  await (await facesFolder()).removeEntry(folder.name, { recursive: true });
+}
+
+function freeFaceId(faces: readonly BrowserFace[]): number {
+  const taken = new Set(faces.map(({ project }) => project.faceId));
+  for (let id = CUSTOM_FACE_IDS.first; id <= CUSTOM_FACE_IDS.last; id++)
+    if (!taken.has(id)) return id;
+  throw new Error(
+    `every custom face id (${CUSTOM_FACE_IDS.first}–${CUSTOM_FACE_IDS.last}) is taken by a face in this browser; delete one first`
+  );
 }
 
 /**
- * A blank face on `skeleton`'s bytes: of the style only its bottom picture, made plain black, and
- * the always-on display as it is, since the band will not take one without its widgets. No
- * thumbnail, so the compiler renders one. Gives the project and the pictures it names.
+ * Makes a blank face in a new folder of this browser's own and gives the folder. Asks the browser
+ * to keep its storage for good, which it may refuse; a face that cannot be written whole leaves no
+ * folder behind.
  */
-export function blankFace(
-  skeleton: Uint8Array,
-  faceId: number
-): { project: Project; pictures: Map<string, RgbaImage> } {
-  const { project, assets } = decompile(skeleton, { skeleton: SKELETON, faceId, name: NAME });
-  const [background] = project.style;
-  if (background?.kind !== 'image')
-    throw new Error(`stock face ${SKELETON} no longer starts with a picture`);
-  const blank: Project = {
-    ...project,
-    preview: undefined,
-    style: [{ ...background, id: 'background', image: BACKGROUND }],
-  };
-  const pictures = new Map([[BACKGROUND, filledPanel(BLACK)]]);
-  for (const path of assetPaths(blank)) {
-    const picture = assets.get(path);
-    if (picture) pictures.set(path, picture);
-  }
-  return { project: blank, pictures };
-}
-
-/** Makes a blank face in a new folder of this browser's own and gives the folder. */
 export async function createNewFace(): Promise<FileSystemDirectoryHandle> {
-  const faces = await browserFaces();
-  const { project, pictures } = blankFace(await fetchStock(SKELETON), await freeFaceId(faces));
-  const folder = await faces.getDirectoryHandle(claimName(await namesIn(faces), FOLDER), {
-    create: true,
-  });
-  await Promise.all(
-    [...pictures].map(async ([path, picture]) =>
-      writeFileAt(folder, `assets/${path}`, await encodePng(picture))
-    )
+  await navigator.storage.persist();
+  const faceId = freeFaceId(await browserFaces());
+  const skeleton = await fetchStock(SKELETON_STOCK_ID);
+  const { project, assets } = blankFace(
+    decompile(skeleton, { skeleton: SKELETON_FILE, faceId, name: NAME })
   );
-  await writeProject(folder, project);
+  const faces = await facesFolder();
+  const name = claimName(await namesIn(faces), slugOf(NAME));
+  const folder = await faces.getDirectoryHandle(name, { create: true });
+  try {
+    await saveProject(folder, project, assets, skeleton);
+  } catch (e) {
+    await faces.removeEntry(name, { recursive: true });
+    throw e;
+  }
   return folder;
 }
