@@ -6,8 +6,9 @@
  * @module
  */
 
-import { aod, styles, WidgetType, type Face, type Widget } from '@fit3/format';
+import { aod, styles, WidgetType, type Face, type RgbaImage, type Widget } from '@fit3/format';
 import {
+  OPAQUE,
   sourceOf,
   withPicturesOf,
   type Element,
@@ -209,14 +210,24 @@ export const withPictures = (
   paths: readonly [string, ...string[]]
 ) => changed(revision, list, index, (element) => withPicturesOf(element, paths));
 
-/** Pictures added to a face keep their transparency. */
-const ADDED_PICTURE_FORMAT: Format = 'rgb565a';
+const CHANNELS = 4;
+const ALPHA = 3;
+
+const isOpaque = ({ data }: RgbaImage) =>
+  data.every((value, at) => at % CHANNELS !== ALPHA || value === OPAQUE);
 
 /**
- * `revision` with picture `path` drawn on top of the style, at the panel's top-left corner, as a new
- * element named after it; the face catches up on recompile.
+ * A picture added to a face keeps its transparency, and one with no see-through pixel, such as a
+ * photo, drops the alpha byte it would not use: a third less picture memory.
  */
-export function withPicture(revision: Revision, path: string): Revision {
+const addedPictureFormat = (picture: RgbaImage): Format =>
+  isOpaque(picture) ? 'rgb565' : 'rgb565a';
+
+/**
+ * `revision` with `picture`, stored as `path`, drawn on top of the style, at the panel's top-left
+ * corner, as a new element named after it; the face catches up on recompile.
+ */
+export function withPicture(revision: Revision, path: string, picture: RgbaImage): Revision {
   const { style } = revision.project;
   const ids = new Set(style.map((element) => element.id.toLowerCase()));
   const element: Element = {
@@ -225,7 +236,7 @@ export function withPicture(revision: Revision, path: string): Revision {
     x: 0,
     y: 0,
     image: path,
-    format: ADDED_PICTURE_FORMAT,
+    format: addedPictureFormat(picture),
   };
   return {
     ...revision,

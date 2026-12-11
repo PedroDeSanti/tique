@@ -1,7 +1,7 @@
 import { render } from '@fit3/render';
 import { describe, expect, test } from 'vitest';
 
-import { styles } from '@fit3/format';
+import { styles, type RgbaImage } from '@fit3/format';
 
 import {
   moved,
@@ -17,6 +17,13 @@ import { loadProject } from '@/lib/project';
 import { createViewerStore, type Loaded } from '@/lib/viewer-store';
 
 import { corpusFace, nodeReader, PHOSPHOR } from '../support';
+
+/** A 2×1 picture whose two pixels have alphas `first` and `second`. */
+const pixels = (first: number, second: number): RgbaImage => ({
+  width: 2,
+  height: 1,
+  data: new Uint8ClampedArray([9, 9, 9, first, 9, 9, 9, second]),
+});
 
 const HOUR_TENS = 1;
 
@@ -164,7 +171,7 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
 
   test('adds a picture on top of the style under an id of its own', async () => {
     const before = revisionOf(await phosphor());
-    const after = withPicture(before, 'BG.png');
+    const after = withPicture(before, 'BG.png', pixels(255, 0));
     expect(after.project.style.at(-1)).toEqual({
       kind: 'image',
       id: 'BG-2',
@@ -174,6 +181,14 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
       format: 'rgb565a',
     });
     expect(after.faceBehind).toBe(true);
+  });
+
+  test('stores an added picture with no see-through pixel without an alpha byte', async () => {
+    const before = revisionOf(await phosphor());
+    const added = (picture: RgbaImage) =>
+      withPicture(before, 'photo.png', picture).project.style.at(-1);
+    expect(added(pixels(255, 255))).toMatchObject({ format: 'rgb565' });
+    expect(added(pixels(255, 128))).toMatchObject({ format: 'rgb565a' });
   });
 });
 

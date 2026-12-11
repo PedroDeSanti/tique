@@ -4,7 +4,7 @@
  * @module
  */
 
-import { errorMessage } from '@fit3/format';
+import { errorMessage, type RgbaImage } from '@fit3/format';
 import { MAX_PNG, picturesOf, type Project } from '@fit3/project';
 
 import {
@@ -133,32 +133,51 @@ const scalingNotice = ({ name, scaled }: FittedPicture) =>
 
 const byFileName = (a: File, b: File) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
+/** Says that `files` were not added and why, leaving the project and its face as they were. */
+function refuseAdding(files: readonly File[], problems: readonly string[]): void {
+  const names = files.map((file) => file.name).join(', ');
+  viewer.getState().notify([`${names} not added, the face is unchanged:`, ...problems]);
+}
+
 /**
  * Makes what `change` makes of the project on screen, with `files` as new pictures, one edit once
  * it compiles, each picture shrunk to fit four panels when it is bigger and named so it shadows no
- * picture the project has. It is refused with the compiler's reasons otherwise, and nothing is
- * written, so no edit can leave the face unable to build.
+ * picture the project has; `change` also gets the first picture's pixels. It is refused with the
+ * compiler's reasons otherwise, and nothing is written, so no edit can leave the face unable to build.
  */
 async function addIfItCompiles(
   files: readonly File[],
-  change: (current: Revision, paths: readonly [string, ...string[]]) => Revision,
+  change: (
+    current: Revision,
+    paths: readonly [string, ...string[]],
+    firstPicture: RgbaImage
+  ) => Revision,
   select?: (current: Revision) => readonly number[]
 ): Promise<void> {
-  const { loaded, request, fail, commitTrial } = viewer.getState();
+  const { loaded, commitTrial } = viewer.getState();
   if (loaded?.source.kind !== 'project' || !loaded.project) return;
   const base: Revision = { project: loaded.project, face: loaded.face };
   const fitted = await Promise.all(files.map((file) => fittedPicture(file, MAX_PNG))).catch(
     (e: unknown) => errorMessage(e)
   );
   if (typeof fitted === 'string') {
-    fail(request, [`adding pictures to ${loaded.source.name}: ${fitted}`]);
+    refuseAdding(files, [fitted]);
     return;
   }
   const taken = new Set(assetPaths(base.project).map((path) => path.toLowerCase()));
-  const pictures = new Map(fitted.map(({ name, picture }) => [claimName(taken, name), picture]));
-  const [first, ...rest] = pictures.keys();
+  const named = fitted.map(({ name, picture }) => ({ path: claimName(taken, name), picture }));
+  const [first, ...rest] = named;
   if (first === undefined) return;
-  const { project } = change(base, [first, ...rest]);
+  const pictures = new Map(named.map(({ path, picture }) => [path, picture]));
+  const pathsAs = (rename: (path: string) => string): readonly [string, ...string[]] => [
+    rename(first.path),
+    ...rest.map(({ path }) => rename(path)),
+  ];
+  const { project } = change(
+    base,
+    pathsAs((path) => path),
+    first.picture
+  );
   const trial = await tryRevision(
     folderReader(loaded.source.handle),
     fetchStock,
@@ -170,13 +189,13 @@ async function addIfItCompiles(
         base.project,
         pictures,
         (rename) => ({
-          project: change(base, [rename(first), ...rest.map(rename)]).project,
+          project: change(base, pathsAs(rename), first.picture).project,
           face: trial.revision.face,
         }),
         { notices: fitted.flatMap(scalingNotice), select: select?.(base) }
       )
     : trial.problems;
-  if (problems.length > 0) fail(request, problems);
+  if (problems.length > 0) refuseAdding(files, problems);
 }
 
 /**
@@ -186,12 +205,13 @@ async function addIfItCompiles(
  */
 export async function replaceSelectedPictures(files: readonly File[]): Promise<void> {
   const at = soleSelection();
-  const { loaded, request, fail } = viewer.getState();
-  const element = at && loaded?.project?.[at.list][at.index];
+  const element = at && viewer.getState().loaded?.project?.[at.list][at.index];
   if (!at || !element) return;
   const count = picturesOf(element).length;
   if (element.reuse !== undefined && files.length !== count) {
-    fail(request, [`${element.id} reuses a stock widget, so it needs exactly ${count} pictures`]);
+    refuseAdding(files, [
+      `${element.id} reuses a stock widget, so it needs exactly ${count} pictures`,
+    ]);
     return;
   }
   await addIfItCompiles(files.toSorted(byFileName), (revision, paths) =>
@@ -203,7 +223,7 @@ export async function replaceSelectedPictures(files: readonly File[]): Promise<v
 export async function addPicture(file: File): Promise<void> {
   await addIfItCompiles(
     [file],
-    (revision, [path]) => withPicture(revision, path),
+    (revision, [path], picture) => withPicture(revision, path, picture),
     (revision) => [revision.project.style.length]
   );
 }
