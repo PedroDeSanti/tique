@@ -1,6 +1,7 @@
 // The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
 import { dataSourceId, ImageFormat, ruleLeavesPanel, sourceName } from '../../format/src/index.ts';
+import { runsOf } from './groups.ts';
 
 export const SCHEMA_VERSION = 1;
 
@@ -224,19 +225,19 @@ const obj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !A
 const int = (v: unknown, lo = -32768, hi = 32767): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
-/** The indices of `elements` whose group already ended earlier in the list: members out of place. */
+const groupNamed = (e: unknown) =>
+  obj(e) && typeof e.group === 'string' && e.group ? e.group : undefined;
+
+/** The first index of each run of a group that already had one earlier in the list. */
 function scatteredGroupMembers(elements: readonly unknown[]): number[] {
-  const ended = new Set<string>();
-  const scattered: number[] = [];
-  let current: string | undefined;
-  elements.forEach((e, i) => {
-    const group = obj(e) && typeof e.group === 'string' && e.group ? e.group : undefined;
-    if (group === current) return;
-    if (current !== undefined) ended.add(current);
-    if (group !== undefined && ended.has(group)) scattered.push(i);
-    current = group;
-  });
-  return scattered;
+  const runs = runsOf([...elements.keys()], (i) => groupNamed(elements[i]));
+  return runs.flatMap(({ group, items: [first] }, r) =>
+    group !== undefined &&
+    first !== undefined &&
+    runs.slice(0, r).some((run) => run.group === group)
+      ? [first]
+      : []
+  );
 }
 
 /**
