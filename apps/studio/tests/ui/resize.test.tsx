@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react';
 
 import { decodePng } from '@/lib/png';
 import { App } from '@/ui/app';
+import { viewer } from '@/ui/viewer';
 
 import { openPhosphor, panelElement, readPhosphor } from './phosphor';
 
@@ -226,6 +227,25 @@ describe('resizing', () => {
       .poll(async () => pictureOf(await savedElement(folder, LOGO)), COMMITTED)
       .not.toBe(LOGO_PICTURE);
     expect(view()).toBe(before);
+  });
+
+  test('refuses a resize the band cannot take in a plain notice, the face unchanged', async () => {
+    const screen = await render(<App />);
+    const folder = await openPhosphor('phosphor-resize-refused', (project) => ({
+      ...project,
+      style: [
+        ...project.style,
+        { kind: 'image', id: 'logo', x: 0, y: 200, image: LOGO_PICTURE, align: 'center' },
+      ],
+    }));
+    await screen.getByRole('button', { name: /^23 logo/ }).click();
+    await screen.getByRole('textbox', { name: 'W' }).fill('300');
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .element(screen.getByRole('status'), COMMITTED)
+      .toHaveTextContent('logo not resized, the face is unchanged:');
+    expect(viewer.getState().problems).toEqual([]);
+    expect(pictureOf(await savedElement(folder, LOGO))).toBe(LOGO_PICTURE);
   });
 
   test('scales the time group into the same new pictures for its four digits', async () => {

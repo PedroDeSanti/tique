@@ -71,10 +71,17 @@ const sameSize = ({ from, to }: Resize) => {
   return before.width === after.width && before.height === after.height;
 };
 
+/** Says that the elements named `names` were not resized and why, leaving the face as it was. */
+function refuseResizing(names: readonly string[], problems: readonly string[]): void {
+  viewer
+    .getState()
+    .notify([`${names.join(', ')} not resized, the face is unchanged:`, ...problems]);
+}
+
 /**
  * Resizes the selection drawn in `boxes` by `resize`, as one edit: a move when only its place
  * changes. New pictures are written beside the old ones, which undo still points at; a resize the
- * band would refuse is reported instead, and nothing is written.
+ * band would refuse is reported in a plain notice instead, and nothing is written.
  */
 export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void> {
   if (sameSize(resize)) {
@@ -82,15 +89,16 @@ export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void
     return;
   }
   const s = viewer.getState();
-  const { loaded, request, fail } = s;
+  const { loaded } = s;
   const project = loaded?.project;
   if (loaded?.source.kind !== 'project' || !project || !canResizeIn(s)) return;
-  if (loaded.faceBehind) {
-    fail(request, [FACE_BEHIND]);
-    return;
-  }
   const list = listShown();
   const indices = s.view.selected;
+  const names = indices.flatMap((index) => project[list][index]?.id ?? []);
+  if (loaded.faceBehind) {
+    refuseResizing(names, [FACE_BEHIND]);
+    return;
+  }
   const trial = await tryResize(
     { project, face: loaded.face },
     {
@@ -113,8 +121,8 @@ export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void
   };
   const problems = trial.ok
     ? await s.commitTrial(project, trial.pictures, (rename) => renamedIn(trial.revision, rename))
-    : trial.problems.map((problem) => `resizing: ${problem}`);
-  if (problems.length > 0) fail(request, problems);
+    : trial.problems;
+  if (problems.length > 0) refuseResizing(names, problems);
 }
 
 export function setSelectedFont(font: TextFont): void {
