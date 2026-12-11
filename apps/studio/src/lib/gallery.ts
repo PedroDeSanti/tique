@@ -1,8 +1,9 @@
 /**
- * The widget gallery: the styles offered for each widget, in order of how far they are proven on
- * the watch. The time comes first from stock faces' digit sets, then from the dot font; the other
- * widgets from ROM text and, for the battery and steps, a progress line. A style is tried on the
- * face in its widget's slot, or the first free spot below it.
+ * The widget gallery: the styles offered for each widget. The time comes from the dot font, then
+ * from stock faces' digit sets; the other widgets from ROM text and, for the battery and steps, a
+ * progress line. A style is tried on the face in its widget's slot, or the first free spot below
+ * it. A stock face's time is only fetched once it is picked: the gallery shows it from the
+ * archive's pictures until then.
  *
  * @module
  */
@@ -15,9 +16,9 @@ import { removed, type Revision } from './edit.ts';
 import { boxAround } from './layers.ts';
 import { placementOffset } from './placement.ts';
 import { resizedStyle } from './resize.ts';
-import { STOCK_DIGIT_FACES, stockDigitStyle } from './stock-digits.ts';
-import { fetchStock } from './stock.ts';
-import { tryStyle, type AddableTrial, type Trial } from './style-trial.ts';
+import { stockDigitStyle } from './stock-digits.ts';
+import { fetchStock, type StockTime, type StockTimeLook } from './stock.ts';
+import { tryStyle, type AddableTrial, type RefusedTrial } from './style-trial.ts';
 import { progressStyles, textStyles } from './text-styles.ts';
 import { movedStyle, type Proof, type WidgetKind, type WidgetStyle } from './widget-style.ts';
 
@@ -39,18 +40,23 @@ const fetchFailed = (name: string) => (e: unknown) => {
   throw new Error(`${name} could not be fetched: ${errorMessage(e)}`);
 };
 
-function timeEntries(): GalleryEntry[] {
-  const stock = STOCK_DIGIT_FACES.map(({ id, name }): GalleryEntry => ({
-    name,
-    proof: 'watch',
-    load: () => fetchStock(id).then((bytes) => stockDigitStyle(bytes, name), fetchFailed(name)),
-  }));
-  return [...stock, ...DOT_LOOKS.map((look) => ready(dotDigitStyle(look)))];
-}
+/** Stock face `face`'s time in its look `look`, fetched when it is loaded. */
+export const stockTimeEntry = (face: StockTime, look: StockTimeLook): GalleryEntry => ({
+  name: face.name,
+  proof: 'watch',
+  load: () =>
+    fetchStock(face.id).then(
+      (bytes) => stockDigitStyle(bytes, face.name, look.style),
+      fetchFailed(face.name)
+    ),
+});
 
-/** The gallery's styles for `widget` on `face`, the most proven on the watch first. */
+/**
+ * The gallery's styles for `widget` on `face` that are ready at once, the most proven on the watch
+ * first; the stock faces' times come after these (`stockTimeEntry`).
+ */
 export function galleryOf(widget: WidgetKind, face: Face): GalleryEntry[] {
-  if (widget === 'time') return timeEntries();
+  if (widget === 'time') return DOT_LOOKS.map((look) => ready(dotDigitStyle(look)));
   return [...progressStyles(widget), ...textStyles(face, widget)].map(ready);
 }
 
@@ -64,11 +70,8 @@ function takenAreas(face: Face): Area[] {
   return taken;
 }
 
-/** A gallery entry loaded and tried on the face: the style, placed, when it loaded, and the trial. */
-export interface TriedEntry {
-  readonly style: WidgetStyle | undefined;
-  readonly trial: Trial;
-}
+/** A gallery entry loaded and tried on the face: the trial, with the style it placed when it went through. */
+export type TriedEntry = (AddableTrial & { readonly style: WidgetStyle }) | RefusedTrial;
 
 /**
  * The style placed by what `placing` makes of it, where it is drawn and the trial that drew it,
@@ -80,11 +83,12 @@ function placed(
   placing: (drawn: Area, centred: AddableTrial) => WidgetStyle
 ): TriedEntry {
   const centred = tryStyle(revision, style);
-  if (!centred.ok) return { style, trial: centred };
+  if (!centred.ok) return centred;
   const drawn = boxAround(render(centred.face).boxes.filter((_, i) => centred.added.includes(i)));
-  if (!drawn) return { style, trial: centred };
+  if (!drawn) return { ...centred, style };
   const moved = placing(drawn, centred);
-  return { style: moved, trial: tryStyle(revision, moved) };
+  const trial = tryStyle(revision, moved);
+  return trial.ok ? { ...trial, style: moved } : trial;
 }
 
 /**
@@ -111,6 +115,6 @@ export async function tryEntry(
       resizedStyle(style, centred, { from: drawn, to: replaced })
     );
   } catch (e) {
-    return { style: undefined, trial: { ok: false, problems: [errorMessage(e)] } };
+    return { ok: false, problems: [errorMessage(e)] };
   }
 }

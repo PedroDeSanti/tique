@@ -101,10 +101,10 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   when you move or restyle the element; drop it when you give the element new pictures.
 - Index sources start at 0: the weekday's frame 0 is Monday; the month's frame 0 is January.
 - A `rule` is centred on its line (`y: 370` with `thickness: 4` covers rows 368–371) and stops before `x2`.
-- Text uses ROM fonts: the skeleton's (MiSans 24 and 40, Roboto Medium 16) or MiSans (`"selector": 0`) at 10, 12, 16,
-  18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44 or 48 px, which the compiler binds; at most 5 fonts in all, so use
-  few sizes. Numbers are safe in any of them; letters may be missing at some sizes in some band languages. For other
-  looks, draw digits as pictures.
+- Text uses ROM fonts: the skeleton's (MiSans 24 and 40, Roboto Medium 16) or any of these, which the compiler binds:
+  MiSans (selector 0) at 10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44 or 48 px; Roboto (1) at 12, 14 or 16, and (4) at 40; Roboto Bold (2) at 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 42, 44 or 48; Roboto Medium (3) at 16, and (11) at 30; Roboto Condensed (5) at 24 or 38; Roboto Thin (7) at 40; Roboto Black (8) at 44; Roboto Bold Italic (9) at 20 or 24; Roboto Italic (10) at 24; Serif Bold (12) at 34. At most 5 fonts in all, so use few. Other sizes fall back to another size or to no font. Numbers are safe
+  in any of them; letters may be missing at some sizes in some band languages. For other looks (pixel fonts), draw
+  digits as pictures.
 - One `animation` per face at most; picture memory under 800 KiB per style and per AOD (`validate` checks it).
 - The AOD has the same element kinds but must keep the skeleton's AOD elements, no more and no fewer.
 

@@ -4,8 +4,9 @@ import { useRef, useState } from 'react';
 import { readFontPack } from '@/lib/fontpack';
 import { browserFaces, deleteBrowserFace, type BrowserFace } from '@/lib/new-face';
 import { openFolder, openNewFace, openStock } from '@/lib/open';
-import { fetchCatalogue, type StockFace } from '@/lib/stock';
+import { fetchCatalogue, previewSources, type StockFace } from '@/lib/stock';
 
+import { ArchiveImage } from './archive-image';
 import { FileArrowUp, FolderOpen, Plus, Storefront, TextAa, Trash } from './icons';
 import { Hint, IslandButton } from './island';
 import { Button } from './primitives/button';
@@ -14,6 +15,8 @@ import { Popover, PopoverContent, PopoverTrigger } from './primitives/popover';
 import { cn } from './primitives/utils';
 import { canOpenFolder, openBinFile, pickFolder } from './open-files';
 import { viewer } from './viewer';
+
+const PREVIEW = 'h-10 w-[26px] flex-none rounded-[3px] bg-black object-cover';
 
 const LIST_ROW =
   'flex min-w-0 flex-1 items-baseline gap-3 rounded-[10px] px-2 py-1.5 text-left text-[13px] hover:bg-accent';
@@ -84,9 +87,10 @@ export function StockPicker({ children }: { readonly children: React.ReactNode }
               <li key={f.id}>
                 <button
                   type="button"
-                  className={cn(LIST_ROW, 'w-full')}
+                  className={cn(LIST_ROW, 'w-full items-center')}
                   onClick={() => pick(Number(f.id), f.name)}
                 >
+                  <ArchiveImage sources={previewSources(Number(f.id))} className={PREVIEW} />
                   <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                     {f.id}
                   </span>

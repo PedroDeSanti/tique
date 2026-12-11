@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { fetchFirst } from '@/lib/sources';
+import { fetchStockTimes } from '@/lib/stock';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -59,5 +60,19 @@ describe('where a stock face is fetched from', () => {
     const { fetchStock } = await import('@/lib/stock');
     await expect(fetchStock(69)).rejects.toThrow('/api/stock/69: offline');
     expect(asked).toEqual(['https://mirror/stock/SM-R390_00069_256x402.bin', '/api/stock/69']);
+  });
+});
+
+describe('the stock time index', () => {
+  test('keeps the faces with a look, and drops what is malformed', async () => {
+    const index = [
+      { id: 13, name: 'Wish', styles: [{ style: 0, colour: '#1884f3' }, { style: 'x' }] },
+      { id: 14, name: 'No looks', styles: [] },
+      { id: '15', name: 'Bad id', styles: [{ style: 0, colour: '#fff' }] },
+    ];
+    vi.stubGlobal('fetch', async () => Response.json(index));
+    expect(await fetchStockTimes()).toEqual([
+      { id: 13, name: 'Wish', looks: [{ style: 0, colour: '#1884f3' }] },
+    ]);
   });
 });

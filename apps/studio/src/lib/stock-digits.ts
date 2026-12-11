@@ -13,23 +13,6 @@ import { decompile, sourceId, type DigitElement, type Element } from '@fit3/proj
 import { slugOf } from './names.ts';
 import { centringOffset, TIME_DIGITS, type Bounds, type WidgetStyle } from './widget-style.ts';
 
-/**
- * Stock faces whose time is exactly four digit sprites, picked from a scan of the whole catalogue
- * for varied looks with transparent digits (`rgb565a`) small enough to share the 800 KiB picture
- * memory with a background. Only their ids live here, with names that describe their digits.
- */
-export const STOCK_DIGIT_FACES = [
-  { id: 120, name: 'Segment display' },
-  { id: 13, name: 'Heavy rounded, blue' },
-  { id: 39, name: 'Heavy stacked, red edge' },
-  { id: 43, name: 'Thin stacked, green' },
-  { id: 47, name: 'Rounded, pink' },
-  { id: 66, name: 'Italic heavy, stacked' },
-  { id: 105, name: 'Diagonal, lime' },
-  { id: 111, name: 'Italic outline' },
-  { id: 114, name: 'Condensed bold' },
-] as const;
-
 const isDigitOf = (source: number) => (element: Element) =>
   element.kind === 'digit' && sourceId(element.source) === source;
 
@@ -78,11 +61,12 @@ function movedDigit(
 }
 
 /**
- * The time digits of stock face `bytes` as a style named `name`, centred on the panel. Throws when
- * its time is not exactly one digit sprite for each of the four time digits.
+ * The time digits of stock face `bytes` in its style `style` (style0..N, often the same digits in
+ * another colour) as a style named `name`, centred on the panel. Throws when its time is not
+ * exactly one digit sprite for each of the four time digits.
  */
-export function stockDigitStyle(bytes: Uint8Array, name: string): WidgetStyle {
-  const { project, assets } = decompile(bytes, { skeleton: 0 });
+export function stockDigitStyle(bytes: Uint8Array, name: string, style = 0): WidgetStyle {
+  const { project, assets } = decompile(bytes, { skeleton: 0, style });
   const found = TIME_DIGITS.flatMap(({ source, id }) => {
     const digit = soleDigit(project.style, source);
     return digit ? [{ digit, id }] : [];

@@ -3,7 +3,6 @@
 // semantically is listed in ../README.md ("Decompile").
 import {
   aod,
-  DataSource,
   FormatError,
   dataSourceName,
   decodeRaster,
@@ -12,6 +11,7 @@ import {
   preview,
   setting,
   styles,
+  TIME_DIGIT_SOURCES,
   WidgetType,
   widgetImages,
   type RgbaImage,
@@ -37,6 +37,8 @@ export interface DecompileOptions {
   faceId?: number;
   /** Default: "face <id>". */
   name?: string;
+  /** Which of the face's styles (style0..N) to take. Default 0. */
+  style?: number;
 }
 
 export interface Decompiled {
@@ -61,17 +63,12 @@ const align = (code: number, target: number): Align =>
     ? (['left', 'center', 'right'] as const)[code - 1]!
     : { code, target };
 
-const TIME_DIGIT_SOURCES = new Set<number>([
-  DataSource.HourTens,
-  DataSource.HourUnits,
-  DataSource.MinuteTens,
-  DataSource.MinuteUnits,
-]);
+const TIME_DIGITS = new Set<number>(TIME_DIGIT_SOURCES);
 
 function isTimeDigit(element: Element): boolean {
   if (element.kind !== 'digit') return false;
   const id = sourceId(element.source);
-  return id !== undefined && TIME_DIGIT_SOURCES.has(id);
+  return id !== undefined && TIME_DIGITS.has(id);
 }
 
 /** `elements` with their hour and minute digits in the layer group `time`, when they sit together. */
@@ -86,16 +83,17 @@ function withTimeGroup(elements: Element[]): Element[] {
 }
 
 /**
- * Decompile a face's first style and its AOD into a project whose elements all reuse the widgets
+ * Decompile one of a face's styles (the first unless `options.style` says) and its AOD into a project whose elements all reuse the widgets
  * they came from. Images are exported once per raster, named after the first element using them.
  */
 export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompiled {
   const face = parse(bytes);
   const faceId = Number(setting(face)?.faceId ?? 0);
-  const style0 = styles(face)[0];
+  const styleIndex = options.style ?? 0;
+  const chosen = styles(face)[styleIndex];
   const aodStyle = aod(face);
-  if (!style0 || !aodStyle)
-    throw new FormatError(`not a face: it has no ${style0 ? 'aod.bin' : 'style0.bin'}`);
+  if (!chosen || !aodStyle)
+    throw new FormatError(`not a face: it has no ${chosen ? 'aod.bin' : `style${styleIndex}.bin`}`);
   const assets = new Map<string, RgbaImage>();
   const bindings = fontBindings(face);
 
@@ -219,10 +217,10 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
     name: options.name ?? `face ${faceId}`,
     faceId: options.faceId ?? (isCustomFaceId(faceId) ? faceId : CUSTOM_FACE_IDS.first),
     skeleton: options.skeleton,
-    style: list('style', style0),
+    style: list('style', chosen),
     aod: list('aod', aodStyle),
   };
-  const thumb = preview(face)?.frames[0];
+  const thumb = preview(face)?.frames[styleIndex];
   if (thumb) {
     project.preview = 'preview.png';
     assets.set('preview.png', decodeRaster(thumb));

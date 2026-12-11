@@ -43,7 +43,7 @@ import {
   type Widget,
 } from '../../format/src/index.ts';
 import { flattenStills } from './flatten.ts';
-import { bindFonts, MISANS_SIZES } from './fonts.ts';
+import { bindFonts, ROM_FAMILIES } from './fonts.ts';
 import { optimizePictures } from './optimize.ts';
 import {
   parseColor,
@@ -514,7 +514,7 @@ function applyFields(
     const font = binding ?? matches[0]?.[0];
     if (font === undefined || !matches.some(([n]) => n === font))
       return problem(
-        `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can use MiSans, selector 0, at ${MISANS_SIZES.join(', ')} px)`
+        `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can also use the ROM fonts in ROM_FONTS: ${ROM_FAMILIES.join(', ')}, see packages/project/README.md)`
       );
     const [alignCode, alignTarget] = alignWords(e.align);
     Object.assign(w, {

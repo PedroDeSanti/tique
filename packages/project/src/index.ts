@@ -7,7 +7,7 @@ export {
   type CompileOptions,
   type CompileResult,
 } from './compile.ts';
-export { fontName, MISANS_SIZES } from './fonts.ts';
+export { fontFamily, fontName, ROM_FONTS } from './fonts.ts';
 export { decompile, type Decompiled, type DecompileOptions } from './decompile.ts';
 export { runsOf, type Run } from './groups.ts';
 export * from './schema.ts';

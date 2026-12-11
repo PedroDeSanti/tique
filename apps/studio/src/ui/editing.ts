@@ -29,7 +29,7 @@ import { assetPaths, tryRevision } from '@/lib/project';
 import { fetchStock } from '@/lib/stock';
 import type { AddableTrial } from '@/lib/style-trial';
 import { blockOf, placeAfter, type LayerMove } from '@/lib/order';
-import { listShownIn, type ViewerState } from '@/lib/viewer-store';
+import { listShownIn, revisionOf, type ViewerState } from '@/lib/viewer-store';
 import type { Size } from '@/lib/viewport';
 import {
   freeGroupName,
@@ -266,10 +266,10 @@ export async function recolourSelected(
   colour: DotColour
 ): Promise<readonly string[]> {
   const { loaded, view } = viewer.getState();
-  if (!loaded?.project) return [];
-  const revision = { project: loaded.project, face: loaded.face, faceBehind: loaded.faceBehind };
+  const revision = revisionOf(loaded);
+  if (!revision) return [];
   const look = ready(dotDigitStyle(dotLook(size, colour)));
-  const { style, trial } = await tryEntry(look, 'time', revision, view.selected);
-  if (!style || !trial.ok) return trial.ok ? [] : trial.problems;
-  return addStyle('time', style, trial, revision.project);
+  const tried = await tryEntry(look, 'time', revision, view.selected);
+  if (!tried.ok) return tried.problems;
+  return addStyle('time', tried.style, tried, revision.project);
 }

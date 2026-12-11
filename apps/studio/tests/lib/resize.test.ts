@@ -394,9 +394,9 @@ const dotTimeIn = (colourName: string) => {
 /** PHOSPHOR STATUS with the large phosphor dot time added as a group, then shrunk to 190 × 52. */
 async function shrunkDotTime() {
   const { revision } = await phosphor();
-  const { style, trial } = await tryEntry(dotTimeIn('phosphor'), 'time', revision);
-  if (!style || !trial.ok) throw new Error('the dot time could not be added');
-  const group = styleAsGroup(style, revision.project.style, 'time', (path) => path);
+  const trial = await tryEntry(dotTimeIn('phosphor'), 'time', revision);
+  if (!trial.ok) throw new Error('the dot time could not be added');
+  const group = styleAsGroup(trial.style, revision.project.style, 'time', (path) => path);
   const withDots = withAdded(trial.base, group, trial.face);
   const indices = group.map((_, i) => revision.project.style.length + i);
   const boxes = render(withDots.face).boxes;
@@ -408,7 +408,7 @@ async function shrunkDotTime() {
     boxes,
     resize: { from, to: sizedBox(from, 190, 52) },
     resampling: 'auto',
-    read: withWritten(nodeReader(PHOSPHOR), style.pictures),
+    read: withWritten(nodeReader(PHOSPHOR), trial.style.pictures),
     fetchStock: stock,
   });
   if (!shrunk.ok) throw new Error(shrunk.problems.join('\n'));
@@ -446,7 +446,7 @@ describe.skipIf(!corpusFace(69))('resizing a time drawn in the dot font', () => 
   test('keeps its box when it is recoloured after', async () => {
     const { revision, indices } = await shrunkDotTime();
     const box = selectionBox(render(revision.face).boxes, indices);
-    const { trial } = await tryEntry(dotTimeIn('amber'), 'time', revision, indices);
+    const trial = await tryEntry(dotTimeIn('amber'), 'time', revision, indices);
     if (!trial.ok) throw new Error(trial.problems.join('\n'));
     expect(selectionBox(render(trial.face).boxes, trial.added)).toEqual(box);
   });

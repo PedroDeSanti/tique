@@ -194,7 +194,8 @@ const NO_HISTORY: History = { past: [], future: [] };
 /** How many edits can be undone. */
 const MAX_UNDO = 200;
 
-const revisionOf = (loaded: Loaded | undefined): Revision | undefined =>
+/** The revision on screen in `loaded`: `undefined` unless it holds a project folder's face. */
+export const revisionOf = (loaded: Loaded | undefined): Revision | undefined =>
   loaded?.project
     ? { project: loaded.project, face: loaded.face, faceBehind: loaded.faceBehind }
     : undefined;
