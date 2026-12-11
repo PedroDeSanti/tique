@@ -1,7 +1,8 @@
 // face.json → .bin on a stock skeleton. Every step is a device-proven edit (spec §13): keep one
 // style (FitFace's custom template), remove the skeleton widgets the project does not reuse (§13.4),
 // rewrite reused widgets and their rasters in place without changing their count (§13.1/§13.2), and
-// append new widgets with their own new rasters on top (§13.3). The AOD keeps its shape.
+// append new widgets with their own new rasters on top (§13.3). The AOD keeps its shape. Still
+// pictures that nothing changing comes between are flattened into one (see flatten.ts).
 import {
   addWidget,
   animation,
@@ -40,6 +41,7 @@ import {
   type StyleEntry,
   type Widget,
 } from '../../format/src/index.ts';
+import { flattenStills } from './flatten.ts';
 import {
   parseColor,
   picturesOf,
@@ -116,7 +118,8 @@ const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x
  * an asset does not fit its slot, or the result fails a safety check: `validate` errors, a round
  * trip that is not byte-identical, or a structural change against the skeleton (header, directory,
  * font bindings, locale tables, setting.bin, AOD shape). Pictures that hang past the panel are cut
- * to the part it shows (see `cutToPanel`).
+ * to the part it shows (see `cutToPanel`), and still pictures stacked with nothing changing between
+ * them become one (see `flattenStills`); the `uncut` face keeps every layer.
  */
 export function compile(
   project: Project,
@@ -309,6 +312,8 @@ function assembled(
   build('style', styles(face)[0]!);
   build('aod', aod(face)!);
   if (problems.length) throw new CompileError(problems);
+  if (toPanel)
+    flattenStills(styles(face)[0]!, project.style.filter((e) => e.reuse !== undefined).length);
 
   if (project.preview) {
     const img = assets(project.preview);

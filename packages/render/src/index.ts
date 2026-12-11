@@ -37,6 +37,8 @@ import { drawRect } from './rect.ts';
 import { drawLabel, type LvFont } from './text.ts';
 
 export type { Area } from './core.ts';
+export { mix } from './core.ts';
+export type { LvImage } from './img.ts';
 export { asFontPack } from './font.ts';
 export type { FontPack, PackFont } from './font.ts';
 
@@ -144,7 +146,7 @@ const paletteColor = (data: Uint8Array, entry: number) =>
   ((data[entry + 2]! >> 3) << 11) | ((data[entry + 1]! >> 2) << 5) | (data[entry]! >> 3);
 
 /** A raster as the LVGL image decoder hands it to the draw code. */
-function lvImage(raster: Raster): LvImage {
+export function lvImage(raster: Raster): LvImage {
   const hit = images.get(raster);
   if (hit) return hit;
   const pixels = raster.width * raster.height;

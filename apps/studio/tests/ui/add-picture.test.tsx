@@ -15,8 +15,6 @@ const SEE_THROUGH = 200;
 const KIB = 1024;
 /** What the band holds for an opaque picture cut to the panel: RGB565, its trailer and header. */
 const PANEL_RGB565_BYTES = 256 * 402 * 2 + 4 + 64;
-/** What the band holds for a see-through picture cut to the panel: RGB565 and alpha, its trailer and header. */
-const PANEL_RGB565A_BYTES = 256 * 402 * 3 + 4 + 64;
 
 function picture(width: number, height: number, alpha = OPAQUE): RgbaImage {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -47,9 +45,6 @@ function memoryOnScreen() {
   if (!style) throw new Error('no face compiled');
   return pictureMemory(style);
 }
-
-const neededBytes = (notices: readonly string[]) =>
-  Number(/\((\d+) bytes\)/.exec(notices.join('\n'))?.[1]);
 
 async function assetSize(name: string) {
   const source = viewer.getState().loaded?.source;
@@ -113,47 +108,45 @@ describe('adding pictures to a new face', () => {
     expect(elementIds()).toEqual(['background', 'maze', 'small']);
   });
 
-  test('stores a 758×758 photo cut to the panel without alpha, and the header counts what the validator counts', async () => {
+  test('stores a 758×758 photo cut to the panel without alpha, flattens the pictures under nothing that changes, and the header counts what the validator counts', async () => {
     const screen = await newFace();
+    const header = () => screen.getByText(/KiB of 800/);
+    const onePanel = `${Math.round(PANEL_RGB565_BYTES / KIB)} KiB of 800`;
 
     await addPicture('maze.png', 758, 758);
     await expect.poll(elementIds, { timeout: COMPILE_MS }).toEqual(['background', 'maze']);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
     expect(viewer.getState().loaded?.project?.style.at(-1)).toMatchObject({ format: 'rgb565' });
-    await expect.poll(memoryOnScreen, { timeout: COMPILE_MS }).toBe(2 * PANEL_RGB565_BYTES);
-    await expect
-      .element(screen.getByText(/KiB of 800/))
-      .toHaveTextContent(`${Math.round(memoryOnScreen() / KIB)} KiB of 800`);
+    await expect.poll(memoryOnScreen, { timeout: COMPILE_MS }).toBe(PANEL_RGB565_BYTES);
+    await expect.element(header()).toHaveTextContent(onePanel);
 
     await addPicture('glass.png', 758, 758, SEE_THROUGH);
-    await expect.poll(elementIds, { timeout: COMPILE_MS }).toEqual(['background', 'maze', 'glass']);
+    await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(3);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
-    const held = 2 * PANEL_RGB565_BYTES + PANEL_RGB565A_BYTES;
-    await expect.poll(memoryOnScreen, { timeout: COMPILE_MS }).toBe(held);
-    await expect
-      .element(screen.getByText(/KiB of 800/))
-      .toHaveTextContent(`${Math.round(held / KIB)} KiB of 800`);
-
-    const project = viewer.getState().loaded?.project;
     await addPicture('frost.png', 758, 758, SEE_THROUGH);
     await expect
-      .poll(() => neededBytes(viewer.getState().notices), { timeout: COMPILE_MS })
-      .toBe(held + PANEL_RGB565A_BYTES);
-    await expect
-      .element(screen.getByRole('status'))
-      .toHaveTextContent('frost.png not added, the face is unchanged:');
-    expect(viewer.getState().loaded?.project).toBe(project);
+      .poll(elementIds, { timeout: COMPILE_MS })
+      .toEqual(['background', 'maze', 'glass', 'frost']);
+    await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
+    expect(widgetCount()).toBe(4);
+    expect(memoryOnScreen()).toBe(PANEL_RGB565_BYTES);
+    await expect.element(header()).toHaveTextContent(onePanel);
     expect(viewer.getState().problems).toEqual([]);
-    expect(await assetNames()).not.toContain('frost.png');
-    await expect
-      .element(screen.getByText(/KiB of 800/))
-      .toHaveTextContent(`${Math.round(held / KIB)} KiB of 800`);
   });
 
   test('refuses a picture the face cannot hold, and the next picture still adds', async () => {
     const screen = await newFace();
+    await screen.getByRole('button', { name: 'Add', exact: true }).first().click();
+    await screen.getByRole('menuitem', { name: 'Time' }).click();
+    await screen
+      .getByRole('list', { name: 'Styles' })
+      .getByRole('button', { name: /Dots, large, white/ })
+      .click();
+    await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(5);
+    const withTime = elementIds() ?? [];
+
     await addPicture('one.png', 256, 402, SEE_THROUGH);
-    await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(2);
+    await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(6);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
 
     await addPicture('two.png', 256, 402, SEE_THROUGH);
@@ -161,20 +154,20 @@ describe('adding pictures to a new face', () => {
       .poll(() => viewer.getState().notices.join('\n'), { timeout: COMPILE_MS })
       .toMatch(/pictures need \d+ KiB/);
     expect(viewer.getState().problems).toEqual([]);
-    expect(elementIds()).toEqual(['background', 'one']);
+    expect(elementIds()).toEqual([...withTime, 'one']);
     expect(await assetNames()).not.toContain('two.png');
 
     await addPicture('small.png', 251, 242);
-    await expect.poll(elementIds, { timeout: COMPILE_MS }).toEqual(['background', 'one', 'small']);
+    await expect.poll(elementIds, { timeout: COMPILE_MS }).toEqual([...withTime, 'one', 'small']);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
-    expect(widgetCount()).toBe(3);
+    expect(widgetCount()).toBe(7);
     await expect.poll(() => viewer.getState().problems, { timeout: COMPILE_MS }).toEqual([]);
 
     await expect
       .element(screen.getByRole('region', { name: 'Element' }))
       .toHaveTextContent('small');
     await screen.getByRole('button', { name: 'Remove' }).click();
-    await expect.poll(elementIds).toEqual(['background', 'one']);
+    await expect.poll(elementIds).toEqual([...withTime, 'one']);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
     expect(viewer.getState().problems).toEqual([]);
   });

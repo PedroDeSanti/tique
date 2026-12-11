@@ -24,8 +24,11 @@ import {
   setFaceId,
   styles,
   validate,
+  pictureMemory,
   WidgetType,
+  type RgbaImage,
 } from '../../format/src/index.ts';
+import { render } from '../../render/src/index.ts';
 import { decodePng, encodePng, loadProject, stockPath } from '../node/index.ts';
 import { isStoreUrl, storeHash } from '../node/stock.ts';
 import {
@@ -35,6 +38,7 @@ import {
   decompile,
   validateProject,
   type Align,
+  type ImageElement,
   type Project,
 } from '../src/index.ts';
 
@@ -309,9 +313,10 @@ describe.skipIf(!existsSync(stockPath(69)))('decompile', () => {
   });
 });
 
+/** `n` full-panel pictures, each under a different digit so that none of them is flattened. */
 const fullPanel = (p: Project, n: number) => {
   for (let i = 0; i < n; i++)
-    p.style.splice(-1, 0, { kind: 'image', id: `big${i}`, x: 0, y: 0, image: 'bg.png' });
+    p.style.splice(-1 - 2 * i, 0, { kind: 'image', id: `big${i}`, x: 0, y: 0, image: 'bg.png' });
 };
 
 /** A `width` × `height` picture from (`left`, `top`) of one whose every pixel tells its place. */
@@ -390,6 +395,102 @@ describe('pictures past the panel', () => {
     expect(() => compile(withPhoto(-300, 0, 'center'), assets, status.skeleton)).toThrow(
       /centred or right-aligned picture must fit inside the panel/
     );
+  });
+});
+
+/** A `width` × `height` picture of one colour and one alpha. */
+const flat = (width: number, height: number, rgba: readonly number[]): RgbaImage => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.set(rgba, i * 4);
+  return { width, height, data };
+};
+
+const picture = (id: string, image: string, x: number, y: number): ImageElement => ({
+  kind: 'image',
+  id,
+  image,
+  x,
+  y,
+});
+const styleOf = (bytes: Uint8Array) => styles(parse(bytes))[0]!;
+const seeThrough = (id: string, image: string, x: number, y: number): ImageElement => ({
+  ...picture(id, image, x, y),
+  format: 'rgb565a',
+});
+const stills = (bytes: Uint8Array) =>
+  styleOf(bytes).widgets.filter((w) => w.type === WidgetType.Static);
+
+/** The background, three photos and a see-through picture over them, the time, and a tint on top. */
+const stacked = () => {
+  const p = clone(status.project);
+  const digits = p.style.flatMap(({ reuse, ...e }) =>
+    e.kind === 'digit' && reuse !== undefined ? [e] : []
+  );
+  p.style = [
+    p.style[0]!,
+    picture('a', 'photo-a.png', 0, 0),
+    picture('b', 'photo-b.png', -44, 0),
+    picture('c', 'photo-c.png', 0, 0),
+    seeThrough('glass', 'glass.png', 100, 300),
+    ...digits,
+    seeThrough('tint', 'tint.png', 10, 20),
+  ];
+  return p;
+};
+
+describe('flattening still pictures', () => {
+  const pictures: Record<string, RgbaImage> = {
+    'photo-a.png': gradient(256, 402),
+    'photo-b.png': gradient(300, 402, 40, 7),
+    'photo-c.png': gradient(256, 402, 90, 33),
+    'glass.png': flat(120, 80, [250, 40, 90, 128]),
+    'tint.png': flat(60, 60, [10, 200, 30, 77]),
+    'patch.png': flat(60, 60, [200, 180, 20, 255]),
+  };
+  const assets = (path: string) => pictures[path] ?? status.assets(path);
+  const memoryOf = (p: Project) =>
+    pictureMemory(styleOf(compile(p, assets, status.skeleton).bytes));
+  /** `p` compiled for the band, after checking it draws what its layers draw, at two times. */
+  const sameFrame = (p: Project) => {
+    const band = compile(p, assets, status.skeleton);
+    const layered = compile(p, assets, status.skeleton, { uncut: true }).face;
+    for (const time of ['10:08:00', '23:59:59']) {
+      const shown = render(parse(band.bytes), { time }).rgb565;
+      expect(shown).toEqual(render(layered, { time }).rgb565);
+    }
+    return band.bytes;
+  };
+
+  it('merge the pictures under the time into one opaque background, drawn as the layers draw', () => {
+    const bytes = sameFrame(stacked());
+    const style = styleOf(bytes);
+    const [background] = stills(bytes);
+    if (background?.type !== WidgetType.Static) throw new Error('no background');
+    const raster = style.images[background.image]!;
+    expect([raster.format, raster.width, raster.height]).toEqual([ImageFormat.RGB565, 256, 402]);
+    expect(stills(bytes)).toHaveLength(2);
+  });
+
+  it('hold one panel of pictures under the time, as a face of the background alone does', () => {
+    const p = stacked();
+    const alone = { ...p, style: [p.style[0]!, ...p.style.slice(5)] };
+    expect(memoryOf(p)).toBe(memoryOf(alone));
+  });
+
+  it('merge the pictures between two changing widgets over the union of their boxes', () => {
+    const p = stacked();
+    p.style.push(picture('patch', 'patch.png', 40, 20));
+    const bytes = sameFrame(p);
+    const top = stills(bytes).at(-1)!;
+    const raster = styleOf(bytes).images[top.image]!;
+    expect([top.x, top.y, raster.width, raster.height]).toEqual([10, 20, 90, 60]);
+    expect(stills(bytes)).toHaveLength(2);
+  });
+
+  it('keep see-through pictures over one another layered, since one layer cannot draw them', () => {
+    const p = stacked();
+    p.style.push(seeThrough('more-glass', 'glass.png', 0, 0));
+    expect(stills(sameFrame(p))).toHaveLength(3);
   });
 });
 

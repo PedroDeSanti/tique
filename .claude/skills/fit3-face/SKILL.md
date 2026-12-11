@@ -75,6 +75,11 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   the panel shows, and only that part counts toward picture memory. The asset stays whole, so moving it later shows
   more. Every frame of a digit, sprite or animation is cut by the same rows and columns; a centred or right-aligned
   image must fit the panel. An element wholly off the panel builds with a warning.
+- Pictures that never change (plain `image` elements, not tappable, no `source`, not centred or right-aligned) stacked
+  with nothing changing between them are flattened into one picture in the .bin: the ones under the time become the
+  background, stored once as `rgb565`. So stacking photos under the time costs one panel (~201 KiB), not one per photo.
+  face.json keeps every layer; the editor shows them all. Pictures between changing widgets merge only with the
+  pictures next to them, and two see-through pictures over one another above a changing widget stay apart.
 - A `digit` needs one picture per value of its source: hour tens 3 (0–2), minute tens 6 (0–5), units 10.
 - A reused element keeps its picture count; to change the count, drop `reuse` (the element is appended instead).
 - Stock 69's four time digits share one set of pictures: give `w01`–`w04` the same files (`time/0.png` …), or drop
