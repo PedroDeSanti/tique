@@ -5,7 +5,7 @@ import { compile, ROM_FONTS } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
 import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
-import { STOCK_DIGIT_FACES, stockDigitStyle } from '@/lib/stock-digits';
+import { stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
 import { layerThumbnail } from '@/lib/thumbnails';
 import {
@@ -20,6 +20,20 @@ import { freeGroupName, styleAsGroup, WIDGETS, type WidgetStyle } from '@/lib/wi
 import { corpusFace, PHOSPHOR } from '../support';
 
 const skeleton = corpusFace(69);
+
+/** Stock faces whose time is four digit sprites, in the looks the gallery offers them in. */
+const STOCK_TIMES = [
+  { id: 120, name: 'Classic digital', style: 0 },
+  { id: 13, name: 'Wish', style: 0 },
+  { id: 13, name: 'Wish', style: 2 },
+  { id: 39, name: 'Sand dune', style: 0 },
+  { id: 43, name: 'Activity arc', style: 3 },
+  { id: 47, name: 'Mirrored curves', style: 0 },
+  { id: 66, name: 'Angled info', style: 0 },
+  { id: 105, name: 'Fitness pro 2', style: 1 },
+  { id: 111, name: 'Multiplex digital', style: 0 },
+  { id: 114, name: 'Hanging ribbons', style: 0 },
+];
 
 const TIME_SOURCES = new Set<number>([
   DataSource.HourTens,
@@ -132,15 +146,30 @@ describe('stock digits', () => {
     );
   });
 
-  for (const { id, name } of STOCK_DIGIT_FACES)
-    test.skipIf(!skeleton || !corpusFace(id))(`${name} (${id}) fits a new project`, () => {
-      const bytes = corpusFace(id);
-      if (!bytes || !skeleton) return;
-      const style = stockDigitStyle(bytes, name);
-      expectOnPanel(style.elements, style.pictures);
-      const trial = tryStyle(newProject(skeleton), style);
-      expect(trial.ok ? [] : trial.problems).toEqual([]);
-    });
+  test.skipIf(!corpusFace(13))(
+    'takes the digits of the style asked for, in the same places',
+    () => {
+      const bytes = corpusFace(13);
+      if (!bytes) return;
+      const blue = stockDigitStyle(bytes, 'Wish');
+      const amber = stockDigitStyle(bytes, 'Wish', 2);
+      expect(amber.elements.map(placeAndFrames)).toEqual(blue.elements.map(placeAndFrames));
+      expect([...amber.pictures.values()]).not.toEqual([...blue.pictures.values()]);
+    }
+  );
+
+  for (const { id, name, style: look } of STOCK_TIMES)
+    test.skipIf(!skeleton || !corpusFace(id))(
+      `${name} (${id}, style ${look}) fits a new project`,
+      () => {
+        const bytes = corpusFace(id);
+        if (!bytes || !skeleton) return;
+        const style = stockDigitStyle(bytes, name, look);
+        expectOnPanel(style.elements, style.pictures);
+        const trial = tryStyle(newProject(skeleton), style);
+        expect(trial.ok ? [] : trial.problems).toEqual([]);
+      }
+    );
 });
 
 describe('text and progress styles', () => {

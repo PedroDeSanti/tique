@@ -51,3 +51,47 @@ export async function fetchCatalogue(): Promise<StockFace[]> {
     .map((f) => ({ id: f.id, name: f.name }))
     .toSorted((a, b) => a.id.localeCompare(b.id));
 }
+
+/** Where stock face `id`'s store thumbnail is, in the order to try. */
+export const previewSources = (id: number): string[] =>
+  sourcesOf(`stock/previews/${id}.png`, `stock/previews/${id}.png`);
+
+/** One look of a stock face's time: the style it is in and the colour of its digits. */
+export interface StockTimeLook {
+  readonly style: number;
+  readonly colour: string;
+}
+
+/** A stock face whose time is four digit pictures, and its looks. */
+export interface StockTime {
+  readonly id: number;
+  readonly name: string;
+  readonly looks: readonly StockTimeLook[];
+}
+
+/** Where the picture of stock face `id`'s time in style `style` is, in the order to try. */
+export const timeSources = (id: number, style: number): string[] =>
+  sourcesOf(`stock/time/${id}-${style}.png`, `stock/time/${id}-${style}.png`);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+function lookOf(value: unknown): StockTimeLook[] {
+  return isRecord(value) && typeof value.style === 'number' && typeof value.colour === 'string'
+    ? [{ style: value.style, colour: value.colour }]
+    : [];
+}
+
+function stockTimeOf(value: unknown): StockTime[] {
+  if (!isRecord(value) || typeof value.id !== 'number' || typeof value.name !== 'string') return [];
+  const looks = Array.isArray(value.styles) ? value.styles.flatMap(lookOf) : [];
+  return looks.length > 0 ? [{ id: value.id, name: value.name, looks }] : [];
+}
+
+/** The stock faces whose time the gallery can take, from the archive's `stock/time.json`. */
+export async function fetchStockTimes(): Promise<StockTime[]> {
+  const res = await fetchFirst(sourcesOf('stock/time.json', 'stock/time.json'));
+  const json: unknown = await res.json();
+  if (!Array.isArray(json)) throw new Error('the stock time index is not a list');
+  return json.flatMap(stockTimeOf);
+}

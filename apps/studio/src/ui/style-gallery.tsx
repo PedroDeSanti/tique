@@ -1,19 +1,32 @@
 import type { Project } from '@fit3/project';
 import { useEffect, useMemo, useState } from 'react';
 
-import { galleryOf, tryEntry, type GalleryEntry, type TriedEntry } from '@/lib/gallery';
+import {
+  galleryOf,
+  stockTimeEntry,
+  tryEntry,
+  type GalleryEntry,
+  type TriedEntry,
+} from '@/lib/gallery';
+import { fetchStockTimes, timeSources, type StockTime } from '@/lib/stock';
 import { layerThumbnail, type Thumbnail } from '@/lib/thumbnails';
 import type { WidgetKind } from '@/lib/widget-style';
 
+import { ArchiveImage } from './archive-image';
 import { addStyle } from './editing';
 import { LayerThumbnail } from './layer-thumbnail';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './primitives/sheet';
+import { Toggle } from './primitives/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from './primitives/tooltip';
 import { cn } from './primitives/utils';
-import { useViewer } from './viewer';
+import { useViewer, viewer } from './viewer';
 
 const PREVIEW_SIDE = 120;
 const PREVIEW_PADDING = 10;
+const PICTURE_SIDE = PREVIEW_SIDE - 2 * PREVIEW_PADDING;
+
+const TILE =
+  'flex w-full flex-col items-center gap-1.5 rounded-[12px] p-2 text-center outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed';
 
 const NOT_ON_A_BAND_YET =
   "This kind of widget renders right in the band's firmware emulator but hasn't been installed on a real band yet.";
@@ -94,10 +107,7 @@ function StyleTile({
         type="button"
         disabled={!trial?.ok || adding}
         onClick={() => void add()}
-        className={cn(
-          'flex w-full flex-col items-center gap-1.5 rounded-[12px] p-2 text-center outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed',
-          problems.length > 0 && 'opacity-70'
-        )}
+        className={cn(TILE, problems.length > 0 && 'opacity-70')}
       >
         <LayerThumbnailOrStatus thumbnail={thumbnail} status={tried ? undefined : 'Fetching…'} />
         <span className="text-[13px] font-medium">{entry.name}</span>
@@ -108,6 +118,136 @@ function StyleTile({
       </button>
     </li>
   );
+}
+
+/**
+ * Adds `entry` to the face on screen, in its place or instead of the layers at `replacing`; gives
+ * back why not.
+ */
+async function addEntry(
+  entry: GalleryEntry,
+  widget: WidgetKind,
+  replacing: readonly number[]
+): Promise<readonly string[]> {
+  const { loaded } = viewer.getState();
+  const from = loaded?.project;
+  if (!loaded || !from) return ['no face is open'];
+  const revision = { project: from, face: loaded.face, faceBehind: loaded.faceBehind };
+  const { style, trial } = await tryEntry(entry, widget, revision, replacing);
+  if (!trial.ok) return trial.problems;
+  if (!style) return [`${entry.name} could not be loaded`];
+  return addStyle(widget, style, trial, from);
+}
+
+/**
+ * A stock face's time, shown by the archive's picture of it and fetched only once it is picked; a
+ * face that draws its time in several looks offers them as colour swatches under it.
+ */
+function StockTimeTile({
+  face,
+  widget,
+  replacing,
+  onAdded,
+}: {
+  readonly face: StockTime;
+  readonly widget: WidgetKind;
+  readonly replacing: readonly number[];
+  readonly onAdded: () => void;
+}) {
+  const [chosen, setChosen] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [problems, setProblems] = useState<readonly string[]>([]);
+  const look = face.looks[chosen] ?? face.looks[0];
+  if (!look) return null;
+  const add = async () => {
+    setAdding(true);
+    setProblems([]);
+    const refused = await addEntry(stockTimeEntry(face, look), widget, replacing);
+    setAdding(false);
+    if (refused.length > 0) setProblems(refused);
+    else onAdded();
+  };
+  const choose = (i: number) => {
+    setChosen(i);
+    setProblems([]);
+  };
+  return (
+    <li className="flex flex-col items-center">
+      <button
+        type="button"
+        disabled={adding}
+        onClick={() => void add()}
+        className={cn(TILE, problems.length > 0 && 'opacity-70')}
+      >
+        <span
+          className="grid place-items-center overflow-hidden rounded-[8px] bg-black text-[12px] text-muted-foreground ring-1 ring-white/10"
+          style={{ width: PREVIEW_SIDE, height: PREVIEW_SIDE, padding: PREVIEW_PADDING }}
+        >
+          {adding ? (
+            'Fetching…'
+          ) : (
+            <ArchiveImage
+              key={look.style}
+              sources={timeSources(face.id, look.style)}
+              className="object-contain"
+              style={{ maxWidth: PICTURE_SIDE, maxHeight: PICTURE_SIDE }}
+            />
+          )}
+        </span>
+        <span className="text-[13px] font-medium">{face.name}</span>
+        {problems.length > 0 ? (
+          <span className="text-[11px] leading-snug text-destructive">{problems.join('; ')}</span>
+        ) : null}
+      </button>
+      {face.looks.length > 1 ? (
+        <fieldset
+          aria-label={`${face.name} colours`}
+          className="flex flex-wrap justify-center gap-0.5"
+        >
+          {face.looks.map((other, i) => (
+            <Toggle
+              key={other.style}
+              size="sm"
+              pressed={i === chosen}
+              onPressedChange={() => choose(i)}
+              aria-label={`${face.name}, colour ${i + 1}`}
+              className="h-6 min-w-6 rounded-full p-1"
+            >
+              <span
+                className="size-3.5 rounded-full ring-1 ring-white/30"
+                style={{ backgroundColor: other.colour }}
+              />
+            </Toggle>
+          ))}
+        </fieldset>
+      ) : null}
+    </li>
+  );
+}
+
+const SAMSUNG_DIGITS_UNREACHABLE =
+  "Samsung's digits could not be fetched, so only the dot font is offered.";
+
+/** The stock faces whose time the gallery offers, fetched when the time gallery opens. */
+function useStockTimes(widget: WidgetKind | undefined): readonly StockTime[] | string {
+  const [times, setTimes] = useState<readonly StockTime[] | string>([]);
+  const wanted = widget === 'time';
+  useEffect(() => {
+    let current = true;
+    if (wanted)
+      fetchStockTimes().then(
+        (fetched) => {
+          if (current) setTimes(fetched);
+        },
+        () => {
+          if (current) setTimes(SAMSUNG_DIGITS_UNREACHABLE);
+        }
+      );
+    return () => {
+      current = false;
+    };
+  }, [wanted]);
+  return wanted ? times : [];
 }
 
 function LayerThumbnailOrStatus({
@@ -156,6 +296,7 @@ export function StyleGallery({
 }) {
   const face = useViewer((s) => s.loaded?.face);
   const entries = useMemo(() => (widget && face ? galleryOf(widget, face) : []), [widget, face]);
+  const stockTimes = useStockTimes(widget);
   const title = replacing.length > 0 ? `Change ${widget} style` : `Add ${widget}`;
   return (
     <Sheet
@@ -169,12 +310,26 @@ export function StyleGallery({
           <SheetTitle className="first-letter:uppercase">{title}</SheetTitle>
           <SheetDescription>{widget ? STYLE_ORIGIN_LABELS[widget] : null}</SheetDescription>
         </SheetHeader>
+        {typeof stockTimes === 'string' ? (
+          <p className="px-4 text-[13px] text-muted-foreground">{stockTimes}</p>
+        ) : null}
         {widget && entries.length === 0 ? (
           <p className="px-4 text-[13px] text-muted-foreground">
             This face has nothing to draw the {widget} with.
           </p>
         ) : null}
         <ul aria-label="Styles" className="grid grid-cols-3 gap-1 overflow-y-auto px-3 pb-4">
+          {widget && Array.isArray(stockTimes)
+            ? stockTimes.map((stockFace) => (
+                <StockTimeTile
+                  key={stockFace.id}
+                  face={stockFace}
+                  widget={widget}
+                  replacing={replacing}
+                  onAdded={onClose}
+                />
+              ))
+            : null}
           {widget
             ? entries.map((entry) => (
                 <StyleTile
