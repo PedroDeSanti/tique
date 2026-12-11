@@ -163,7 +163,6 @@ const ARROW_OFFSETS: Readonly<Record<string, Offset>> = {
   arrowdown: { dx: 0, dy: 1 },
 };
 
-/** The move an arrow key makes to the selected elements, when one can move. */
 function nudgeFor(key: string, shift: boolean): Offset | undefined {
   const { selected } = viewer.getState().view;
   const offset = ARROW_OFFSETS[key];
@@ -172,10 +171,6 @@ function nudgeFor(key: string, shift: boolean): Offset | undefined {
   return { dx: offset.dx * step, dy: offset.dy * step };
 }
 
-/**
- * Ctrl or Cmd with Z undoes, and with Shift-Z or Y redoes; with G it groups the selected layers, and
- * with Shift-G ungroups them.
- */
 function commandAction(event: KeyboardEvent): (() => void) | undefined {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || isTyping(event)) return undefined;
   const key = event.key.toLowerCase();

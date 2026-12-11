@@ -49,12 +49,10 @@ export function groupAround(index: number): readonly number[] {
   return elements ? groupMembers(elements, index) : [index];
 }
 
-/** The selected elements: their list and indices. */
 function selection(): { list: ElementList; indices: readonly number[] } {
   return { list: listShown(), indices: viewer.getState().view.selected };
 }
 
-/** The selected element: its list and index, while exactly one is selected. */
 function soleSelection(): { list: ElementList; index: number } | undefined {
   const { list, indices } = selection();
   const [index] = indices;

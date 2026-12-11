@@ -62,7 +62,6 @@ export function canGroup(elements: readonly Element[], indices: readonly number[
   });
 }
 
-/** `group N`, with the smallest N no element of `elements` uses. */
 function freeGroupName(elements: readonly Element[]): string {
   const taken = new Set(groupsOf(elements));
   let n = 1;
