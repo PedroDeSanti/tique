@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { decodePng as nodeDecode, encodePng } from '@fit3/project/node';
 import { describe, expect, test } from 'vitest';
 
-import { decodePng } from '@/lib/png';
+import { decodePng, encodePng as encodeInBrowser } from '@/lib/png';
 
 import { PHOSPHOR } from '../support';
 
@@ -45,5 +45,13 @@ describe('decodePng', () => {
 
   test('refuses what is not a PNG', async () => {
     await expect(decodePng(new Uint8Array(16))).rejects.toThrow('not a PNG');
+  });
+});
+
+describe('encodePng', () => {
+  test('encodes a PNG the CLI decodes to the same pixels', async () => {
+    const data = new Uint8ClampedArray([10, 200, 30, 7, 255, 0, 0, 255, 0, 0, 0, 0, 1, 2, 3, 128]);
+    const png = await encodeInBrowser({ width: 2, height: 2, data });
+    expect(nodeDecode(png).data).toEqual(data);
   });
 });
