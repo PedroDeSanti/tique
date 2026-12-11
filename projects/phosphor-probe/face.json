@@ -1,0 +1,283 @@
+{
+  "format": "fit3-face",
+  "version": 1,
+  "name": "PHOSPHOR probe",
+  "faceId": 231,
+  "skeleton": 69,
+  "style": [
+    {
+      "kind": "image",
+      "id": "bg",
+      "reuse": 0,
+      "x": 0,
+      "y": 0,
+      "image": "bg.png",
+      "format": "rgb565"
+    },
+    {
+      "kind": "digit",
+      "id": "hour_units",
+      "reuse": 2,
+      "source": "HourUnits",
+      "x": 126,
+      "y": 36,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png",
+        "time/3.png",
+        "time/4.png",
+        "time/5.png",
+        "time/6.png",
+        "time/7.png",
+        "time/8.png",
+        "time/9.png"
+      ],
+      "format": "rgb565a",
+      "group": "time"
+    },
+    {
+      "kind": "digit",
+      "id": "min_tens",
+      "reuse": 3,
+      "source": "MinuteTens",
+      "x": 30,
+      "y": 164,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png",
+        "time/3.png",
+        "time/4.png",
+        "time/5.png"
+      ],
+      "format": "rgb565a",
+      "group": "time"
+    },
+    {
+      "kind": "digit",
+      "id": "min_units",
+      "reuse": 4,
+      "source": "MinuteUnits",
+      "x": 126,
+      "y": 164,
+      "images": [
+        "time/0.png",
+        "time/1.png",
+        "time/2.png",
+        "time/3.png",
+        "time/4.png",
+        "time/5.png",
+        "time/6.png",
+        "time/7.png",
+        "time/8.png",
+        "time/9.png"
+      ],
+      "format": "rgb565a",
+      "group": "time"
+    },
+    {
+      "kind": "text",
+      "id": "w10-pair-Steps",
+      "reuse": 10,
+      "source": "Steps",
+      "x": 22,
+      "y": 360,
+      "width": 60,
+      "height": 21,
+      "font": {
+        "selector": 3,
+        "size": 16
+      },
+      "color": "#46ff7a",
+      "align": "left",
+      "numberFormat": 0
+    },
+    {
+      "kind": "text",
+      "id": "w11-pair-Calories",
+      "reuse": 11,
+      "source": "HeartRate",
+      "x": 108,
+      "y": 360,
+      "width": 60,
+      "height": 21,
+      "font": {
+        "selector": 3,
+        "size": 16
+      },
+      "color": "#46ff7a",
+      "align": "left",
+      "numberFormat": 0
+    },
+    {
+      "kind": "text",
+      "id": "w12-pair-Battery",
+      "reuse": 12,
+      "source": "Battery",
+      "x": 192,
+      "y": 360,
+      "width": 60,
+      "height": 21,
+      "font": {
+        "selector": 3,
+        "size": 16
+      },
+      "color": "#46ff7a",
+      "align": "left",
+      "numberFormat": 0
+    },
+    {
+      "kind": "digit",
+      "id": "hour_tens",
+      "source": "HourTens",
+      "x": 30,
+      "y": 36,
+      "images": [
+        "time/blank.png",
+        "time/1.png",
+        "time/2.png"
+      ],
+      "format": "rgb565a",
+      "notes": "No leading zero: frame 0 is one see-through pixel, smaller than the other frames."
+    },
+    {
+      "kind": "sprite",
+      "id": "weekday",
+      "source": "Weekday",
+      "x": 22,
+      "y": 292,
+      "images": [
+        "weekday/0.png",
+        "weekday/1.png",
+        "weekday/2.png",
+        "weekday/3.png",
+        "weekday/4.png",
+        "weekday/5.png",
+        "weekday/6.png"
+      ],
+      "format": "indexed8",
+      "notes": "Halo at alpha 90 in the palette: partial palette alpha, untested on the band."
+    },
+    {
+      "kind": "sprite",
+      "id": "heart",
+      "source": "HeartRate",
+      "x": 201,
+      "y": 291,
+      "images": [
+        "heart/0.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png",
+        "heart/1.png"
+      ],
+      "format": "rgb565a",
+      "notes": "Frame 0 is the hollow no-reading heart. The 3-pixel see-through margin makes the squeeze trim it and move the sprite."
+    },
+    {
+      "kind": "animation",
+      "id": "prompt",
+      "x": 0,
+      "y": 318,
+      "images": [
+        "prompt/0.png",
+        "prompt/1.png",
+        "prompt/2.png",
+        "prompt/3.png",
+        "prompt/4.png",
+        "prompt/5.png",
+        "prompt/6.png",
+        "prompt/7.png"
+      ],
+      "fps": 4,
+      "format": "rgb565a"
+    }
+  ],
+  "aod": [
+    {
+      "kind": "digit",
+      "id": "w00-sprite-HourTens",
+      "reuse": 0,
+      "source": "HourTens",
+      "x": 30,
+      "y": 36,
+      "images": [
+        "aod/0.png",
+        "aod/1.png",
+        "aod/2.png"
+      ],
+      "format": "rgb565",
+      "group": "time"
+    },
+    {
+      "kind": "digit",
+      "id": "w01-sprite-HourUnits",
+      "reuse": 1,
+      "source": "HourUnits",
+      "x": 126,
+      "y": 36,
+      "images": [
+        "aod/0.png",
+        "aod/1.png",
+        "aod/2.png",
+        "aod/3.png",
+        "aod/4.png",
+        "aod/5.png",
+        "aod/6.png",
+        "aod/7.png",
+        "aod/8.png",
+        "aod/9.png"
+      ],
+      "format": "rgb565",
+      "group": "time"
+    },
+    {
+      "kind": "digit",
+      "id": "w02-sprite-MinuteTens",
+      "reuse": 2,
+      "source": "MinuteTens",
+      "x": 30,
+      "y": 164,
+      "images": [
+        "aod/0.png",
+        "aod/1.png",
+        "aod/2.png",
+        "aod/3.png",
+        "aod/4.png",
+        "aod/5.png"
+      ],
+      "format": "rgb565",
+      "group": "time"
+    },
+    {
+      "kind": "digit",
+      "id": "w03-sprite-MinuteUnits",
+      "reuse": 3,
+      "source": "MinuteUnits",
+      "x": 126,
+      "y": 164,
+      "images": [
+        "aod/0.png",
+        "aod/1.png",
+        "aod/2.png",
+        "aod/3.png",
+        "aod/4.png",
+        "aod/5.png",
+        "aod/6.png",
+        "aod/7.png",
+        "aod/8.png",
+        "aod/9.png"
+      ],
+      "format": "rgb565",
+      "group": "time"
+    }
+  ],
+  "notes": "Device probe for the lossless picture squeeze: indexed8 with partial alpha (weekday halo), a 1x1 empty frame among bigger ones (hour tens 0), cropped indexed8 animation frames and digits moved by the trim, and a heart-rate sprite whose frame 0 is the no-reading heart. Art: art.ts."
+}
