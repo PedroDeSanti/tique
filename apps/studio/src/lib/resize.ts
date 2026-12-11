@@ -34,6 +34,18 @@ export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 export const HANDLES: readonly Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
+/** A handle's place along one axis of a box: its start, its end, or the middle. */
+function handleAxis(start: number, end: number, before: boolean, after: boolean) {
+  if (before) return start;
+  return after ? end + 1 : (start + end + 1) / 2;
+}
+
+/** Where `handle` sits on `box`, in panel pixels from the panel's top-left corner. */
+export const handlePoint = (box: Area, handle: Handle) => ({
+  x: handleAxis(box.x1, box.x2, handle.includes('w'), handle.includes('e')),
+  y: handleAxis(box.y1, box.y2, handle.includes('n'), handle.includes('s')),
+});
+
 /** A resize of the selection: the box it is drawn in, and the box it is resized to. */
 export interface Resize {
   readonly from: Area;

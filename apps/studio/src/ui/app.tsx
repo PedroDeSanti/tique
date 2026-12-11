@@ -27,6 +27,8 @@ import { usePhoneLayout } from './use-media-query';
 import { useViewport } from './use-viewport';
 import { useViewer } from './viewer';
 import { PixelView } from './pixel-view';
+import { canResizeIn } from './resizing';
+import { SizeReadout } from './transform-box';
 import { ViewportStage } from './viewport-stage';
 import { WatchCanvas } from './watch-canvas';
 
@@ -70,6 +72,7 @@ export function App() {
   const selected = useViewer((s) => s.view.selected);
   const elementDrag = useViewer((s) => s.view.drag);
   const transform = useViewer((s) => s.view.transform);
+  const resizable = useViewer(canResizeIn);
   const layerView = { hiddenLayers, soloLayer };
   const now = useNow(preview.live);
   const dragging = useDropOpen();
@@ -99,6 +102,7 @@ export function App() {
       : shown;
   const boxAt = (index: number | undefined) =>
     index === undefined ? null : (result?.boxes[index] ?? null);
+  const selection = transform?.to ?? boxAround(selected.map(boxAt));
 
   const Chrome = phone ? PhoneChrome : DeskChrome;
 
@@ -111,12 +115,16 @@ export function App() {
             content={BODY}
             screen={
               viewport.view ? (
-                <PixelView
-                  face={result}
-                  view={viewport.view}
-                  outline={boxAt(hoverLayer)}
-                  selection={transform?.to ?? boxAround(selected.map(boxAt))}
-                />
+                <>
+                  <PixelView
+                    face={result}
+                    view={viewport.view}
+                    outline={boxAt(hoverLayer)}
+                    selection={selection}
+                    handles={resizable ? selection : null}
+                  />
+                  <SizeReadout boxes={result.boxes} view={viewport.view} />
+                </>
               ) : null
             }
           >

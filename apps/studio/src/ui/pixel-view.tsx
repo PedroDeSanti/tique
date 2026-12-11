@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { PANEL_CORNER, PANEL_ORIGIN } from '@/lib/device';
 import { GRID_LINE_COLOURS, gridShade, showsGridAt } from '@/lib/pixel-grid';
+import { handlePoint, HANDLES } from '@/lib/resize';
 import type { Viewport } from '@/lib/viewport';
 
 import { useViewer } from './viewer';
@@ -22,6 +23,7 @@ interface Marks {
   readonly activeArea: boolean;
   readonly outline: Area | null;
   readonly selection: Area | null;
+  readonly handles: Area | null;
 }
 
 const lineWidth = (ratio: number) => Math.max(1, Math.floor(ratio));
@@ -217,6 +219,24 @@ function strokeArea(context: CanvasRenderingContext2D, edges: Edges, area: Area)
   context.strokeRect(left, top, edges.x(area.x2 + 1) - left, edges.y(area.y2 + 1) - top);
 }
 
+/** A resize handle's side, in CSS pixels at any zoom. */
+const HANDLE_SIZE = 8;
+
+const HANDLE_FILL = 'rgb(255 255 255)';
+
+function drawHandles(context: CanvasRenderingContext2D, edges: Edges, box: Area, ratio: number) {
+  const side = Math.round(HANDLE_SIZE * ratio);
+  context.fillStyle = HANDLE_FILL;
+  context.strokeStyle = SELECTION_COLOUR;
+  for (const handle of HANDLES) {
+    const { x, y } = handlePoint(box, handle);
+    const left = edges.x(x) - Math.floor(side / 2);
+    const top = edges.y(y) - Math.floor(side / 2);
+    context.fillRect(left, top, side, side);
+    context.strokeRect(left, top, side, side);
+  }
+}
+
 const WHOLE_PANEL: Area = { x1: 0, y1: 0, x2: PANEL_WIDTH - 1, y2: PANEL_HEIGHT - 1 };
 
 function drawPixelView(
@@ -250,6 +270,7 @@ function drawPixelView(
     context.strokeStyle = SELECTION_COLOUR;
     strokeArea(context, edges, marks.selection);
   }
+  if (marks.handles) drawHandles(context, edges, marks.handles, ratio);
 }
 
 /**
@@ -263,11 +284,14 @@ export function PixelView({
   view,
   outline,
   selection,
+  handles,
 }: {
   readonly face: RenderResult;
   readonly view: Viewport;
   readonly outline: Area | null;
   readonly selection: Area | null;
+  /** The box to draw resize handles on, if any. */
+  readonly handles: Area | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const mask = useViewer((s) => s.view.mask);
@@ -281,8 +305,14 @@ export function PixelView({
 
   useLayoutEffect(() => {
     if (canvas.current)
-      drawPixelView(canvas.current, image, view, { shades, activeArea, outline, selection });
-  }, [image, view, shades, activeArea, outline, selection]);
+      drawPixelView(canvas.current, image, view, {
+        shades,
+        activeArea,
+        outline,
+        selection,
+        handles,
+      });
+  }, [image, view, shades, activeArea, outline, selection, handles]);
 
   return (
     <canvas

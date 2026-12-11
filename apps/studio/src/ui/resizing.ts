@@ -8,6 +8,7 @@
 import { errorMessage } from '@fit3/format';
 import type { Area } from '@fit3/render';
 
+import { sameProject } from '@/lib/edit';
 import { addAssets, folderReader } from '@/lib/folder';
 import { boxSize } from '@/lib/layers';
 import { pngFile } from '@/lib/png';
@@ -132,7 +133,7 @@ export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void
   const rename = (path: string) => renames.get(path) ?? path;
   let resized = false;
   viewer.getState().edit((revision) => {
-    if (revision.project !== project) return revision;
+    if (!sameProject(revision.project, project)) return revision;
     resized = true;
     const elements = trial.revision.project[list].map((element, index) =>
       indices.includes(index) ? renamedPictures(element, rename) : element

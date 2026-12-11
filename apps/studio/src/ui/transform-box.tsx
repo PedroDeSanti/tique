@@ -1,9 +1,11 @@
 import { PANEL_WIDTH } from '@fit3/format';
 import type { Area } from '@fit3/render';
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 
 import { boxSize } from '@/lib/layers';
-import { draggedBox, HANDLES, selectionBox, type Handle } from '@/lib/resize';
+import { draggedBox, handlePoint, HANDLES, selectionBox, type Handle } from '@/lib/resize';
+import type { Viewport } from '@/lib/viewport';
+import { PANEL_ORIGIN } from '@/lib/device';
 
 import {
   cancelTransform,
@@ -17,9 +19,6 @@ import { useCoarsePointer, usePhoneLayout } from './use-media-query';
 import { useViewer, viewer } from './viewer';
 
 type Boxes = readonly (Area | null)[];
-
-/** A handle's visible side on the screen, in CSS pixels at any zoom. */
-const HANDLE_SIZE = 8;
 
 /** The side a handle takes the pointer in, in CSS pixels: past a fingertip's 44 on a touch screen. */
 const HIT_SIZE = { mouse: 14, touch: 48 } as const;
@@ -46,20 +45,6 @@ const NAMES: Readonly<Record<Handle, string>> = {
   w: 'left',
 };
 
-/** A handle's place along one axis of a box: its start, its end, or the middle. */
-function axis(start: number, end: number, before: boolean, after: boolean) {
-  if (before) return start;
-  return after ? end + 1 : (start + end + 1) / 2;
-}
-
-/** Where `handle` sits on `box`, in panel pixels: a corner, or the middle of an edge. */
-function handlePoint(box: Area, handle: Handle) {
-  return {
-    left: axis(box.x1, box.x2, handle.includes('w'), handle.includes('e')),
-    top: axis(box.y1, box.y2, handle.includes('n'), handle.includes('s')),
-  };
-}
-
 interface Gesture {
   readonly handle: Handle;
   readonly base: Area;
@@ -67,55 +52,30 @@ interface Gesture {
   readonly clientY: number;
 }
 
-const percent = (after: number, before: number) => `${Math.round((after / before) * 100)}%`;
-
-/** W and H in pixels and against the size before, and X and Y. */
-function Readout({
-  from,
-  to,
-  scale,
-}: {
-  readonly from: Area;
-  readonly to: Area;
-  readonly scale: number;
-}) {
-  const before = boxSize(from);
-  const after = boxSize(to);
-  return (
-    <div
-      aria-label="Transform"
-      className="absolute origin-top-left rounded-md bg-popover/90 px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-popover-foreground tabular-nums shadow"
-      style={{ left: to.x1, top: to.y2 + 1 + 14 / scale, transform: `scale(${1 / scale})` }}
-    >
-      W {after.width} px {percent(after.width, before.width)} · H {after.height} px{' '}
-      {percent(after.height, before.height)} · X {to.x1} · Y {to.y1}
-    </div>
-  );
-}
-
 const isTyping = (event: Event) =>
   event.target instanceof Element && event.target.closest('input, textarea') !== null;
 
+const toggleSize = () => {
+  const { view, setView } = viewer.getState();
+  setView({ sizeShown: !view.sizeShown });
+};
+
 /**
- * The keys of the selection box: Ctrl or Cmd with T shows the readout, or hides it; during a drag,
+ * The keys of the selection box: Ctrl or Cmd with T shows its size, or hides it; during a drag,
  * Enter commits it at once and Esc cancels it. They change nothing when there is nothing to change.
  */
-function useTransformKeys(
-  boxes: Boxes,
-  gesture: { current: Gesture | undefined },
-  toggleReadout: () => void
-) {
-  const latest = useRef({ boxes, toggleReadout });
+function useTransformKeys(boxes: Boxes, gesture: { current: Gesture | undefined }) {
+  const latest = useRef(boxes);
   useEffect(() => {
-    latest.current = { boxes, toggleReadout };
+    latest.current = boxes;
   });
   useEffect(() => {
     const keyAction = (event: KeyboardEvent) => {
       const command = event.ctrlKey || event.metaKey;
       if (command && event.key.toLowerCase() === 't' && canResizeIn(viewer.getState()))
-        return latest.current.toggleReadout;
+        return toggleSize;
       if (!gesture.current) return undefined;
-      if (event.key === 'Enter') return () => void commitTransform(latest.current.boxes);
+      if (event.key === 'Enter') return () => void commitTransform(latest.current);
       return event.key === 'Escape' ? cancelTransform : undefined;
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -132,7 +92,8 @@ function useTransformKeys(
 }
 
 /**
- * The selected element's or group's box with eight handles, as in Figma or Canva: dragging one
+ * The selected element's or group's box with eight handles, as in Figma or Canva (the pixel view
+ * draws them; these take the pointer): dragging one
  * resizes the selection and commits one edit on release. A corner scales both axes, keeping the
  * aspect ratio unless Shift is held, an edge one axis, and Alt scales from the centre. The band
  * cannot rotate, so there is no rotation. On a touch screen the handles take a fingertip, and a
@@ -149,7 +110,6 @@ export function TransformBox({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture>(undefined);
-  const [readoutShown, setReadoutShown] = useState(false);
   const selected = useViewer((s) => s.view.selected);
   const transform = useViewer((s) => s.view.transform);
   const resizable = useViewer(canResizeIn);
@@ -160,7 +120,7 @@ export function TransformBox({
     gesture.current = undefined;
     cancelTransform();
   });
-  useTransformKeys(boxes, gesture, () => setReadoutShown((shown) => !shown));
+  useTransformKeys(boxes, gesture);
   const from = selectionBox(boxes, selected);
   const box = transform?.to ?? from;
   if (!resizable || !box || !from) return null;
@@ -194,7 +154,6 @@ export function TransformBox({
     cancelTransform();
   };
   const hit = (touch ? HIT_SIZE.touch : HIT_SIZE.mouse) / scale;
-  const mark = HANDLE_SIZE / scale;
 
   return (
     <div ref={panel} className="pointer-events-none absolute" style={place}>
@@ -206,10 +165,10 @@ export function TransformBox({
             key={handle}
             aria-label={`Resize ${NAMES[handle]}`}
             data-no-pan
-            className="pointer-events-auto absolute grid touch-none place-items-center"
+            className="pointer-events-auto absolute touch-none"
             style={{
-              left: point.left - hit / 2,
-              top: point.top - hit / 2,
+              left: point.x - hit / 2,
+              top: point.y - hit / 2,
               width: hit,
               height: hit,
               cursor: CURSORS[handle],
@@ -218,17 +177,40 @@ export function TransformBox({
             onPointerMove={follow}
             onPointerUp={end}
             onPointerCancel={cancel}
-          >
-            <span
-              className="border-sky-400 bg-white"
-              style={{ width: mark, height: mark, borderWidth: 1 / scale }}
-            />
-          </button>
+          />
         );
       })}
-      {transform || readoutShown ? (
-        <Readout from={transform?.from ?? from} to={box} scale={scale} />
-      ) : null}
+    </div>
+  );
+}
+
+const percent = (after: number, before: number) => `${Math.round((after / before) * 100)}%`;
+
+/**
+ * The selection's size in pixels and against its size before the drag, and its place, under its
+ * box on the screen: while a handle is dragged, or always once Ctrl or Cmd with T shows it.
+ */
+export function SizeReadout({ boxes, view }: { readonly boxes: Boxes; readonly view: Viewport }) {
+  const selected = useViewer((s) => s.view.selected);
+  const transform = useViewer((s) => s.view.transform);
+  const sizeShown = useViewer((s) => s.view.sizeShown);
+  const resizable = useViewer(canResizeIn);
+  const from = transform?.from ?? selectionBox(boxes, selected);
+  const to = transform?.to ?? from;
+  if (!resizable || !from || !to || !(transform || sizeShown)) return null;
+  const before = boxSize(from);
+  const after = boxSize(to);
+  return (
+    <div
+      aria-label="Transform"
+      className="pointer-events-none absolute rounded-md bg-popover/90 px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-popover-foreground tabular-nums shadow"
+      style={{
+        left: view.x + (PANEL_ORIGIN.x + to.x1) * view.scale,
+        top: view.y + (PANEL_ORIGIN.y + to.y2 + 1) * view.scale + 14,
+      }}
+    >
+      W {after.width} px {percent(after.width, before.width)} · H {after.height} px{' '}
+      {percent(after.height, before.height)} · X {to.x1} · Y {to.y1}
     </div>
   );
 }

@@ -81,6 +81,8 @@ export interface View {
   readonly drag: Offset | undefined;
   /** The box the selected layers are being transformed to, before it is committed as an edit. */
   readonly transform: Resize | undefined;
+  /** Show the selection's size and place against the panel beside its box. */
+  readonly sizeShown: boolean;
   /** How resized pictures are resampled; by default sharp for what looks like pixel art. */
   readonly resampling: Resampling | undefined;
 }
@@ -203,6 +205,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       pixel: undefined,
       hoverLayer: undefined,
       resampling: undefined,
+      sizeShown: false,
       ...ALL_LAYERS_SHOWN,
       ...NOTHING_SELECTED,
     },
