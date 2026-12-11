@@ -47,6 +47,11 @@ reached, and the measurements of the day, are in the git history of this file.
   stock faces and on our own.
 - **The preview comes from the project when it has one.** Otherwise the CLI renders one with `@fit3/render`
   (with the local font pack when it has been extracted).
+- **Pictures are squeezed only losslessly, and only when a project adds an element.** The optimizer must draw the
+  very pixels the layers draw (`render` compared pixel for pixel, and the firmware emulator), so a face looks on the
+  band as in the editor; a lossy squeeze (quantising photos, dropping soft edges) would be a design choice for the
+  author, not the compiler. It skips the AOD, whose shape and formats are fixed, and never changes how many widgets or
+  images a style has.
 - **Picture memory over 800 KiB is a refusal**, lifted only by `allowBigMemory`: the proven ceiling is the vendor
   max (725,188 B), and the 3 MiB heap is shared with LVGL.
 - **Rules: conservative edges.** No endpoint's stroke may leave rows 0–401 unless it is a vendor Rule reused
@@ -56,12 +61,13 @@ reached, and the measurements of the day, are in the git history of this file.
 
 - **Ported, not regenerated.** `projects/phosphor-status` (201) and `projects/phosphor-linhas` (202) hold the
   outputs of the old `faces/phosphor/render.mjs` plus the composed background, AOD digits and shipped preview. `bun fit3
-  build` reproduces `design/dl/PHOSPHOR-{bitmap,linhas}.bin` byte for byte; the tests pin their SHA-256.
+  build --no-optimize` reproduces `design/dl/PHOSPHOR-{bitmap,linhas}.bin` byte for byte (they shipped before the
+  lossless picture squeeze); the tests pin their SHA-256.
 - **The other PHOSPHOR builds are decompiled.** `projects/phosphor-v3-{a,b,c}`, `phosphor-bloco-{1..5}` and the
   STATUS command-line candidates `phosphor-cmd{1,2,3,4,6}` were decompiled from their `.bin` and rebased on stock
   00069 (no Samsung skeleton is committed). Indexed8 patches that a PNG cannot carry exactly (more than 255 colours
   before quantisation) are stored as their art with `matte`, or as the exact pre-quantisation pixels. Each rebuilds
-  its reference byte for byte; the tests pin the SHA-256. `faces/` was deleted after the port; git history keeps the
+  its reference byte for byte without the squeeze; the tests pin the SHA-256. `faces/` was deleted after the port; git history keeps the
   scripts (last at 6a6cc74).
 
 ## The studio (apps/studio)

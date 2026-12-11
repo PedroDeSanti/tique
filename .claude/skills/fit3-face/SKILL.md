@@ -80,6 +80,14 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   background, stored once as `rgb565`. So stacking photos under the time costs one panel (~201 KiB), not one per photo.
   face.json keeps every layer; the editor shows them all. Pictures between changing widgets merge only with the
   pictures next to them, and two see-through pictures over one another above a changing widget stay apart.
+- Then every picture is squeezed without changing a pixel the band draws (`bun fit3 build --no-optimize` skips it):
+  each raster takes the smallest of `rgb565`, `rgb565a` and `indexed8` that draws it exactly (`indexed8` for up to
+  256 colours with hard edges: dot or pixel digits, flat backgrounds); see-through margins are trimmed, all frames of
+  a digit, sprite or animation by the same box, moving the element; and what every frame of an animation or a
+  time/date digit shares moves into the background, so a full-panel GIF where little moves costs the moving part.
+  Not squeezed: the AOD, hands and other rotated or tiled pictures, centred or right-aligned pictures, anything
+  another element aligns against, and photos or glowing art (too many colours, soft edges everywhere). So design
+  for it: hard-edged art in few colours, and moving parts of a GIF kept small, cost far less than their size.
 - A `digit` needs one picture per value of its source: hour tens 3 (0–2), minute tens 6 (0–5), units 10.
 - A reused element keeps its picture count; to change the count, drop `reuse` (the element is appended instead).
 - Stock 69's four time digits share one set of pictures: give `w01`–`w04` the same files (`time/0.png` …), or drop
