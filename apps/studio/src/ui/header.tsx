@@ -1,4 +1,4 @@
-import { aod, pictureMemory, PICTURE_MEMORY_WARN_BYTES, styles, type Face } from '@fit3/format';
+import { aod, parse, pictureMemory, PICTURE_MEMORY_WARN_BYTES, styles } from '@fit3/format';
 import type { RenderResult } from '@fit3/render';
 
 import type { FaceSource } from '@/lib/viewer-store';
@@ -22,8 +22,12 @@ function sourceKind(source: FaceSource): string {
 
 const KIB = 1024;
 
-/** The picture memory the band holds while `face` shows, against the most it safely holds. */
-function memoryOf(face: Face): string {
+/**
+ * The picture memory the band holds while the face compiled to `bytes` shows, against the most it
+ * safely holds: pictures cut to the panel, as the band gets them, not whole as the editor draws them.
+ */
+function memoryOf(bytes: Uint8Array): string {
+  const face = parse(bytes);
   const used = Math.max(0, ...[aod(face), ...styles(face)].map((s) => (s ? pictureMemory(s) : 0)));
   return `${Math.round(used / KIB)} KiB of ${PICTURE_MEMORY_WARN_BYTES / KIB}`;
 }
@@ -65,7 +69,7 @@ export function TitleIsland({ className }: { readonly className?: string }) {
             {busy
               ? 'Opening…'
               : loaded
-                ? `${sourceKind(loaded.source)} · ${memoryOf(loaded.face)}`
+                ? `${sourceKind(loaded.source)} · ${memoryOf(loaded.bytes)}`
                 : 'Galaxy Fit3 face editor'}
           </span>
         </div>
