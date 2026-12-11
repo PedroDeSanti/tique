@@ -5,7 +5,6 @@ import { styles } from '@fit3/format';
 
 import {
   moved,
-  movedFace,
   removed,
   sameProject,
   withPicture,
@@ -53,7 +52,7 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
       x2: (was?.x2 ?? 0) + 3,
       y2: (was?.y2 ?? 0) - 2,
     });
-    expect(movedFace(before.face, 'style', [999], { dx: 1, dy: 1 })).toBe(before.face);
+    expect(moved(before, 'style', [999], { dx: 1, dy: 1 })).toBe(before);
   });
 
   test('moves several elements as one revision', async () => {

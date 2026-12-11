@@ -66,7 +66,7 @@ function rewidgeted(
 }
 
 /** `face` with the widgets at `indices` of `list`'s style moved by `offset`. */
-export function movedFace(
+function movedFace(
   face: Face,
   list: ElementList,
   indices: readonly number[],
@@ -79,6 +79,13 @@ export function movedFace(
   );
 }
 
+/** Those of `indices` whose elements have a place to move. */
+const movableIn = (elements: readonly Element[], indices: readonly number[]) =>
+  indices.filter((index) => {
+    const element = elements[index];
+    return element !== undefined && isPlaced(element);
+  });
+
 /**
  * `revision` with the elements at `indices` of `list` moved by `offset`, in the project and face,
  * as one revision.
@@ -90,10 +97,7 @@ export function moved(
   offset: Offset
 ): Revision {
   const elements = revision.project[list];
-  const movable = indices.filter((index) => {
-    const element = elements[index];
-    return element !== undefined && isPlaced(element);
-  });
+  const movable = movableIn(elements, indices);
   if (movable.length === 0) return revision;
   return {
     project: {
