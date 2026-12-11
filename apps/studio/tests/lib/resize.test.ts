@@ -3,7 +3,9 @@ import { render, type Area } from '@fit3/render';
 import type { RuleElement, TextElement } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
+import { DOT_COLOURS, dotDigitStyle, dotLook, LARGE } from '@/lib/dot-digits';
 import { withFont, type Revision } from '@/lib/edit';
+import { ready, tryEntry } from '@/lib/gallery';
 import { decodePng, encodePng } from '@/lib/png';
 import { loadProject, tryRevision, type ReadFile } from '@/lib/project';
 import { resampled } from '@/lib/resample';
@@ -13,12 +15,14 @@ import {
   nearestFont,
   scaledBox,
   scaledElement,
+  selectionBox,
   sizedBox,
   tryResize,
   type Resize,
 } from '@/lib/resize';
 import { transformedPixels } from '@/lib/transform-preview';
 import type { BoundFont } from '@/lib/text-styles';
+import { styleAsGroup, withAdded } from '@/lib/widget-style';
 
 import { corpusFace, nodeReader, PHOSPHOR } from '../support';
 
@@ -371,5 +375,72 @@ describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
     const changed = withFont(revision, 'style', 5, { selector: 0, size: 24 });
     expect(changed.project.style[5]).toMatchObject({ font: { selector: 0, size: 24 } });
     expect(changed.faceBehind).toBe(true);
+  });
+});
+
+const dotTimeIn = (colourName: string) => {
+  const colour = DOT_COLOURS.find(({ name }) => name === colourName);
+  if (!colour) throw new Error(`no dot colour ${colourName}`);
+  return ready(dotDigitStyle(dotLook(LARGE, colour)));
+};
+
+/** PHOSPHOR STATUS with the large phosphor dot time added as a group, then shrunk to 190 × 52. */
+async function shrunkDotTime() {
+  const { revision } = await phosphor();
+  const { style, trial } = await tryEntry(dotTimeIn('phosphor'), 'time', revision);
+  if (!style || !trial.ok) throw new Error('the dot time could not be added');
+  const group = styleAsGroup(style, revision.project.style, 'time', (path) => path);
+  const withDots = withAdded(trial.base, group, trial.face);
+  const indices = group.map((_, i) => revision.project.style.length + i);
+  const boxes = render(withDots.face).boxes;
+  const from = selectionBox(boxes, indices);
+  if (!from) throw new Error('the dot time draws nothing');
+  const shrunk = await tryResize(withDots, {
+    list: 'style',
+    indices,
+    boxes,
+    resize: { from, to: sizedBox(from, 190, 52) },
+    resampling: 'auto',
+    read: withWritten(nodeReader(PHOSPHOR), style.pictures),
+    fetchStock: stock,
+  });
+  if (!shrunk.ok) throw new Error(shrunk.problems.join('\n'));
+  return { ...shrunk, indices, from };
+}
+
+/** The lengths of the runs of lit pixels along `line`. */
+const runsOf = (line: readonly boolean[]) =>
+  line
+    .map((on) => (on ? '1' : '0'))
+    .join('')
+    .split('0')
+    .filter(Boolean)
+    .map((run) => run.length);
+
+/** The lengths of the lit runs along every row and every column of `picture`. */
+function litRuns(picture: RgbaImage): Set<number> {
+  const lit = (x: number, y: number) => (picture.data[(y * picture.width + x) * 4 + 3] ?? 0) > 0;
+  const xs = Array.from({ length: picture.width }, (_, x) => x);
+  const ys = Array.from({ length: picture.height }, (_, y) => y);
+  const rows = ys.map((y) => xs.map((x) => lit(x, y)));
+  const columns = xs.map((x) => ys.map((y) => lit(x, y)));
+  return new Set([...rows, ...columns].flatMap(runsOf));
+}
+
+describe.skipIf(!corpusFace(69))('resizing a time drawn in the dot font', () => {
+  test('draws it again on the widest grid that fits, every dot the same size', async () => {
+    const { revision, pictures, indices, from } = await shrunkDotTime();
+    const drawn = selectionBox(render(revision.face).boxes, indices);
+    expect(drawn).toEqual(sizedBox(from, 174, 48));
+    expect(pictures.size).toBe(10);
+    for (const picture of pictures.values()) expect([...litRuns(picture)]).toEqual([6]);
+  });
+
+  test('keeps its box when it is recoloured after', async () => {
+    const { revision, indices } = await shrunkDotTime();
+    const box = selectionBox(render(revision.face).boxes, indices);
+    const { trial } = await tryEntry(dotTimeIn('amber'), 'time', revision, indices);
+    if (!trial.ok) throw new Error(trial.problems.join('\n'));
+    expect(selectionBox(render(trial.face).boxes, trial.added)).toEqual(box);
   });
 });

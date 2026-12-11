@@ -1,32 +1,44 @@
 /**
  * Resizing elements: one element, or a group whose members scale with their places inside the
- * group's box. Pictures are resampled into new files, every frame by the same factors; text snaps
- * to the nearest font the skeleton binds; a progress line scales its length and thickness. A resize
+ * group's box. Pictures are resampled into new files, every frame by the same factors, but a time
+ * drawn in the dot font is drawn again in dots that fit; text snaps to the nearest font the
+ * skeleton binds; a progress line scales its length and thickness. A resize
  * is tried as `bun fit3 build` would compile it, so the band's limits refuse it before anything is
  * written.
  *
  * @module
  */
 
-import { aod, errorMessage, styles, type Face, type RgbaImage } from '@fit3/format';
+import { aod, errorMessage, styles, type Face, type RgbaImage, type Widget } from '@fit3/format';
 import {
   MAX_PNG,
   originalsOf,
   picturesOf,
+  sourceId,
   withPicturesOf,
   type Element,
   type TextElement,
 } from '@fit3/project';
-import type { Area } from '@fit3/render';
+import { render, type Area } from '@fit3/render';
 
-import { isPlaced, type ElementList, type Offset, type Revision } from './edit.ts';
+import { dotDigitStyle, dotLookOfTime, fittedDotLook, type DotLook } from './dot-digits.ts';
+import {
+  hasSource,
+  isPlaced,
+  movedElement,
+  type ElementList,
+  type Offset,
+  type Revision,
+} from './edit.ts';
 import { groupOf, soleIndex } from './groups.ts';
 import { boxAround, boxSize } from './layers.ts';
 import { stemOf } from './names.ts';
 import { decodePng } from './png.ts';
 import { tryRevision, type FetchStock, type ReadFile } from './project.ts';
 import { fitsIn, looksLikePixelArt, resampled, type Resampling, type Scale } from './resample.ts';
+import type { AddableTrial } from './style-trial.ts';
 import { boundFonts, type BoundFont } from './text-styles.ts';
+import { movedStyle, type WidgetStyle } from './widget-style.ts';
 
 /** A resize handle of the selection box, by compass point. */
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -323,8 +335,102 @@ function scaledPaths(
   });
 }
 
-const tooBigProblem = ({ path, picture }: ScaledPicture) =>
+const tooBigProblem = ([path, picture]: readonly [string, RgbaImage]) =>
   `${path} would be ${picture.width}×${picture.height}, larger than the ${MAX_PNG.width}×${MAX_PNG.height} panel`;
+
+/** An element resized with the selection: where it is in its list, and where it is drawn. */
+interface Member {
+  readonly index: number;
+  readonly element: Element;
+  readonly placement: Placement;
+}
+
+/** `element`, at `index`, compiled to `widget` and drawn in `box`, as a member of a resize. */
+function memberAt(
+  index: number,
+  element: Element,
+  widget: Widget | undefined,
+  box: Area | null | undefined
+): Member[] {
+  if (!isPlaced(element)) return [];
+  const alignCode = widget && 'alignCode' in widget ? widget.alignCode : 0;
+  return [{ index, element, placement: { box: box ?? pointAt(element), alignCode } }];
+}
+
+/** The members resized, by index, and the new pictures they show, by path. */
+interface Resized {
+  readonly elements: ReadonlyMap<number, Element>;
+  readonly pictures: ReadonlyMap<string, RgbaImage>;
+}
+
+const sameSource = (a: Element, b: Element) =>
+  hasSource(a) && hasSource(b) && sourceId(a.source) === sourceId(b.source);
+
+/** The time digits of `members` drawn again in `look`'s dots, on the widest grid that fits in `to`. */
+function redrawnDots(members: readonly Member[], look: DotLook, to: Area): Resized {
+  const fitted = dotDigitStyle(fittedDotLook(look, boxSize(to)));
+  const [first] = fitted.elements;
+  const corner = first && isPlaced(first) ? first : { x: to.x1, y: to.y1 };
+  const drawn = movedStyle(fitted, { dx: to.x1 - corner.x, dy: to.y1 - corner.y }).elements;
+  const elements = members.map(({ index, element }): [number, Element] => {
+    const digit = drawn.find((other) => sameSource(other, element));
+    if (!digit || !isPlaced(digit) || !isPlaced(element)) return [index, element];
+    const moved = movedElement(element, { dx: digit.x - element.x, dy: digit.y - element.y });
+    return [index, withPicturesOf(moved, picturesOf(digit))];
+  });
+  return { elements: new Map(elements), pictures: fitted.pictures };
+}
+
+/**
+ * `members` resized by `resize`, their pictures resampled from `decoded`; a time drawn in the dot
+ * font is drawn again instead, so its dots stay even at any size.
+ */
+function resizedMembers(
+  members: readonly Member[],
+  decoded: ReadonlyMap<string, RgbaImage>,
+  resize: Resize,
+  resampling: Resampling,
+  fonts: readonly BoundFont[]
+): Resized {
+  const look = dotLookOfTime(members.map(({ element }) => element));
+  if (look) return redrawnDots(members, look, resize.to);
+  const scale = scaleOf(resize);
+  const made = new Map<string, ScaledPicture>();
+  const elements = new Map(
+    members.map(({ index, element, placement }) => {
+      const placed = scaledElement(element, placement, resize, fonts);
+      if (picturesOf(element).length === 0) return [index, placed];
+      const shown = scaledPaths(element, decoded, scale, resampling, made);
+      return [index, withPicturesOf(placed, shown, originalsOf(element))];
+    })
+  );
+  const pictures = new Map([...made.values()].map(({ path, picture }) => [path, picture]));
+  return { elements, pictures };
+}
+
+/**
+ * `style`, compiled onto the face of `trial`, resized by `resize` into a style of its own: its
+ * elements show only the pictures it holds, the resampled or redrawn ones where their size changed.
+ */
+export function resizedStyle(style: WidgetStyle, trial: AddableTrial, resize: Resize): WidgetStyle {
+  const widgets = styles(trial.face)[0]?.widgets ?? [];
+  const { boxes } = render(trial.face);
+  const members = trial.added.flatMap((at, i) => {
+    const element = style.elements[i];
+    return element ? memberAt(i, element, widgets[at], boxes[at]) : [];
+  });
+  const resized = resizedMembers(members, style.pictures, resize, 'auto', boundFonts(trial.face));
+  const elements = style.elements.map((element, i) => {
+    const shown = resized.elements.get(i) ?? element;
+    return withPicturesOf(shown, picturesOf(shown));
+  });
+  const all = new Map([...style.pictures, ...resized.pictures]);
+  const pictures = elements.flatMap(picturesOf).flatMap((path): [string, RgbaImage][] => {
+    const picture = all.get(path);
+    return picture ? [[path, picture]] : [];
+  });
+  return { ...style, elements, pictures: new Map(pictures) };
+}
 
 /**
  * `revision` with the elements at `indices` of `list` resized by `resize`, compiled as the folder
@@ -334,14 +440,9 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
   const { list, resize, read } = request;
   const elements = revision.project[list];
   const widgets = styleOf(revision.face, list)?.widgets ?? [];
-  const fonts = boundFonts(revision.face);
   const members = request.indices.flatMap((index) => {
     const element = elements[index];
-    if (!element || !isPlaced(element)) return [];
-    const box = request.boxes[index] ?? pointAt(element);
-    const widget = widgets[index];
-    const alignCode = widget && 'alignCode' in widget ? widget.alignCode : 0;
-    return [{ index, element, placement: { box, alignCode } }];
+    return element ? memberAt(index, element, widgets[index], request.boxes[index]) : [];
   });
   try {
     const paths = members.flatMap(({ element }) => [
@@ -349,25 +450,21 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
       ...picturesOf(element).slice(0, 1),
     ]);
     const decoded = await decodedPictures([...new Set(paths)], read);
-    const scale = scaleOf(resize);
-    const made = new Map<string, ScaledPicture>();
-    const resized = new Map(
-      members.map(({ index, element, placement }) => {
-        const placed = scaledElement(element, placement, resize, fonts);
-        if (picturesOf(element).length === 0) return [index, placed];
-        const shown = scaledPaths(element, decoded, scale, request.resampling, made);
-        return [index, withPicturesOf(placed, shown, originalsOf(element))];
-      })
+    const resized = resizedMembers(
+      members,
+      decoded,
+      resize,
+      request.resampling,
+      boundFonts(revision.face)
     );
-    const oversized = [...made.values()].filter(({ picture }) => !fitsIn(picture, MAX_PNG));
+    const oversized = [...resized.pictures].filter(([, picture]) => !fitsIn(picture, MAX_PNG));
     if (oversized.length > 0) return { ok: false, problems: oversized.map(tooBigProblem) };
     const project = {
       ...revision.project,
-      [list]: elements.map((element, index) => resized.get(index) ?? element),
+      [list]: elements.map((element, index) => resized.elements.get(index) ?? element),
     };
-    const pictures = new Map([...made.values()].map(({ path, picture }) => [path, picture]));
-    const trial = await tryRevision(read, request.fetchStock, project, pictures);
-    return trial.ok ? { ...trial, pictures } : trial;
+    const trial = await tryRevision(read, request.fetchStock, project, resized.pictures);
+    return trial.ok ? { ...trial, pictures: resized.pictures } : trial;
   } catch (e) {
     return { ok: false, problems: [errorMessage(e)] };
   }

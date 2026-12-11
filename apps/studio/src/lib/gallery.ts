@@ -11,12 +11,13 @@ import { errorMessage, type Face } from '@fit3/format';
 import { render, type Area } from '@fit3/render';
 
 import { DOT_LOOKS, dotDigitStyle } from './dot-digits.ts';
-import { removed, type Offset, type Revision } from './edit.ts';
+import { removed, type Revision } from './edit.ts';
 import { boxAround } from './layers.ts';
 import { placementOffset } from './placement.ts';
+import { resizedStyle } from './resize.ts';
 import { STOCK_DIGIT_FACES, stockDigitStyle } from './stock-digits.ts';
 import { fetchStock } from './stock.ts';
-import { tryStyle, type Trial } from './style-trial.ts';
+import { tryStyle, type AddableTrial, type Trial } from './style-trial.ts';
 import { progressStyles, textStyles } from './text-styles.ts';
 import { movedStyle, type Proof, type WidgetKind, type WidgetStyle } from './widget-style.ts';
 
@@ -69,32 +70,26 @@ export interface TriedEntry {
   readonly trial: Trial;
 }
 
-/** The style moved by what `offsetFor` makes of where it is drawn, compiled onto `revision`. */
+/**
+ * The style placed by what `placing` makes of it, where it is drawn and the trial that drew it,
+ * compiled onto `revision`.
+ */
 function placed(
   revision: Revision,
   style: WidgetStyle,
-  offsetFor: (drawn: Area) => Offset
+  placing: (drawn: Area, centred: AddableTrial) => WidgetStyle
 ): TriedEntry {
   const centred = tryStyle(revision, style);
   if (!centred.ok) return { style, trial: centred };
   const drawn = boxAround(render(centred.face).boxes.filter((_, i) => centred.added.includes(i)));
   if (!drawn) return { style, trial: centred };
-  const moved = movedStyle(style, offsetFor(drawn));
+  const moved = placing(drawn, centred);
   return { style: moved, trial: tryStyle(revision, moved) };
-}
-
-const centreOf = (box: Area) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 });
-
-/** How far to move what is drawn in `drawn` so it is centred where `box` is. */
-function centringOver(box: Area, drawn: Area): Offset {
-  const target = centreOf(box);
-  const centre = centreOf(drawn);
-  return { dx: Math.round(target.x - centre.x), dy: Math.round(target.y - centre.y) };
 }
 
 /**
  * `entry` of `widget`'s gallery loaded and compiled onto the face of `revision`: in its place, or
- * instead of the layers at `replacing`, centred where they are drawn.
+ * instead of the layers at `replacing`, resized into the box they are drawn in.
  */
 export async function tryEntry(
   entry: GalleryEntry,
@@ -110,9 +105,11 @@ export async function tryEntry(
         : undefined;
     if (!replaced)
       return placed(revision, style, (drawn) =>
-        placementOffset(widget, drawn, takenAreas(revision.face))
+        movedStyle(style, placementOffset(widget, drawn, takenAreas(revision.face)))
       );
-    return placed(removed(revision, replacing), style, (drawn) => centringOver(replaced, drawn));
+    return placed(removed(revision, replacing), style, (drawn, centred) =>
+      resizedStyle(style, centred, { from: drawn, to: replaced })
+    );
   } catch (e) {
     return { style: undefined, trial: { ok: false, problems: [errorMessage(e)] } };
   }

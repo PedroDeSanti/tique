@@ -7,10 +7,11 @@
  */
 
 import type { RgbaImage } from '@fit3/format';
-import { OPAQUE, type DigitElement, type Rgb } from '@fit3/project';
+import { OPAQUE, picturesOf, type DigitElement, type Element, type Rgb } from '@fit3/project';
 
 import { slugOf } from './names.ts';
-import { centringOffset, TIME_DIGITS, type WidgetStyle } from './widget-style.ts';
+import type { Size } from './viewport.ts';
+import { centringOffset, isTimeDigits, TIME_DIGITS, type WidgetStyle } from './widget-style.ts';
 
 const GLYPH_WIDTH = 5;
 const DIGIT_GAP = 1;
@@ -95,9 +96,25 @@ export function dotLookOf(path: string): { size: DotSize; colour: DotColour } | 
   );
 }
 
+/**
+ * The dot font look the time `digits` are drawn in, when every one of their pictures comes from the
+ * same look; `undefined` for any other digits.
+ */
+export function dotLookOfTime(digits: readonly Element[]): DotLook | undefined {
+  if (!isTimeDigits(digits)) return undefined;
+  const looks = digits.flatMap(picturesOf).map(dotLookOf);
+  const [first] = looks;
+  const sameLook = looks.every(
+    (look) => look?.size === first?.size && look?.colour === first?.colour
+  );
+  return first && sameLook ? dotLook(first.size, first.colour) : undefined;
+}
+
 const BYTES_PER_PIXEL = 4;
 
-const gridSide = (dots: number, { cell, block }: DotLook) => (dots - 1) * cell + block;
+type DotGrid = Pick<DotLook, 'cell' | 'block'>;
+
+const gridSide = (dots: number, { cell, block }: DotGrid) => (dots - 1) * cell + block;
 
 function glyphPicture(rows: readonly string[], look: DotLook): RgbaImage {
   const width = gridSide(GLYPH_WIDTH, look);
@@ -121,6 +138,28 @@ const DIGITS_PER_PAIR = 2;
 const columnOf = (digit: number) =>
   Math.floor(digit / DIGITS_PER_PAIR) * PAIR_STEP + (digit % DIGITS_PER_PAIR) * DIGIT_STEP;
 const TIME_COLUMNS = columnOf(TIME_DIGITS.length - 1) + GLYPH_WIDTH;
+const GLYPH_HEIGHT = DIGIT_GLYPHS[0].length;
+
+/** The dot of `look` on a grid of `cell`: as much of the cell as in `look`, with a gap left over. */
+const gridOf = (look: DotLook, cell: number): DotGrid => ({
+  cell,
+  block: Math.max(1, Math.min(cell - 1, Math.round((cell * look.block) / look.cell))),
+});
+
+const timeFitsIn = (grid: DotGrid, { width, height }: Size) =>
+  gridSide(TIME_COLUMNS, grid) <= width && gridSide(GLYPH_HEIGHT, grid) <= height;
+
+/**
+ * `look` on the widest grid whose time fits in `size`, so every dot is the same whole number of
+ * pixels at any size; the finest grid, one pixel a dot, when nothing fits. A grid other than
+ * `look`'s is named after its cell, which keeps the look's name in front for {@link dotLookOf}.
+ */
+export function fittedDotLook(look: DotLook, size: Size): DotLook {
+  let cell = 1;
+  while (timeFitsIn(gridOf(look, cell + 1), size)) cell++;
+  if (cell === look.cell) return look;
+  return { ...look, ...gridOf(look, cell), name: `${look.name}, ${cell} px` };
+}
 
 /** The time in the dot font's `look`, centred on the panel. */
 export function dotDigitStyle(look: DotLook): WidgetStyle {
@@ -131,7 +170,7 @@ export function dotDigitStyle(look: DotLook): WidgetStyle {
   }));
   const files = glyphs.map(({ file }) => file);
   const width = gridSide(TIME_COLUMNS, look);
-  const height = gridSide(DIGIT_GLYPHS[0].length, look);
+  const height = gridSide(GLYPH_HEIGHT, look);
   const { dx, dy } = centringOffset({ x: 0, y: 0, width, height });
   const elements = TIME_DIGITS.map(({ source, id, frames }, i): DigitElement => ({
     kind: 'digit',
