@@ -139,7 +139,7 @@
         "time/2.png"
       ],
       "format": "rgb565a",
-      "notes": "No leading zero: frame 0 is one see-through pixel, smaller than the other frames."
+      "notes": "No leading zero: frame 0 is a 1x1 see-through picture. The compiler grows it to the other frames' size, since the band sizes a picture widget by the frame it shows first."
     },
     {
       "kind": "sprite",
@@ -157,7 +157,7 @@
         "weekday/6.png"
       ],
       "format": "indexed8",
-      "notes": "Halo at alpha 90 in the palette: partial palette alpha, untested on the band."
+      "notes": "Halo at alpha 90 and four squares at alpha 255, 170, 85 and 35, all in the palette: on the band the squares must fade, not look alike."
     },
     {
       "kind": "sprite",

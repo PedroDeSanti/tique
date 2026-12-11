@@ -72,6 +72,9 @@ const CRT_SHADES: readonly Rgb[] = [
 
 const OPAQUE = 255;
 const HALO_ALPHA = 90;
+/** Squares at falling coverage beside the weekday: on the band they must fade, not look alike. */
+const SWATCH_ALPHAS = [255, 170, 85, 35];
+const SWATCH = { size: 16, gap: 6, margin: 12 };
 
 /** Each lit glyph dot becomes a `block`-sized square placed on a `cell`-sized grid. */
 type DotGrid = { cell: number; block: number };
@@ -157,11 +160,24 @@ function bitmapText(text: string, grid: DotGrid, colorAt: (y: number) => Rgb) {
   return image;
 }
 
-/** `text` with a one-pixel see-through halo around every dot: the partial-alpha palette probe. */
+/**
+ * `text` with a one-pixel see-through halo around every dot, then the coverage swatches: the
+ * partial-alpha palette probe.
+ */
 function haloText(text: string, grid: DotGrid) {
   const { width, height } = textSize(text, grid);
-  const image = blank(width + 2, height + 2);
+  const swatchesLeft = width + 2 + SWATCH.margin;
+  const image = blank(
+    swatchesLeft + SWATCH_ALPHAS.length * (SWATCH.size + SWATCH.gap) - SWATCH.gap,
+    height + 2
+  );
   drawText(image, text, 1, 1, grid, solid(PHOSPHOR));
+  SWATCH_ALPHAS.forEach((alpha, k) => {
+    const left = swatchesLeft + k * (SWATCH.size + SWATCH.gap);
+    const top = Math.floor((image.height - SWATCH.size) / 2);
+    for (let y = top; y < top + SWATCH.size; y++)
+      for (let x = left; x < left + SWATCH.size; x++) paint(image, x, y, PHOSPHOR, alpha);
+  });
   for (let y = 0; y < image.height; y++)
     for (let x = 0; x < image.width; x++) {
       if (isPainted(image, x, y)) continue;
