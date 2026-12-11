@@ -8,10 +8,11 @@ const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 4: 2, 6: 4 };
 
 /**
- * Largest PNG accepted: four panels wide and tall, room to zoom into part of a photo, which the
- * compiler cuts to the panel. It bounds a zlib bomb and what an editor holds in memory.
+ * Largest PNG accepted: 4096 pixels each way, 64 MiB as RGBA. The compiler cuts every picture to
+ * the panel, so a picture zoomed far into costs the band nothing more; this only bounds a zlib bomb
+ * and what an editor holds in memory.
  */
-export const MAX_PNG = { width: 1024, height: 1608 };
+export const MAX_PNG = { width: 4096, height: 4096 };
 
 /** A PNG's header and its compressed pixel data, before inflating. */
 export interface PngChunks {

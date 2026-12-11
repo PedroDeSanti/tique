@@ -71,7 +71,7 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
 ## 4. What the band allows
 
 - Positions are panel pixels: x 0–255, y 0–401, the origin at the top left. Later elements draw on top.
-- A picture may be bigger than the panel or hang off its edges (up to 1024 × 1608): the compiler cuts it to the part
+- A picture may be bigger than the panel or hang off its edges (up to 4096 × 4096): the compiler cuts it to the part
   the panel shows, and only that part counts toward picture memory. The asset stays whole, so moving it later shows
   more. Every frame of a digit, sprite or animation is cut by the same rows and columns; a centred or right-aligned
   image must fit the panel. An element wholly off the panel builds with a warning.

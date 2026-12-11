@@ -352,7 +352,7 @@ describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
     expect(digits.map((digit) => digit && 'x' in digit && digit.x)).toEqual([0, 30, 70, 100]);
   });
 
-  test('grows a picture past the panel, and refuses one past four panels', async () => {
+  test('grows a picture past the panel and past four panels, and refuses one past 4096', async () => {
     const { revision, boxes } = await phosphor();
     const from = boxes[0] ?? { x1: 0, y1: 0, x2: 0, y2: 0 };
     const resizedTo = (to: Area) =>
@@ -368,9 +368,12 @@ describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
     const past = await resizedTo({ ...from, x2: from.x2 + 10 });
     if (!past.ok) throw new Error(past.problems.join('\n'));
     expect(past.revision.project.style[0]).toMatchObject({ image: 'bg-266x402.png' });
-    expect(await resizedTo({ ...from, x2: from.x1 + 1100 })).toEqual({
+    const wide = await resizedTo({ ...from, x2: from.x1 + 1256 });
+    if (!wide.ok) throw new Error(wide.problems.join('\n'));
+    expect(wide.revision.project.style[0]).toMatchObject({ image: 'bg-1257x402.png' });
+    expect(await resizedTo({ ...from, x2: from.x1 + 4096 })).toEqual({
       ok: false,
-      problems: ['bg-1101x402.png would be 1101×402, larger than the 1024×1608 a picture can be'],
+      problems: ['bg-4097x402.png would be 4097×402, larger than the 4096×4096 a picture can be'],
     });
   });
 

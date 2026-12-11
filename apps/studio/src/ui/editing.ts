@@ -4,8 +4,8 @@
  * @module
  */
 
-import { errorMessage, type RgbaImage } from '@fit3/format';
-import { MAX_PNG, picturesOf, type Project } from '@fit3/project';
+import { errorMessage, PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
+import { picturesOf, type Project } from '@fit3/project';
 
 import {
   isPlaced,
@@ -124,11 +124,12 @@ export function setSelectedSource(source: number): void {
 
 const sizeOf = ({ width, height }: Size) => `${width}×${height}`;
 
+/** The size an added picture is shrunk to fit: four panels each way, room to zoom into part of it. */
+const ADDED_PICTURE_FIT: Size = { width: 4 * PANEL_WIDTH, height: 4 * PANEL_HEIGHT };
+
 const scalingNotice = ({ name, scaled }: FittedPicture) =>
   scaled
-    ? [
-        `${name} was ${sizeOf(scaled.from)}; scaled to ${sizeOf(scaled.to)}, the largest a picture can be`,
-      ]
+    ? [`${name} was ${sizeOf(scaled.from)}; scaled to ${sizeOf(scaled.to)} to fit four panels`]
     : [];
 
 const byFileName = (a: File, b: File) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -157,9 +158,9 @@ async function addIfItCompiles(
   const { loaded, commitTrial } = viewer.getState();
   if (loaded?.source.kind !== 'project' || !loaded.project) return;
   const base: Revision = { project: loaded.project, face: loaded.face };
-  const fitted = await Promise.all(files.map((file) => fittedPicture(file, MAX_PNG))).catch(
-    (e: unknown) => errorMessage(e)
-  );
+  const fitted = await Promise.all(
+    files.map((file) => fittedPicture(file, ADDED_PICTURE_FIT))
+  ).catch((e: unknown) => errorMessage(e));
   if (typeof fitted === 'string') {
     refuseAdding(files, [fitted]);
     return;

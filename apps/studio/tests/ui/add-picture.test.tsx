@@ -95,9 +95,7 @@ describe('adding pictures to a new face', () => {
     await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(2);
     await expect
       .element(screen.getByRole('status'))
-      .toHaveTextContent(
-        'maze.png was 2048×2048; scaled to 1024×1024, the largest a picture can be'
-      );
+      .toHaveTextContent('maze.png was 2048×2048; scaled to 1024×1024 to fit four panels');
     expect(await assetSize('maze.png')).toBe('1024×1024');
     await screen.getByRole('button', { name: 'Dismiss' }).click();
     await expect.element(screen.getByRole('status')).not.toBeInTheDocument();

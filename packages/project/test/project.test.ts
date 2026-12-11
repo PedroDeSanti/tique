@@ -563,8 +563,8 @@ describe('PNG decoder', () => {
   it('rejects truncated pixel data', () => {
     expect(() => decodePng(png(4, 4, new Uint8Array(10)))).toThrow(/needs 68/);
   });
-  it('rejects images larger than four panels', () => {
-    expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 1024×1608/);
+  it('rejects images larger than 4096 a side', () => {
+    expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 4096×4096/);
   });
   it('rejects a truncated chunk and a non-PNG', () => {
     expect(() => decodePng(ok.subarray(0, ok.length - 20))).toThrow(/truncated PNG/);
