@@ -37,13 +37,63 @@ export interface DotLook {
   readonly color: Rgb;
 }
 
+/** How big a dot font is drawn: `block`-sized dots on a `cell`-sized grid. */
+export interface DotSize {
+  readonly name: string;
+  readonly cell: number;
+  readonly block: number;
+}
+
+export interface DotColour {
+  readonly name: string;
+  readonly color: Rgb;
+}
+
+export const LARGE: DotSize = { name: 'large', cell: 10, block: 8 };
+const SMALL: DotSize = { name: 'small', cell: 7, block: 6 };
+
+const WHITE: DotColour = { name: 'white', color: [255, 255, 255] };
+const PHOSPHOR: DotColour = { name: 'phosphor', color: [51, 255, 102] };
+const AMBER: DotColour = { name: 'amber', color: [255, 176, 0] };
+const ICE: DotColour = { name: 'ice', color: [140, 200, 255] };
+
+/** The colours a dot font comes in: the gallery's four, and a few more to recolour it with. */
+export const DOT_COLOURS: readonly DotColour[] = [
+  WHITE,
+  PHOSPHOR,
+  AMBER,
+  ICE,
+  { name: 'red', color: [255, 72, 72] },
+  { name: 'magenta', color: [255, 96, 208] },
+];
+
+/** The dot font in `size` and `colour`, named after both. */
+export const dotLook = (size: DotSize, colour: DotColour): DotLook => ({
+  name: `Dots, ${size.name}, ${colour.name}`,
+  cell: size.cell,
+  block: size.block,
+  color: colour.color,
+});
+
 /** The looks the gallery offers: two scales, each in two colours. */
 export const DOT_LOOKS: readonly DotLook[] = [
-  { name: 'Dots, large, white', cell: 10, block: 8, color: [255, 255, 255] },
-  { name: 'Dots, large, phosphor', cell: 10, block: 8, color: [51, 255, 102] },
-  { name: 'Dots, small, amber', cell: 7, block: 6, color: [255, 176, 0] },
-  { name: 'Dots, small, ice', cell: 7, block: 6, color: [140, 200, 255] },
+  dotLook(LARGE, WHITE),
+  dotLook(LARGE, PHOSPHOR),
+  dotLook(SMALL, AMBER),
+  dotLook(SMALL, ICE),
 ];
+
+/**
+ * The size and colour of the dot font picture `path` was drawn in, read from its file name, which
+ * {@link dotDigitStyle} makes from the look's name; `undefined` for any other picture.
+ */
+export function dotLookOf(path: string): { size: DotSize; colour: DotColour } | undefined {
+  const looks = [LARGE, SMALL].flatMap((size) => DOT_COLOURS.map((colour) => ({ size, colour })));
+  const name = path.split('/').at(-1) ?? path;
+  return looks.find(({ size, colour }) =>
+    name.startsWith(`${slugOf(dotLook(size, colour).name)}-`)
+  );
+}
 
 const BYTES_PER_PIXEL = 4;
 

@@ -11,7 +11,7 @@ import { errorMessage, type Face } from '@fit3/format';
 import { render, type Area } from '@fit3/render';
 
 import { DOT_LOOKS, dotDigitStyle } from './dot-digits.ts';
-import type { Revision } from './edit.ts';
+import { removed, type Offset, type Revision } from './edit.ts';
 import { boxAround } from './layers.ts';
 import { placementOffset } from './placement.ts';
 import { STOCK_DIGIT_FACES, stockDigitStyle } from './stock-digits.ts';
@@ -27,7 +27,8 @@ export interface GalleryEntry {
   readonly load: () => Promise<WidgetStyle>;
 }
 
-const ready = (style: WidgetStyle): GalleryEntry => ({
+/** `style` as a gallery entry, ready without fetching anything. */
+export const ready = (style: WidgetStyle): GalleryEntry => ({
   name: style.name,
   proof: style.proof,
   load: () => Promise.resolve(style),
@@ -68,24 +69,50 @@ export interface TriedEntry {
   readonly trial: Trial;
 }
 
-function placed(widget: WidgetKind, revision: Revision, style: WidgetStyle): TriedEntry {
+/** The style moved by what `offsetFor` makes of where it is drawn, compiled onto `revision`. */
+function placed(
+  revision: Revision,
+  style: WidgetStyle,
+  offsetFor: (drawn: Area) => Offset
+): TriedEntry {
   const centred = tryStyle(revision, style);
   if (!centred.ok) return { style, trial: centred };
   const drawn = boxAround(render(centred.face).boxes.filter((_, i) => centred.added.includes(i)));
   if (!drawn) return { style, trial: centred };
-  const offset = placementOffset(widget, drawn, takenAreas(revision.face));
-  const moved = movedStyle(style, offset);
+  const moved = movedStyle(style, offsetFor(drawn));
   return { style: moved, trial: tryStyle(revision, moved) };
 }
 
-/** `entry` of `widget`'s gallery loaded and compiled onto the face of `revision`, in its place. */
+const centreOf = (box: Area) => ({ x: (box.x1 + box.x2) / 2, y: (box.y1 + box.y2) / 2 });
+
+/** How far to move what is drawn in `drawn` so it is centred where `box` is. */
+function centringOver(box: Area, drawn: Area): Offset {
+  const target = centreOf(box);
+  const centre = centreOf(drawn);
+  return { dx: Math.round(target.x - centre.x), dy: Math.round(target.y - centre.y) };
+}
+
+/**
+ * `entry` of `widget`'s gallery loaded and compiled onto the face of `revision`: in its place, or
+ * instead of the layers at `replacing`, centred where they are drawn.
+ */
 export async function tryEntry(
   entry: GalleryEntry,
   widget: WidgetKind,
-  revision: Revision
+  revision: Revision,
+  replacing: readonly number[] = []
 ): Promise<TriedEntry> {
   try {
-    return placed(widget, revision, await entry.load());
+    const style = await entry.load();
+    const replaced =
+      replacing.length > 0
+        ? boxAround(render(revision.face).boxes.filter((_, i) => replacing.includes(i)))
+        : undefined;
+    if (!replaced)
+      return placed(revision, style, (drawn) =>
+        placementOffset(widget, drawn, takenAreas(revision.face))
+      );
+    return placed(removed(revision, replacing), style, (drawn) => centringOver(replaced, drawn));
   } catch (e) {
     return { style: undefined, trial: { ok: false, problems: [errorMessage(e)] } };
   }

@@ -5,7 +5,7 @@
  */
 
 import { aod, errorMessage } from '@fit3/format';
-import { MAX_PNG, picturesOf } from '@fit3/project';
+import { MAX_PNG, picturesOf, type Project } from '@fit3/project';
 
 import {
   isPlaced,
@@ -19,7 +19,9 @@ import {
   type Offset,
   type Revision,
 } from '@/lib/edit';
+import { dotDigitStyle, dotLook, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { folderReader } from '@/lib/folder';
+import { ready, tryEntry } from '@/lib/gallery';
 import { groupMembers, grouped, soleIndex, ungrouped } from '@/lib/groups';
 import { claimName } from '@/lib/names';
 import { fittedPicture, type FittedPicture } from '@/lib/png';
@@ -188,14 +190,16 @@ export async function addPicture(file: File): Promise<void> {
 }
 
 /**
- * Adds `style` on top of the shown style as one new group named after `widget`, as one edit, with
- * the face `trial` compiled it onto, and selects the group so it can be dragged at once. Gives back
- * why not, without changing the project, when the face is no longer the one the trial was made on.
+ * Adds `style` on top of the style `trial` compiled it onto as one new group named after `widget`,
+ * as one edit, and selects the group so it can be dragged at once. The edit replaces the project
+ * `from`, the one on screen when the trial was made; when the face is no longer that one, gives
+ * back why not, without changing the project.
  */
 export async function addStyle(
   widget: WidgetKind,
   style: WidgetStyle,
-  trial: AddableTrial
+  trial: AddableTrial,
+  from: Project = trial.base.project
 ): Promise<readonly string[]> {
   if (!canAddOrRemoveIn(viewer.getState()))
     return ['styles are added to the style of a project folder, not to its AOD'];
@@ -205,10 +209,27 @@ export async function addStyle(
   return viewer
     .getState()
     .commitTrial(
-      project,
+      from,
       style.pictures,
       (rename) =>
         withAdded(trial.base, styleAsGroup(style, project.style, group, rename), trial.face),
       { select: style.elements.map((_, i) => first + i) }
     );
+}
+
+/**
+ * Draws the selected time group in the dot font of `size` and `colour`, in its place, as one edit;
+ * gives back why not.
+ */
+export async function recolourSelected(
+  size: DotSize,
+  colour: DotColour
+): Promise<readonly string[]> {
+  const { loaded, view } = viewer.getState();
+  if (!loaded?.project) return [];
+  const revision = { project: loaded.project, face: loaded.face, faceBehind: loaded.faceBehind };
+  const look = ready(dotDigitStyle(dotLook(size, colour)));
+  const { style, trial } = await tryEntry(look, 'time', revision, view.selected);
+  if (!style || !trial.ok) return trial.ok ? [] : trial.problems;
+  return addStyle('time', style, trial, revision.project);
 }

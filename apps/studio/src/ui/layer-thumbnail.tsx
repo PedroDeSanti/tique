@@ -11,13 +11,18 @@ function fittedScale(thumbnail: Thumbnail, side: number): number {
   return fit >= 1 ? Math.floor(fit) : fit;
 }
 
-/** A layer drawn alone on black, pixel for pixel, scaled to fit a square of `side` CSS pixels. */
+/**
+ * A layer drawn alone on black, pixel for pixel, scaled to fit a square of `side` CSS pixels with
+ * `padding` around it.
+ */
 export function LayerThumbnail({
   thumbnail,
   side = THUMBNAIL_SIDE_PX,
+  padding = 0,
 }: {
   readonly thumbnail: Thumbnail | null;
   readonly side?: number;
+  readonly padding?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -27,7 +32,7 @@ export function LayerThumbnail({
       ctx.putImageData(new ImageData(thumbnail.rgba, thumbnail.width, thumbnail.height), 0, 0);
   }, [thumbnail]);
 
-  const scale = thumbnail ? fittedScale(thumbnail, side) : 1;
+  const scale = thumbnail ? fittedScale(thumbnail, side - 2 * padding) : 1;
   return (
     <span
       className="grid flex-none place-items-center overflow-hidden rounded-[8px] bg-black ring-1 ring-white/10"

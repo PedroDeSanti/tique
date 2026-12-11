@@ -7,9 +7,9 @@
  */
 
 import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
-import { picturesOf, withPicturesOf, type Element } from '@fit3/project';
+import { picturesOf, sourceId, withPicturesOf, type Element } from '@fit3/project';
 
-import { movedElement, type Offset, type Revision } from './edit.ts';
+import { hasSource, movedElement, type Offset, type Revision } from './edit.ts';
 import { claimName } from './names.ts';
 
 /** What the gallery can add to a face. */
@@ -55,6 +55,13 @@ export const TIME_DIGITS = [
   { source: DataSource.MinuteTens, id: 'minute tens', frames: 6 },
   { source: DataSource.MinuteUnits, id: 'minute units', frames: 10 },
 ] as const;
+
+/** Whether `elements` are the four digits of the time, as the gallery's time styles draw it. */
+export const isTimeDigits = (elements: readonly Element[]) =>
+  elements.length === TIME_DIGITS.length &&
+  TIME_DIGITS.every(({ source }) =>
+    elements.some((element) => hasSource(element) && sourceId(element.source) === source)
+  );
 
 /** `style` with every element moved by `offset`. */
 export const movedStyle = (style: WidgetStyle, offset: Offset): WidgetStyle => ({

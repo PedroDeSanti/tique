@@ -4,25 +4,29 @@ import type { Area } from '@fit3/render';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
+import { DOT_COLOURS, dotLookOf, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { groupOf, soleIndex } from '@/lib/groups';
+import { isTimeDigits } from '@/lib/widget-style';
 
-import { AddMenu } from './add-menu';
 import { BackgroundFill } from './background-fill';
 import {
   canAddOrRemoveIn,
   listShownIn,
   moveSelected,
+  recolourSelected,
   removeSelected,
   replaceSelectedPictures,
   setSelectedSource,
 } from './editing';
-import { ArrowClockwise, ArrowCounterClockwise, ImageSquare, Trash } from './icons';
+import { ArrowClockwise, ArrowCounterClockwise, Clock, ImageSquare, Trash } from './icons';
 import { IslandButton, PanelHeading } from './island';
 import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
+import { Toggle } from './primitives/toggle';
 import { ResizeFields } from './resize-fields';
+import { StyleGallery } from './style-gallery';
 import { useViewer, viewer } from './viewer';
 
 /** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
@@ -102,7 +106,6 @@ function HeadingButtons() {
   const canRedo = useViewer((s) => s.history.future.length > 0);
   return (
     <span className="flex gap-0.5">
-      <AddMenu className={SMALL_BUTTON} />
       <IslandButton
         aria-label="Undo"
         className={SMALL_BUTTON}
@@ -216,15 +219,82 @@ function ElementFields({ element }: { readonly element: Element }) {
   );
 }
 
+/** The swatches that draw the selected dot-font time in another colour, in its place. */
+function DotColourField({ size, colour }: { readonly size: DotSize; readonly colour: DotColour }) {
+  const recolour = async (to: DotColour) => {
+    const problems = await recolourSelected(size, to);
+    const { fail, request } = viewer.getState();
+    if (problems.length > 0) fail(request, problems);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
+      <div className="flex gap-1">
+        {DOT_COLOURS.map((swatch) => (
+          <Toggle
+            key={swatch.name}
+            aria-label={swatch.name}
+            size="sm"
+            variant="outline"
+            className="h-7 min-w-7 px-0 max-md:h-11 max-md:min-w-11"
+            pressed={swatch.name === colour.name}
+            onPressedChange={() => {
+              if (swatch.name !== colour.name) void recolour(swatch);
+            }}
+          >
+            <span
+              className="size-3.5 rounded-full ring-1 ring-white/20"
+              style={{ backgroundColor: `rgb(${swatch.color.join(' ')})` }}
+            />
+          </Toggle>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** For the time: a button that redraws its digits in another gallery style, and their dot colour. */
+function TimeStyleFields({ digits }: { readonly digits: readonly Element[] }) {
+  const selected = useViewer((s) => s.view.selected);
+  const [restyling, setRestyling] = useState(false);
+  const [first] = digits.flatMap(picturesOf);
+  const look = first === undefined ? undefined : dotLookOf(first);
+  return (
+    <div className="grid gap-2 px-3 pb-3">
+      <IslandButton
+        variant="outline"
+        className="h-8 max-md:h-10"
+        onClick={() => setRestyling(true)}
+      >
+        <Clock />
+        Change style…
+      </IslandButton>
+      {look ? <DotColourField size={look.size} colour={look.colour} /> : null}
+      <StyleGallery
+        widget={restyling ? 'time' : undefined}
+        replacing={selected}
+        onClose={() => setRestyling(false)}
+      />
+    </div>
+  );
+}
+
 /** What the inspector says of several selected layers: their group's name, and how many they are. */
 function SelectionSummary({ indices }: { readonly indices: readonly number[] }) {
   const list = useViewer(listShownIn);
+  const canRestyle = useViewer(canAddOrRemoveIn);
   const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
   const group = groupOf(elements, indices);
+  const members = indices.flatMap((index) => elements[index] ?? []);
   return (
-    <p className="px-3 pb-3 text-[12px] text-muted-foreground">
-      {group ?? 'Selection'} · {indices.length} layers, moved together.
-    </p>
+    <>
+      <p className="px-3 pb-3 text-[12px] text-muted-foreground">
+        {group ?? 'Selection'} · {indices.length} layers, moved together.
+      </p>
+      {canRestyle && group !== undefined && isTimeDigits(members) ? (
+        <TimeStyleFields digits={members} />
+      ) : null}
+    </>
   );
 }
 

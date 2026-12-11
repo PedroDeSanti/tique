@@ -4,7 +4,7 @@ import { loadProject as loadNode } from '@fit3/project/node';
 import { compile } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
-import { DOT_LOOKS, dotDigitStyle } from '@/lib/dot-digits';
+import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
 import { STOCK_DIGIT_FACES, stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
 import { layerThumbnail } from '@/lib/thumbnails';
@@ -246,5 +246,19 @@ describe('styleAsGroup', () => {
       'time minute units',
     ]);
     expect(added[0]?.kind === 'digit' && added[0].images[0]).toBe('renamed.png');
+  });
+});
+
+describe('dotLookOf', () => {
+  test('reads the size and colour back from every dot font picture', () => {
+    for (const colour of DOT_COLOURS) {
+      for (const file of dotDigitStyle(dotLook(LARGE, colour)).pictures.keys()) {
+        expect(dotLookOf(`assets/${file}`)).toEqual({ size: LARGE, colour });
+      }
+    }
+  });
+
+  test('knows nothing of other pictures', () => {
+    expect(dotLookOf('assets/hour-0.png')).toBeUndefined();
   });
 });
