@@ -19,7 +19,7 @@ import {
   type Offset,
 } from '@/lib/edit';
 import { addAssets } from '@/lib/folder';
-import { groupMembers, grouped, ungrouped } from '@/lib/groups';
+import { groupMembers, grouped, soleIndex, ungrouped } from '@/lib/groups';
 import type { ViewerState } from '@/lib/viewer-store';
 
 import { viewer } from './viewer';
@@ -45,8 +45,7 @@ export const isStill = ({ dx, dy }: Offset) => dx === 0 && dy === 0;
 
 /** The layers a click on the layer at `index` of the shown style selects: its whole group. */
 export function groupAround(index: number): readonly number[] {
-  const elements = viewer.getState().loaded?.project?.[listShown()];
-  return elements ? groupMembers(elements, index) : [index];
+  return groupMembers(viewer.getState().loaded?.project?.[listShown()] ?? [], index);
 }
 
 function selection(): { list: ElementList; indices: readonly number[] } {
@@ -55,8 +54,8 @@ function selection(): { list: ElementList; indices: readonly number[] } {
 
 function soleSelection(): { list: ElementList; index: number } | undefined {
   const { list, indices } = selection();
-  const [index] = indices;
-  return index !== undefined && indices.length === 1 ? { list, index } : undefined;
+  const index = soleIndex(indices);
+  return index === undefined ? undefined : { list, index };
 }
 
 /** Moves the selected elements by `offset`, as one edit. */

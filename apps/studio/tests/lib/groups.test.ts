@@ -1,4 +1,4 @@
-import type { Element, Project } from '@fit3/project';
+import { runsOf, type Element, type Project } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
 import type { Revision } from '@/lib/edit';
@@ -8,8 +8,8 @@ import {
   groupMembers,
   groupOf,
   grouped,
-  runsOf,
-  span,
+  sameLayers,
+  soleIndex,
   ungrouped,
 } from '@/lib/groups';
 
@@ -53,7 +53,7 @@ describe('layer groups', () => {
   test('a member brings its whole group, a layer of no group only itself', () => {
     expect(groupMembers(STYLE, 2)).toEqual([1, 2]);
     expect(groupMembers(STYLE, 3)).toEqual([3]);
-    expect(groupMembers(STYLE, 99)).toEqual([]);
+    expect(groupMembers(STYLE, 99)).toEqual([99]);
     expect(groupOf(STYLE, [2, 1])).toBe('time');
     expect(groupOf(STYLE, [1])).toBeUndefined();
   });
@@ -79,14 +79,24 @@ describe('layer groups', () => {
   test('ungroups a whole group only', () => {
     const before = revisionOf(STYLE);
     expect(groupsIn(ungrouped(before, 'style', [1, 2]))).toEqual(Array(5).fill(undefined));
-    expect(ungrouped(before, 'style', [1])).toBe(before);
+    expect(groupsIn(ungrouped(before, 'style', [2]))).toEqual(Array(5).fill(undefined));
+    expect(ungrouped(before, 'style', [2, 3])).toBe(before);
+    expect(ungrouped(before, 'style', [3])).toBe(before);
     expect(JSON.stringify(ungrouped(before, 'style', [1, 2]).project)).not.toContain('"group"');
   });
 
-  test('a Shift-click stretches the selection from its anchor to the farthest layer clicked', () => {
-    expect(span(3, 1)).toEqual([3, 2, 1]);
-    expect(extendedTo([3], [0])).toEqual([3, 2, 1, 0]);
-    expect(extendedTo([3, 2], [5, 6])).toEqual([3, 4, 5, 6]);
-    expect(extendedTo([], [4])).toEqual([4]);
+  test('a Shift-click stretches the selection over both, to whole groups at each end', () => {
+    const style = [...STYLE, image('x', 'more'), image('y', 'more')];
+    expect(extendedTo(style, [5, 6], [3])).toEqual([3, 4, 5, 6]);
+    expect(extendedTo(style, [4], [2])).toEqual([1, 2, 3, 4]);
+    expect(extendedTo(style, [0], [5])).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(extendedTo(style, [], [4])).toEqual([4]);
+  });
+
+  test('names a sole selected layer and compares selections in any order', () => {
+    expect(soleIndex([3])).toBe(3);
+    expect(soleIndex([3, 4])).toBeUndefined();
+    expect(sameLayers([2, 1], [1, 2])).toBe(true);
+    expect(sameLayers([1], [1, 2])).toBe(false);
   });
 });

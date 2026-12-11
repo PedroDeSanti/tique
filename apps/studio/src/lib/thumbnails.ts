@@ -8,6 +8,8 @@
 import { PANEL_HEIGHT, PANEL_WIDTH, type Face } from '@fit3/format';
 import { render, type Area, type FontPack } from '@fit3/render';
 
+import { boxAround } from './layers.ts';
+
 /** An RGBA crop of the panel, laid out like `ImageData.data`. */
 export interface Thumbnail {
   readonly width: number;
@@ -48,27 +50,37 @@ export function cropToBox(rgba: Uint8ClampedArray, box: Area): Thumbnail | null 
   return { width, height, rgba: crop };
 }
 
-function renderAlone(face: Face, aod: boolean, fonts: FontPack | undefined, index: number) {
-  const alone = render(face, { aod, ...(fonts ? { fonts } : {}), visible: (i) => i === index });
-  const box = alone.boxes[index];
+function renderAlone(
+  face: Face,
+  aod: boolean,
+  fonts: FontPack | undefined,
+  indices: readonly number[]
+) {
+  const alone = render(face, {
+    aod,
+    ...(fonts ? { fonts } : {}),
+    visible: (i) => indices.includes(i),
+  });
+  const box = boxAround(indices.map((index) => alone.boxes[index] ?? null));
   return box ? cropToBox(alone.rgba, box) : null;
 }
 
 /**
- * The layer at `index` of the shown style drawn alone at the default preview and the first
- * animation frame, cropped to its box; `null` when it has no box on the panel.
+ * The layers at `indices` of the shown style (one layer, or a group's members) drawn alone at the
+ * default preview and the first animation frame, cropped to the box around them; `null` when they
+ * have no box on the panel.
  */
 export function layerThumbnail(
   face: Face,
   aod: boolean,
   fonts: FontPack | undefined,
-  index: number
+  indices: readonly number[]
 ): Thumbnail | null {
   const byFonts = cache.get(face) ?? new WeakMap();
   cache.set(face, byFonts);
   const thumbnails = byFonts.get(fonts ?? NO_FONT_PACK) ?? new Map<string, Thumbnail | null>();
   byFonts.set(fonts ?? NO_FONT_PACK, thumbnails);
-  const key = `${aod ? 'aod' : 'style'} ${index}`;
-  if (!thumbnails.has(key)) thumbnails.set(key, renderAlone(face, aod, fonts, index));
+  const key = `${aod ? 'aod' : 'style'} ${indices.join(',')}`;
+  if (!thumbnails.has(key)) thumbnails.set(key, renderAlone(face, aod, fonts, indices));
   return thumbnails.get(key) ?? null;
 }

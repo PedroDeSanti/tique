@@ -51,7 +51,9 @@ describe('layer groups', () => {
     const folder = await openPhosphor('phosphor-groups', withTimeGroup);
     const layers = screen.getByRole('list', { name: 'Layers' });
     const hourTens = layers.getByRole('button', { name: /^1 hour_tens/ });
-    await expect.element(layers.getByRole('button', { name: /^time 4 layers/ })).toBeVisible();
+    const timeRow = layers.getByRole('button', { name: /^time 4 layers/ });
+    await expect.element(timeRow).toBeVisible();
+    await expect.element(timeRow.getByTestId('layer-thumbnail')).toBeVisible();
     await expect.element(hourTens).not.toBeInTheDocument();
 
     await screen.getByRole('button', { name: 'Open time' }).click();
@@ -75,6 +77,11 @@ describe('layer groups', () => {
 
     await userEvent.dblClick(panel, { position: middleOf(2) });
     await expect.poll(() => viewer.getState().view.selected).toEqual([2]);
+
+    await userEvent.keyboard('{Control>}{Shift>}g{/Shift}{/Control}');
+    await expect
+      .poll(async () => (await savedProject(folder)).style.some((e) => e.group))
+      .toBe(false);
   });
 
   test('groups the selected layers with Ctrl+G and ungroups them with Ctrl+Shift+G', async () => {

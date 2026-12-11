@@ -5,38 +5,22 @@
  * @module
  */
 
-import type { Element } from '@fit3/project';
+import { runsOf, type Element } from '@fit3/project';
 
 import type { ElementList, Revision } from './edit.ts';
 
-/** Consecutive items in one group, or an item of no group on its own: one row of the layers. */
-export interface Run<T> {
-  readonly group: string | undefined;
-  readonly items: readonly T[];
-}
-
-/** `items` in runs, by the group `groupIn` puts each in. */
-export function runsOf<T>(items: readonly T[], groupIn: (item: T) => string | undefined): Run<T>[] {
-  const runs: { group: string | undefined; items: T[] }[] = [];
-  for (const item of items) {
-    const group = groupIn(item);
-    const last = runs.at(-1);
-    if (group !== undefined && last?.group === group) last.items.push(item);
-    else runs.push({ group, items: [item] });
-  }
-  return runs;
-}
-
-const groupsOf = (elements: readonly Element[]) => elements.map((element) => element.group);
-
 /** The layers that move with the element at `index`: its group's members, or itself alone. */
 export function groupMembers(elements: readonly Element[], index: number): readonly number[] {
-  const indices = [...elements.keys()];
-  const run = runsOf(indices, (i) => elements[i]?.group).find((r) => r.items.includes(index));
-  return run?.items ?? [];
+  const runs = runsOf([...elements.keys()], (i) => elements[i]?.group);
+  return runs.find((run) => run.group !== undefined && run.items.includes(index))?.items ?? [index];
 }
 
-const sameLayers = (a: readonly number[], b: readonly number[]) =>
+/** The one layer of `indices`, when it holds exactly one. */
+export const soleIndex = (indices: readonly number[]): number | undefined =>
+  indices.length === 1 ? indices[0] : undefined;
+
+/** Whether `a` and `b` hold the same layers, in any order. */
+export const sameLayers = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((index) => b.includes(index));
 
 /** The group whose members are exactly `indices`, if they are one. */
@@ -45,10 +29,8 @@ export function groupOf(
   indices: readonly number[]
 ): string | undefined {
   const [first] = indices;
-  const group = first === undefined ? undefined : elements[first]?.group;
-  return first !== undefined && sameLayers(groupMembers(elements, first), indices)
-    ? group
-    : undefined;
+  if (first === undefined || !sameLayers(groupMembers(elements, first), indices)) return undefined;
+  return elements[first]?.group;
 }
 
 /** Whether `indices` can become a group: two or more consecutive elements, none in a group yet. */
@@ -63,7 +45,7 @@ export function canGroup(elements: readonly Element[], indices: readonly number[
 }
 
 function freeGroupName(elements: readonly Element[]): string {
-  const taken = new Set(groupsOf(elements));
+  const taken = new Set(elements.map((element) => element.group));
   let n = 1;
   while (taken.has(`group ${n}`)) n++;
   return `group ${n}`;
@@ -88,32 +70,31 @@ export function grouped(revision: Revision, list: ElementList, indices: readonly
   return withGroup(revision, list, indices, freeGroupName(elements));
 }
 
-/** `revision` with the group whose members are `indices` of `list` undone, when they are one. */
+/**
+ * `revision` with the group of `indices` of `list` undone, when they all belong to one: the whole
+ * group, or members picked inside it.
+ */
 export function ungrouped(revision: Revision, list: ElementList, indices: readonly number[]) {
-  if (groupOf(revision.project[list], indices) === undefined) return revision;
-  return withGroup(revision, list, indices, undefined);
-}
-
-/** The layers from `anchor` to `index`, both included, starting at the anchor. */
-export function span(anchor: number, index: number): number[] {
-  const step = index >= anchor ? 1 : -1;
-  return Array.from({ length: Math.abs(index - anchor) + 1 }, (_, i) => anchor + i * step);
+  const elements = revision.project[list];
+  const [first] = indices;
+  const members = first === undefined ? [] : groupMembers(elements, first);
+  const inOneGroup =
+    groupOf(elements, members) !== undefined && indices.every((index) => members.includes(index));
+  return inOneGroup ? withGroup(revision, list, members, undefined) : revision;
 }
 
 /**
- * `selected` stretched as a Shift-click on the layers `indices` stretches it: from its first layer,
- * the anchor, to the farthest of them.
+ * `selected` stretched as a Shift-click on the layers `indices` stretches it: every layer from the
+ * lowest to the highest of both, widened at each end to whole groups.
  */
 export function extendedTo(
+  elements: readonly Element[],
   selected: readonly number[],
   indices: readonly number[]
 ): readonly number[] {
-  const anchor = selected[0] ?? indices[0];
-  if (anchor === undefined) return selected;
-  const distance = (index: number) => Math.abs(index - anchor);
-  const farthest = indices.reduce(
-    (far, index) => (distance(index) > distance(far) ? index : far),
-    anchor
-  );
-  return span(anchor, farthest);
+  const all = [...selected, ...indices];
+  if (all.length === 0) return selected;
+  const low = Math.min(...groupMembers(elements, Math.min(...all)));
+  const high = Math.max(...groupMembers(elements, Math.max(...all)));
+  return Array.from({ length: high - low + 1 }, (_, i) => low + i);
 }
