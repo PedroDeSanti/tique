@@ -8,7 +8,13 @@ import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from
 import { STOCK_DIGIT_FACES, stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
 import { layerThumbnail } from '@/lib/thumbnails';
-import { boundFonts, progressStyles, textStyles, weekdayDictionary } from '@/lib/text-styles';
+import {
+  boundFonts,
+  progressStyles,
+  textFonts,
+  textStyles,
+  weekdayDictionary,
+} from '@/lib/text-styles';
 import { freeGroupName, styleAsGroup, WIDGETS, type WidgetStyle } from '@/lib/widget-style';
 
 import { corpusFace, PHOSPHOR } from '../support';
@@ -144,6 +150,10 @@ describe('text and progress styles', () => {
     expect(boundFonts(face).map((f) => f.label)).toEqual([
       'MiSans 24',
       'MiSans 40',
+      'Roboto Medium 16',
+    ]);
+    expect(textFonts(face).map((f) => f.label)).toEqual([
+      ...[10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48].map((n) => `MiSans ${n}`),
       'Roboto Medium 16',
     ]);
     expect(weekdayDictionary(face)).toBe(0);

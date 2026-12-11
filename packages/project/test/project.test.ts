@@ -17,6 +17,7 @@ import {
   aod,
   decodeRaster,
   encodeRaster,
+  fontBindings,
   ImageFormat,
   keepStyles,
   parse,
@@ -221,6 +222,35 @@ describe('compile', () => {
     const p = clone(status.project);
     edit(p);
     expect(() => compile(p, status.assets, status.skeleton)).toThrow(message);
+  });
+
+  it('binds a MiSans size the skeleton lacks, loaded by every style, and round-trips', () => {
+    const p = clone(status.project);
+    Object.assign(p.style[5]!, { font: { selector: 0, size: 32 } });
+    const { bytes } = compile(p, status.assets, status.skeleton);
+    const face = parse(bytes);
+    expect([...fontBindings(face).values()].map((b) => `${b.selector}/${b.pixelSize}`)).toEqual([
+      '0/24',
+      '0/40',
+      '3/16',
+      '0/32',
+    ]);
+    expect([styles(face)[0]!.fontCount, aod(face)!.fontCount]).toEqual([4, 4]);
+    expect(validate(bytes).filter((i) => i.severity === 'error')).toEqual([]);
+    const back = roundTrip(bytes);
+    expect(back.same).toBe(true);
+    expect(back.project.style[5]).toMatchObject({ font: { selector: 0, size: 32 } });
+  });
+
+  it('refuses text in more fonts than a stock face binds', () => {
+    const p = clone(status.project);
+    Object.assign(p.style[5]!, { font: { selector: 0, size: 10 } });
+    Object.assign(p.style[6]!, { font: { selector: 0, size: 12 } });
+    const hr = p.style[6]!;
+    if (hr.kind !== 'text') throw new Error('not a text element');
+    const { reuse: _reused, ...appended } = hr;
+    p.style.push({ ...appended, id: 'more', font: { selector: 0, size: 18 } });
+    expect(() => compile(p, status.assets, status.skeleton)).toThrow(/at most 5/);
   });
 
   it('ignores layer groups: a grouped project compiles to the same bytes', () => {

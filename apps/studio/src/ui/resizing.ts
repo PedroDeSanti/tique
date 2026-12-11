@@ -10,6 +10,7 @@ import type { Area } from '@fit3/render';
 
 import { withFont, type Revision } from '@/lib/edit';
 import { folderReader } from '@/lib/folder';
+import { tryRevision } from '@/lib/project';
 import { boxSize } from '@/lib/layers';
 import type { Resampling } from '@/lib/resample';
 import { canResize, selectionBox, tryResize, type Resize, type TextFont } from '@/lib/resize';
@@ -125,11 +126,36 @@ export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void
   if (problems.length > 0) refuseResizing(names, problems);
 }
 
-export function setSelectedFont(font: TextFont): void {
-  const { view, edit } = viewer.getState();
-  const [index] = view.selected;
-  if (index !== undefined && view.selected.length === 1)
-    edit((revision) => withFont(revision, listShown(), index, font));
+/**
+ * Gives the selected text `font`, as one edit once it compiles; a font the band would refuse (more
+ * fonts than a face may bind) is reported in a plain notice instead, and nothing changes.
+ */
+export async function setSelectedFont(font: TextFont): Promise<void> {
+  const s = viewer.getState();
+  const { loaded } = s;
+  const project = loaded?.project;
+  const [index] = s.view.selected;
+  if (loaded?.source.kind !== 'project' || !project) return;
+  if (index === undefined || s.view.selected.length !== 1) return;
+  const list = listShown();
+  const name = project[list][index]?.id ?? 'the text';
+  const refuse = (problems: readonly string[]) =>
+    s.notify([`${name} keeps its font, the face is unchanged:`, ...problems]);
+  if (loaded.faceBehind) {
+    refuse([FACE_BEHIND]);
+    return;
+  }
+  const revision = withFont({ project, face: loaded.face }, list, index, font);
+  const trial = await tryRevision(
+    folderReader(loaded.source.handle),
+    fetchStock,
+    revision.project,
+    new Map()
+  );
+  const problems = trial.ok
+    ? await s.commitTrial(project, new Map(), () => trial.revision)
+    : trial.problems;
+  if (problems.length > 0) refuse(problems);
 }
 
 export const setResampling = (resampling: Resampling) => viewer.getState().setView({ resampling });

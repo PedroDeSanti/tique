@@ -14,7 +14,7 @@
  */
 
 import { DataSource, fontBindings, PANEL_HEIGHT, PANEL_WIDTH, type Face } from '@fit3/format';
-import type { RuleElement, TextElement } from '@fit3/project';
+import { fontName, MISANS_SIZES, type RuleElement, type TextElement } from '@fit3/project';
 
 import type { WidgetKind, WidgetStyle } from './widget-style.ts';
 
@@ -23,13 +23,6 @@ export interface BoundFont {
   readonly font: TextElement['font'];
   readonly label: string;
 }
-
-const FAMILIES: Readonly<Record<number, string>> = {
-  0: 'MiSans',
-  1: 'Roboto',
-  2: 'Roboto Bold',
-  3: 'Roboto Medium',
-};
 
 /**
  * The ROM fonts `face` binds, by selector and size; `binding` tells apart bindings that match, in
@@ -41,13 +34,27 @@ export function boundFonts(face: Face): BoundFont[] {
     const twins = bindings.filter(
       ([, other]) => other.selector === selector && other.pixelSize === pixelSize
     );
-    const family = FAMILIES[selector] ?? `Font ${selector}`;
     const hasTwin = twins.length > 1;
     return {
       font: { selector, size: pixelSize, ...(hasTwin ? { binding } : {}) },
-      label: `${family} ${pixelSize}${hasTwin ? ` (font_${binding})` : ''}`,
+      label: `${fontName(selector, pixelSize)}${hasTwin ? ` (font_${binding})` : ''}`,
     };
   });
+}
+
+/**
+ * The fonts a text on `face` can use: the ones it binds, then every MiSans size it does not, which
+ * the compiler binds when text asks for one (at most five bindings in all).
+ */
+export function textFonts(face: Face): BoundFont[] {
+  const bound = boundFonts(face);
+  const unbound = MISANS_SIZES.filter(
+    (size) => !bound.some(({ font }) => font.selector === 0 && font.size === size)
+  );
+  return [
+    ...bound,
+    ...unbound.map((size) => ({ font: { selector: 0, size }, label: fontName(0, size) })),
+  ].toSorted((a, b) => a.font.selector - b.font.selector || a.font.size - b.font.size);
 }
 
 const ENGLISH_TABLE = 'font_en.bin';

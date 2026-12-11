@@ -43,6 +43,7 @@ import {
   type Widget,
 } from '../../format/src/index.ts';
 import { flattenStills } from './flatten.ts';
+import { bindFonts, MISANS_SIZES } from './fonts.ts';
 import { optimizePictures } from './optimize.ts';
 import {
   parseColor,
@@ -148,7 +149,9 @@ export function compile(
     );
   const back = parse(bytes);
   if (!eq(serialize(back), bytes)) problems.push('round trip is not byte-identical');
-  problems.push(...structureDiff(back, parse(skeleton)));
+  const reference = parse(skeleton);
+  bindFonts(reference, project);
+  problems.push(...structureDiff(back, reference));
   if (problems.length) throw new CompileError(problems);
   const shown = options.uncut ? assembled(project, assets, skeleton, options, false).face : back;
   return { bytes, face: shown, warnings };
@@ -170,6 +173,7 @@ function assembled(
   const face = parse(skeleton);
   keepStyles(face, 1);
   setFaceId(face, project.faceId);
+  problems.push(...bindFonts(face, project));
   const bindings = fontBindings(face);
 
   const build = (list: 'style' | 'aod', style: StyleEntry) => {
@@ -510,7 +514,7 @@ function applyFields(
     const font = binding ?? matches[0]?.[0];
     if (font === undefined || !matches.some(([n]) => n === font))
       return problem(
-        `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')})`
+        `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can use MiSans, selector 0, at ${MISANS_SIZES.join(', ')} px)`
       );
     const [alignCode, alignTarget] = alignWords(e.align);
     Object.assign(w, {

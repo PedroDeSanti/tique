@@ -5,7 +5,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { boxSize } from '@/lib/layers';
 import { scaledLength, selectionBox, sizedBox, type TextFont } from '@/lib/resize';
 import type { Resampling } from '@/lib/resample';
-import { boundFonts } from '@/lib/text-styles';
+import { textFonts } from '@/lib/text-styles';
 
 import { listShownIn } from './editing';
 import { LinkSimple } from './icons';
@@ -69,7 +69,7 @@ const fontKey = ({ selector, size, binding }: TextFont) => `${selector}/${size}/
 /** The ROM font of the selected text, among those the face binds. */
 function FontField({ font }: { readonly font: TextFont }) {
   const face = useViewer((s) => s.loaded?.face);
-  const fonts = face ? boundFonts(face) : [];
+  const fonts = face ? textFonts(face) : [];
   return (
     <div className="flex items-center gap-2">
       <Label htmlFor="element-font" className="w-12 text-muted-foreground">
@@ -79,7 +79,7 @@ function FontField({ font }: { readonly font: TextFont }) {
         value={fontKey(font)}
         onValueChange={(key) => {
           const picked = fonts.find((bound) => fontKey(bound.font) === key);
-          if (picked) setSelectedFont(picked.font);
+          if (picked) void setSelectedFont(picked.font);
         }}
       >
         <SelectTrigger id="element-font" className="h-8 flex-1 max-md:h-10">

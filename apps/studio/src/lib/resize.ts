@@ -37,7 +37,7 @@ import { decodePng } from './png.ts';
 import { tryRevision, type FetchStock, type ReadFile } from './project.ts';
 import { fitsIn, looksLikePixelArt, resampled, type Resampling, type Scale } from './resample.ts';
 import type { AddableTrial } from './style-trial.ts';
-import { boundFonts, type BoundFont } from './text-styles.ts';
+import { textFonts, type BoundFont } from './text-styles.ts';
 import { movedStyle, type WidgetStyle } from './widget-style.ts';
 
 /** A resize handle of the selection box, by compass point. */
@@ -419,7 +419,7 @@ export function resizedStyle(style: WidgetStyle, trial: AddableTrial, resize: Re
     const element = style.elements[i];
     return element ? memberAt(i, element, widgets[at], boxes[at]) : [];
   });
-  const resized = resizedMembers(members, style.pictures, resize, 'auto', boundFonts(trial.face));
+  const resized = resizedMembers(members, style.pictures, resize, 'auto', textFonts(trial.face));
   const elements = style.elements.map((element, i) => {
     const shown = resized.elements.get(i) ?? element;
     return withPicturesOf(shown, picturesOf(shown));
@@ -455,7 +455,7 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
       decoded,
       resize,
       request.resampling,
-      boundFonts(revision.face)
+      textFonts(revision.face)
     );
     const oversized = [...resized.pictures].filter(([, picture]) => !fitsIn(picture, MAX_PNG));
     if (oversized.length > 0) return { ok: false, problems: oversized.map(tooBigProblem) };
