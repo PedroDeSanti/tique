@@ -5,6 +5,9 @@ import { runsOf } from './groups.ts';
 
 export const SCHEMA_VERSION = 1;
 
+/** The face ids the band leaves to custom faces, which install beside the stock ones (§11). */
+export const CUSTOM_FACE_IDS = { first: 201, last: 250 } as const;
+
 /** Raster encodings (§7.1): RGB565 opaque, RGB565 + 8-bit alpha, or a 256-colour palette. */
 const FORMAT_NAMES = ['rgb565', 'rgb565a', 'indexed8'] as const;
 export type Format = (typeof FORMAT_NAMES)[number];
@@ -252,8 +255,11 @@ export function validateProject(json: unknown): ProjectIssue[] {
   if (p.format !== 'fit3-face') bad('$.format', 'must be "fit3-face"');
   if (p.version !== SCHEMA_VERSION) bad('$.version', `must be ${SCHEMA_VERSION}`);
   if (typeof p.name !== 'string' || !p.name) bad('$.name', 'must be a non-empty string');
-  if (!int(p.faceId, 201, 250))
-    bad('$.faceId', 'must be an integer in 201–250 (custom range, §11)');
+  if (!int(p.faceId, CUSTOM_FACE_IDS.first, CUSTOM_FACE_IDS.last))
+    bad(
+      '$.faceId',
+      `must be an integer in ${CUSTOM_FACE_IDS.first}–${CUSTOM_FACE_IDS.last} (custom range, §11)`
+    );
   if (!(int(p.skeleton, 1, 255) || (typeof p.skeleton === 'string' && p.skeleton.endsWith('.bin'))))
     bad('$.skeleton', 'must be a stock face id (1–255) or a .bin path');
   if (p.preview !== undefined && typeof p.preview !== 'string') bad('$.preview', 'must be a path');

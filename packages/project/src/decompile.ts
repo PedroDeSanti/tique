@@ -19,6 +19,7 @@ import {
   type Widget,
 } from '../../format/src/index.ts';
 import {
+  CUSTOM_FACE_IDS,
   formatColor,
   formatName,
   SCHEMA_VERSION,
@@ -43,6 +44,8 @@ export interface Decompiled {
   /** Asset path (relative to `assets/`) → pixels. */
   assets: Map<string, RgbaImage>;
 }
+
+const isCustomFaceId = (id: number) => id >= CUSTOM_FACE_IDS.first && id <= CUSTOM_FACE_IDS.last;
 
 /** A whole fps when it gives back the same period (83 ms → 12), else the exact ratio. */
 const fpsOf = (periodMs: number): number =>
@@ -214,7 +217,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
     format: 'fit3-face',
     version: SCHEMA_VERSION,
     name: options.name ?? `face ${faceId}`,
-    faceId: options.faceId ?? (faceId >= 201 && faceId <= 250 ? faceId : 201),
+    faceId: options.faceId ?? (isCustomFaceId(faceId) ? faceId : CUSTOM_FACE_IDS.first),
     skeleton: options.skeleton,
     style: list('style', style0),
     aod: list('aod', aodStyle),
