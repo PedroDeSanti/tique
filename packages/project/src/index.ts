@@ -11,9 +11,11 @@ export { runsOf, type Run } from './groups.ts';
 export * from './schema.ts';
 export { containerName, crc32, fitfaceZip, zip } from './zip.ts';
 export {
+  assemblePng,
   decodePng,
   encodePng,
   MAX_PNG,
+  pngScanlines,
   scanPng,
   unfilterPng,
   type Deflate,

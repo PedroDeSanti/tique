@@ -115,25 +115,36 @@ export function decodePng(b: Uint8Array, inflate: Inflate): RgbaImage {
   return unfilterPng(png, inflate(concat(png.idat), png.inflatedSize + 1));
 }
 
-/** Encode RGBA as an 8-bit RGBA PNG, every row unfiltered. */
-export function encodePng(img: RgbaImage, deflate: Deflate): Uint8Array {
-  const { width, height, data } = img;
+/** The rows of `img` as an 8-bit RGBA PNG holds them before deflating, each unfiltered. */
+export function pngScanlines({ width, height, data }: RgbaImage): Uint8Array {
+  const rowBytes = width * 4;
+  const raw = new Uint8Array(height * (rowBytes + 1));
+  for (let y = 0; y < height; y++)
+    raw.set(data.subarray(y * rowBytes, (y + 1) * rowBytes), y * (rowBytes + 1) + 1);
+  return raw;
+}
+
+/** An 8-bit RGBA PNG of `img` around `idat`, its scanlines already deflated. */
+export function assemblePng(
+  { width, height }: RgbaImage,
+  idat: Uint8Array
+): Uint8Array<ArrayBuffer> {
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
   v.setUint32(0, width);
   v.setUint32(4, height);
   ihdr.set([8, 6, 0, 0, 0], 8);
-  const rowBytes = width * 4;
-  const raw = new Uint8Array(height * (rowBytes + 1));
-  for (let y = 0; y < height; y++)
-    raw.set(data.subarray(y * rowBytes, (y + 1) * rowBytes), y * (rowBytes + 1) + 1);
   return concat([
     new Uint8Array(SIGNATURE),
     chunk('IHDR', ihdr),
-    chunk('IDAT', deflate(raw)),
+    chunk('IDAT', idat),
     chunk('IEND', new Uint8Array()),
   ]);
 }
+
+/** Encode RGBA as an 8-bit RGBA PNG, every row unfiltered. */
+export const encodePng = (img: RgbaImage, deflate: Deflate): Uint8Array<ArrayBuffer> =>
+  assemblePng(img, deflate(pngScanlines(img)));
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
@@ -145,7 +156,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-function concat(parts: Uint8Array[]): Uint8Array {
+function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let off = 0;
   for (const p of parts) {
