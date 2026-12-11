@@ -1,7 +1,7 @@
 /**
- * Opening faces into the viewer store: a project folder, a `.bin` or a stock face. Each open takes
- * a request from the store, so a slower earlier open cannot replace a later one; a failure keeps
- * the face on screen.
+ * Opening faces into the viewer store: a project folder, a `.bin`, a stock face or a new face. Each
+ * open takes a request from the store, so a slower earlier open cannot replace a later one; a
+ * failure keeps the face on screen.
  *
  * @module
  */
@@ -10,12 +10,21 @@ import { errorMessage } from '@fit3/format';
 import type { StoreApi } from 'zustand/vanilla';
 
 import { folderReader } from './folder.ts';
+import { createNewFace, isInBrowser } from './new-face.ts';
 import { loadProject, openBin, ProjectLoadError } from './project.ts';
 import { fetchStock } from './stock.ts';
 import type { FaceSource, Loaded, ViewerState } from './viewer-store.ts';
 
-async function showsFolder(loaded: Loaded | undefined, handle: FileSystemDirectoryHandle) {
-  return loaded?.source.kind === 'project' && loaded.source.handle.isSameEntry(handle);
+type ProjectSource = Extract<FaceSource, { kind: 'project' }>;
+
+async function sourceShowing(
+  loaded: Loaded | undefined,
+  handle: FileSystemDirectoryHandle
+): Promise<ProjectSource | undefined> {
+  const source = loaded?.source;
+  return source?.kind === 'project' && (await source.handle.isSameEntry(handle))
+    ? source
+    : undefined;
 }
 
 function binLoaded(source: FaceSource, bytes: Uint8Array): Loaded {
@@ -37,9 +46,15 @@ export async function reloadFolder(
 ) {
   try {
     const compiled = await loadProject(folderReader(handle), fetchStock);
-    const loaded: Loaded = { source: { kind: 'project', name: handle.name, handle }, ...compiled };
-    const sameFolder = await showsFolder(store.getState().loaded, handle);
-    if (sameFolder) store.getState().reload(request, loaded);
+    const shown = await sourceShowing(store.getState().loaded, handle);
+    const source: ProjectSource = shown ?? {
+      kind: 'project',
+      name: handle.name,
+      handle,
+      inBrowser: await isInBrowser(handle),
+    };
+    const loaded: Loaded = { source, ...compiled };
+    if (shown) store.getState().reload(request, loaded);
     else store.getState().show(request, loaded);
   } catch (e) {
     const problems = e instanceof ProjectLoadError ? e.problems : [errorMessage(e)];
@@ -70,5 +85,14 @@ export async function openStock(store: StoreApi<ViewerState>, id: number, name =
     store.getState().show(request, binLoaded({ kind: 'stock', id, name: label }, bytes));
   } catch (e) {
     store.getState().fail(request, [`stock face ${id}: ${errorMessage(e)}`]);
+  }
+}
+
+export async function openNewFace(store: StoreApi<ViewerState>) {
+  const request = store.getState().begin();
+  try {
+    await reloadFolder(store, await createNewFace(), request);
+  } catch (e) {
+    store.getState().fail(request, [`no new face: ${errorMessage(e)}`]);
   }
 }

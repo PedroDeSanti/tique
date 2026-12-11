@@ -1,24 +1,44 @@
 import { DataSource, dataSourceName } from '@fit3/format';
 import { picturesOf, sourceId, type Element } from '@fit3/project';
-import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import type { Area } from '@fit3/render';
+import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
+import { DOT_COLOURS, dotLookOf, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { groupOf, soleIndex } from '@/lib/groups';
+import { blockOf, placeAfter, whyFixed, type LayerMove } from '@/lib/order';
+import { isTimeDigits } from '@/lib/widget-style';
 
+import { BackgroundFill } from './background-fill';
 import {
-  addPicture,
   canAddOrRemoveIn,
   listShownIn,
   moveSelected,
+  moveSelectedLayers,
+  recolourSelected,
   removeSelected,
   replaceSelectedPictures,
   setSelectedSource,
 } from './editing';
-import { ArrowClockwise, ArrowCounterClockwise, ImageSquare, Plus, Trash } from './icons';
-import { IslandButton, PanelHeading } from './island';
+import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
+  ArrowDown,
+  ArrowLineDown,
+  ArrowLineUp,
+  ArrowUp,
+  Clock,
+  ImageSquare,
+  Trash,
+} from './icons';
+import { Hint, IslandButton, PanelHeading } from './island';
+import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
+import { Toggle } from './primitives/toggle';
+import { ResizeFields } from './resize-fields';
+import { StyleGallery } from './style-gallery';
 import { useViewer, viewer } from './viewer';
 
 /** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
@@ -46,7 +66,7 @@ function CoordinateField({
   };
   const id = `element-${label.toLowerCase()}`;
   return (
-    <div className="flex flex-1 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       <Label htmlFor={id} className="text-muted-foreground">
         {label}
       </Label>
@@ -61,13 +81,6 @@ function CoordinateField({
       />
     </div>
   );
-}
-
-/** The files picked in `input`, emptying it so that picking the same file again is a change. */
-function takePickedFiles(input: HTMLInputElement): File[] {
-  const files = [...(input.files ?? [])];
-  input.value = '';
-  return files;
 }
 
 /** A button that asks for PNG files and hands over the ones picked. */
@@ -103,19 +116,8 @@ const SMALL_BUTTON = 'h-7 min-w-7';
 function HeadingButtons() {
   const canUndo = useViewer((s) => s.history.past.length > 0);
   const canRedo = useViewer((s) => s.history.future.length > 0);
-  const canAdd = useViewer(canAddOrRemoveIn);
   return (
     <span className="flex gap-0.5">
-      <PngPicker
-        aria-label="Add picture"
-        className={SMALL_BUTTON}
-        disabled={!canAdd}
-        onFiles={([file]) => {
-          if (file) void addPicture(file);
-        }}
-      >
-        <Plus />
-      </PngPicker>
       <IslandButton
         aria-label="Undo"
         className={SMALL_BUTTON}
@@ -197,7 +199,7 @@ function ElementFields({ element }: { readonly element: Element }) {
       <p className="px-3 pb-3 text-[12px] text-muted-foreground">Kept from the stock face as is.</p>
     );
   return (
-    <div className="grid gap-2 px-3 pb-3">
+    <div className="grid grid-cols-1 gap-2 px-3 pb-3">
       <div className="flex gap-3">
         <CoordinateField
           key={`${element.id} x ${element.x}`}
@@ -214,6 +216,7 @@ function ElementFields({ element }: { readonly element: Element }) {
       </div>
       {hasSource(element) ? <SourceField element={element} /> : null}
       {pictures.length > 0 ? <PicturesField pictures={pictures} /> : null}
+      <BackgroundFill />
       {canRemove ? (
         <IslandButton
           variant="outline"
@@ -228,15 +231,127 @@ function ElementFields({ element }: { readonly element: Element }) {
   );
 }
 
+/** The swatches that draw the selected dot-font time in another colour, in its place. */
+function DotColourField({ size, colour }: { readonly size: DotSize; readonly colour: DotColour }) {
+  const recolour = async (to: DotColour) => {
+    const problems = await recolourSelected(size, to);
+    const { fail, request } = viewer.getState();
+    if (problems.length > 0) fail(request, problems);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
+      <div className="flex gap-1">
+        {DOT_COLOURS.map((swatch) => (
+          <Toggle
+            key={swatch.name}
+            aria-label={swatch.name}
+            size="sm"
+            variant="outline"
+            className="h-7 min-w-7 px-0 max-md:h-11 max-md:min-w-11"
+            pressed={swatch.name === colour.name}
+            onPressedChange={() => {
+              if (swatch.name !== colour.name) void recolour(swatch);
+            }}
+          >
+            <span
+              className="size-3.5 rounded-full ring-1 ring-white/20"
+              style={{ backgroundColor: `rgb(${swatch.color.join(' ')})` }}
+            />
+          </Toggle>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** For the time: a button that redraws its digits in another gallery style, and their dot colour. */
+function TimeStyleFields({ digits }: { readonly digits: readonly Element[] }) {
+  const selected = useViewer((s) => s.view.selected);
+  const [restyling, setRestyling] = useState(false);
+  const [first] = digits.flatMap(picturesOf);
+  const look = first === undefined ? undefined : dotLookOf(first);
+  return (
+    <div className="grid gap-2 px-3 pb-3">
+      <IslandButton
+        variant="outline"
+        className="h-8 max-md:h-10"
+        onClick={() => setRestyling(true)}
+      >
+        <Clock />
+        Change style…
+      </IslandButton>
+      {look ? <DotColourField size={look.size} colour={look.colour} /> : null}
+      <StyleGallery
+        widget={restyling ? 'time' : undefined}
+        replacing={selected}
+        onClose={() => setRestyling(false)}
+      />
+    </div>
+  );
+}
+
 /** What the inspector says of several selected layers: their group's name, and how many they are. */
 function SelectionSummary({ indices }: { readonly indices: readonly number[] }) {
   const list = useViewer(listShownIn);
+  const canRestyle = useViewer(canAddOrRemoveIn);
   const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
   const group = groupOf(elements, indices);
+  const members = indices.flatMap((index) => elements[index] ?? []);
   return (
-    <p className="px-3 pb-3 text-[12px] text-muted-foreground">
-      {group ?? 'Selection'} · {indices.length} layers, moved together.
-    </p>
+    <>
+      <p className="px-3 pb-3 text-[12px] text-muted-foreground">
+        {group ?? 'Selection'} · {indices.length} layers, moved together.
+      </p>
+      {canRestyle && group !== undefined && isTimeDigits(members) ? (
+        <TimeStyleFields digits={members} />
+      ) : null}
+    </>
+  );
+}
+
+const LAYER_MOVES: readonly {
+  readonly move: LayerMove;
+  readonly label: string;
+  readonly shortcut: string;
+  readonly icon: ReactNode;
+}[] = [
+  { move: 'back', label: 'Send to back', shortcut: 'Ctrl Shift [', icon: <ArrowLineDown /> },
+  { move: 'backward', label: 'Send backward', shortcut: 'Ctrl [', icon: <ArrowDown /> },
+  { move: 'forward', label: 'Bring forward', shortcut: 'Ctrl ]', icon: <ArrowUp /> },
+  { move: 'front', label: 'Bring to front', shortcut: 'Ctrl Shift ]', icon: <ArrowLineUp /> },
+];
+
+/** The buttons that move the selection, with its groups, up and down the draw order, or why it cannot move. */
+function LayerOrderField() {
+  const list = useViewer(listShownIn);
+  const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
+  const selected = useViewer((s) => s.view.selected);
+  if (selected.length === 0) return null;
+  const block = blockOf(elements, selected);
+  const reason = whyFixed(list, elements, selected);
+  return (
+    <div className="grid gap-1.5 px-3 pb-3">
+      <div className="flex items-center gap-2">
+        <span className="w-12 text-[13px] font-medium text-muted-foreground">Order</span>
+        <div className="flex gap-1">
+          {LAYER_MOVES.map(({ move, label, shortcut, icon }) => (
+            <Hint key={move} label={label} shortcut={shortcut}>
+              <IslandButton
+                variant="outline"
+                aria-label={label}
+                className="h-8 min-w-8 px-0 max-md:h-11 max-md:min-w-11"
+                disabled={!block || placeAfter(elements, block, move) === undefined}
+                onClick={() => moveSelectedLayers(move)}
+              >
+                {icon}
+              </IslandButton>
+            </Hint>
+          ))}
+        </div>
+      </div>
+      {reason ? <p className="text-[12px] text-muted-foreground">{reason}</p> : null}
+    </div>
   );
 }
 
@@ -254,9 +369,10 @@ function SelectionBody({
 
 /**
  * The selected element of a project: where it sits, what it draws from and its pictures, to change
- * them; and the buttons that add a picture, undo and redo. Several selected layers are summed up.
+ * them, and its size or its group's, drawn in `boxes`; and the buttons that add a picture, undo and
+ * redo. Several selected layers are summed up.
  */
-export function Inspector() {
+export function Inspector({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
   const list = useViewer(listShownIn);
@@ -269,6 +385,8 @@ export function Inspector() {
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
       <SelectionBody element={element} selected={selected} />
+      <LayerOrderField />
+      <ResizeFields boxes={boxes} />
     </section>
   );
 }

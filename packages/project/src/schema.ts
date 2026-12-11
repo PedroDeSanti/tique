@@ -5,6 +5,9 @@ import { runsOf } from './groups.ts';
 
 export const SCHEMA_VERSION = 1;
 
+/** The face ids the band leaves to custom faces, which install beside the stock ones (§11). */
+export const CUSTOM_FACE_IDS = { first: 201, last: 250 } as const;
+
 /** Raster encodings (§7.1): RGB565 opaque, RGB565 + 8-bit alpha, or a 256-colour palette. */
 const FORMAT_NAMES = ['rgb565', 'rgb565a', 'indexed8'] as const;
 export type Format = (typeof FORMAT_NAMES)[number];
@@ -65,6 +68,11 @@ interface Pictures {
    * opaque-patch recipe proven on the watch for PHOSPHOR's donut and battery.
    */
   matte?: boolean;
+  /**
+   * The pictures these were resampled from, frame for frame, kept so the next resize starts from
+   * them again and loses nothing. The editor writes it; the compiler ignores it.
+   */
+  originals?: string[];
 }
 
 /** A still picture (Static, type 1): a background or a label. */
@@ -205,6 +213,25 @@ export function picturesOf(element: Element): readonly string[] {
   return 'images' in element ? element.images : [];
 }
 
+/** The pictures `element`'s pictures were resampled from, or its pictures when they are originals. */
+export const originalsOf = (element: Element): readonly string[] =>
+  ('originals' in element ? element.originals : undefined) ?? picturesOf(element);
+
+/**
+ * `element` showing `paths`, frame for frame, resampled from `originals`; it keeps them only while
+ * they differ from `paths`, so pictures given without originals are originals of their own.
+ */
+export function withPicturesOf(
+  element: Element,
+  paths: readonly string[],
+  originals: readonly string[] = paths
+): Element {
+  const resampled = originals.some((path, i) => path !== paths[i]) ? [...originals] : undefined;
+  if (element.kind === 'image')
+    return { ...element, image: paths[0] ?? element.image, originals: resampled };
+  return 'images' in element ? { ...element, images: [...paths], originals: resampled } : element;
+}
+
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
 export function sourceId(s: Source): number | undefined {
   return typeof s === 'number' ? s : dataSourceId(s);
@@ -252,8 +279,11 @@ export function validateProject(json: unknown): ProjectIssue[] {
   if (p.format !== 'fit3-face') bad('$.format', 'must be "fit3-face"');
   if (p.version !== SCHEMA_VERSION) bad('$.version', `must be ${SCHEMA_VERSION}`);
   if (typeof p.name !== 'string' || !p.name) bad('$.name', 'must be a non-empty string');
-  if (!int(p.faceId, 201, 250))
-    bad('$.faceId', 'must be an integer in 201–250 (custom range, §11)');
+  if (!int(p.faceId, CUSTOM_FACE_IDS.first, CUSTOM_FACE_IDS.last))
+    bad(
+      '$.faceId',
+      `must be an integer in ${CUSTOM_FACE_IDS.first}–${CUSTOM_FACE_IDS.last} (custom range, §11)`
+    );
   if (!(int(p.skeleton, 1, 255) || (typeof p.skeleton === 'string' && p.skeleton.endsWith('.bin'))))
     bad('$.skeleton', 'must be a stock face id (1–255) or a .bin path');
   if (p.preview !== undefined && typeof p.preview !== 'string') bad('$.preview', 'must be a path');
@@ -304,6 +334,15 @@ export function validateProject(json: unknown): ProjectIssue[] {
           `must be one of ${FORMAT_NAMES.join(', ')}`
         );
       if (e.matte !== undefined) need('matte', typeof e.matte === 'boolean', 'must be a boolean');
+      if (e.originals !== undefined)
+        need(
+          'originals',
+          Array.isArray(e.originals) &&
+            e.originals.length ===
+              (e.kind === 'image' ? 1 : Array.isArray(e.images) ? e.images.length : 0) &&
+            e.originals.every((s) => typeof s === 'string' && !!s),
+          'must be one asset path per picture'
+        );
       if (e.kind !== 'animation' && (e.kind !== 'image' || e.source !== undefined)) {
         const s =
           typeof e.source === 'number' || typeof e.source === 'string'

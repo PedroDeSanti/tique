@@ -71,6 +71,25 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
 ## 4. What the band allows
 
 - Positions are panel pixels: x 0–255, y 0–401, the origin at the top left. Later elements draw on top.
+- A picture may be bigger than the panel or hang off its edges (up to 4096 × 4096): the compiler cuts it to the part
+  the panel shows, and only that part counts toward picture memory. The asset stays whole, so moving it later shows
+  more. Every frame of a digit, sprite or animation is cut by the same rows and columns; a centred or right-aligned
+  image must fit the panel. An element wholly off the panel builds with a warning.
+- Pictures that never change (plain `image` elements, not tappable, no `source`, not centred or right-aligned) stacked
+  with nothing changing between them are flattened into one picture in the .bin: the ones under the time become the
+  background, stored once as `rgb565`. So stacking photos under the time costs one panel (~201 KiB), not one per photo.
+  face.json keeps every layer; the editor shows them all. Pictures between changing widgets merge only with the
+  pictures next to them, and two see-through pictures over one another above a changing widget stay apart.
+- Then every picture is squeezed without changing a pixel the band draws (`bun fit3 build --no-optimize` skips it):
+  each raster takes the smallest of `rgb565`, `rgb565a` and `indexed8` that draws it exactly (`indexed8` for up to
+  256 colours, soft edges and glow included: dot or pixel digits, flat backgrounds, a glow in one colour); see-through margins are trimmed, all frames of
+  a digit, sprite or animation by the same box, moving the element; and what every frame of an animation or a
+  time/date digit shares moves into the background, so a full-panel GIF where little moves costs the moving part.
+  Not squeezed: the AOD, hands and other rotated or tiled pictures, centred or right-aligned pictures, anything
+  another element aligns against, and photos or art with more than 256 colour and coverage pairs. So design for it:
+  art in few colours (a glow at a few levels of one colour counts few), and moving parts of a GIF kept small, cost
+  far less than their size.
+- Frames of one element may differ in size (a 1×1 see-through frame for "no leading zero"): the compiler grows them all to the largest, because the band sizes the widget by the first frame it shows.
 - A `digit` needs one picture per value of its source: hour tens 3 (0–2), minute tens 6 (0–5), units 10.
 - A reused element keeps its picture count; to change the count, drop `reuse` (the element is appended instead).
 - Stock 69's four time digits share one set of pictures: give `w01`–`w04` the same files (`time/0.png` …), or drop
@@ -78,10 +97,14 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   another; giving all four the same files also works.
 - `group` names a layer group in Tique (stock faces group their time digits as `time`); the band never sees it.
   Keep groups when you edit, and keep a group's members next to each other in their list.
+- A picture element resized in Tique keeps `originals`: the full pictures its pictures were resampled from. Keep it
+  when you move or restyle the element; drop it when you give the element new pictures.
 - Index sources start at 0: the weekday's frame 0 is Monday; the month's frame 0 is January.
 - A `rule` is centred on its line (`y: 370` with `thickness: 4` covers rows 368–371) and stops before `x2`.
-- Text uses the ROM fonts the skeleton binds: MiSans 24 and 40, Roboto Medium 16. For other looks, draw digits as
-  pictures.
+- Text uses ROM fonts: the skeleton's (MiSans 24 and 40, Roboto Medium 16) or MiSans (`"selector": 0`) at 10, 12, 16,
+  18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44 or 48 px, which the compiler binds; at most 5 fonts in all, so use
+  few sizes. Numbers are safe in any of them; letters may be missing at some sizes in some band languages. For other
+  looks, draw digits as pictures.
 - One `animation` per face at most; picture memory under 800 KiB per style and per AOD (`validate` checks it).
 - The AOD has the same element kinds but must keep the skeleton's AOD elements, no more and no fewer.
 

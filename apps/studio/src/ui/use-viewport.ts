@@ -14,6 +14,9 @@ import {
   type Viewport,
 } from '@/lib/viewport';
 
+import { isTyping } from './hooks';
+import { captureRealPointer, fingersDown } from './pointers';
+
 /** What a viewport is set up with. */
 export interface ViewportOptions {
   /** The content's size in its own pixels. */
@@ -52,14 +55,14 @@ const pointOf = (event: PointerEvent | WheelEvent, stage: DOMRect): Point => ({
   y: event.clientY - stage.top,
 });
 
-/** Whether `event` is typed into a field, where Space types a space. */
-const isTyping = (event: KeyboardEvent) =>
-  event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]');
+const startsOnNoPanControl = (event: PointerEvent) =>
+  event.target instanceof Element && event.target.closest('[data-no-pan]') !== null;
 
 /**
  * Free zoom and pan of fixed-size content on a measured stage: Ctrl or Cmd with the wheel and
  * trackpad pinches zoom at the pointer, the wheel pans, and so do Space-drag, middle- and
- * right-drag and one finger; two fingers pinch. The stage offers no context menu. Until the user moves it, the view follows the fit.
+ * right-drag, except from a control such as a resize handle, and two fingers, which also pinch; one
+ * finger is left to edit. The stage offers no context menu. Until the user moves it, the view follows the fit.
  */
 export function useViewport({ content, insets }: ViewportOptions): ViewportControls {
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -126,14 +129,28 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       pinch = from && start ? { start, from } : undefined;
     };
     const pans = (event: PointerEvent) =>
-      event.pointerType === 'touch' ||
-      event.button === MIDDLE_BUTTON ||
-      event.button === SECONDARY_BUTTON ||
-      (event.button === PRIMARY_BUTTON && spaceHeld.current);
+      !startsOnNoPanControl(event) &&
+      (event.button === MIDDLE_BUTTON ||
+        event.button === SECONDARY_BUTTON ||
+        (event.button === PRIMARY_BUTTON && spaceHeld.current));
+    const isTouch = (event: PointerEvent) => event.pointerType === 'touch';
+    const panWithFingers = (event: PointerEvent) => {
+      const down = fingersDown();
+      if (down.size < 2) return;
+      event.preventDefault();
+      captureRealPointer(element, event);
+      const { left, top } = element.getBoundingClientRect();
+      for (const [id, at] of down) pointers.set(id, { x: at.x - left, y: at.y - top });
+      beginPinch();
+    };
     const onDown = (event: PointerEvent) => {
+      if (isTouch(event)) {
+        panWithFingers(event);
+        return;
+      }
       if (!pans(event)) return;
       event.preventDefault();
-      if (event.isTrusted) element.setPointerCapture(event.pointerId);
+      captureRealPointer(element, event);
       pointers.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
       if (spaceHeld.current) draggedWithSpace.current = true;
       beginPinch();
@@ -151,6 +168,8 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
     };
     const onUp = (event: PointerEvent) => {
       if (!pointers.delete(event.pointerId)) return;
+      const down = fingersDown();
+      if (isTouch(event) && down.size < 2) for (const id of down.keys()) pointers.delete(id);
       beginPinch();
     };
     const holdBackMenu = (event: MouseEvent) => event.preventDefault();

@@ -9,6 +9,7 @@ import { parse, validate, type Face, type Issue, type RgbaImage } from '@fit3/fo
 import { compile, CompileError, parseProject, ProjectError, type Project } from '@fit3/project';
 import { render } from '@fit3/render';
 
+import type { Revision } from './edit.ts';
 import { decodePng } from './png.ts';
 
 /** Reads a file of the project folder by its `/`-separated path, such as `assets/bg.png`. */
@@ -49,33 +50,42 @@ export function assetPaths(project: Project): string[] {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Load and compile the project `read` reaches. Throws {@link ProjectLoadError}. */
-export async function loadProject(
-  read: ReadFile,
-  fetchStock: FetchStock
-): Promise<CompiledProject> {
-  let project: Project;
+async function parsedProject(read: ReadFile): Promise<Project> {
   try {
-    project = parseProject(new TextDecoder().decode(await read('face.json')));
+    return parseProject(new TextDecoder().decode(await read('face.json')));
   } catch (e) {
     throw new ProjectLoadError(
       e instanceof ProjectError ? e.issues.map((i) => `${i.path}: ${i.message}`) : [message(e)]
     );
   }
+}
+
+/**
+ * `project` compiled with the folder `read` reaches for its skeleton and pictures, `pictures` among
+ * them by `assets/`-relative path. Throws {@link ProjectLoadError}.
+ */
+async function compiledProject(
+  project: Project,
+  read: ReadFile,
+  fetchStock: FetchStock,
+  pictures: ReadonlyMap<string, RgbaImage>
+): Promise<CompiledProject> {
   const fail = (e: unknown): never => {
     throw new ProjectLoadError(e instanceof CompileError ? e.problems : [message(e)], project);
   };
-  const decoded = new Map<string, RgbaImage>();
+  const decoded = new Map(pictures);
   await Promise.all(
-    assetPaths(project).map(async (p) => {
-      const bytes = await read(`assets/${p}`).catch((e: unknown) =>
-        fail(new Error(`asset ${p}: ${message(e)}`))
-      );
-      decoded.set(
-        p,
-        await decodePng(bytes).catch((e: unknown) => fail(new Error(`${p}: ${message(e)}`)))
-      );
-    })
+    assetPaths(project)
+      .filter((p) => !pictures.has(p))
+      .map(async (p) => {
+        const bytes = await read(`assets/${p}`).catch((e: unknown) =>
+          fail(new Error(`asset ${p}: ${message(e)}`))
+        );
+        decoded.set(
+          p,
+          await decodePng(bytes).catch((e: unknown) => fail(new Error(`${p}: ${message(e)}`)))
+        );
+      })
   );
   const skeleton = await (
     typeof project.skeleton === 'number' ? fetchStock(project.skeleton) : read(project.skeleton)
@@ -89,7 +99,10 @@ export async function loadProject(
         return img;
       },
       skeleton,
-      { renderPreview: (face) => ({ width: 256, height: 402, data: render(face).rgba }) }
+      {
+        renderPreview: (face) => ({ width: 256, height: 402, data: render(face).rgba }),
+        uncut: true,
+      }
     );
     return {
       project,
@@ -100,6 +113,37 @@ export async function loadProject(
     };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/** Load and compile the project `read` reaches. Throws {@link ProjectLoadError}. */
+export async function loadProject(
+  read: ReadFile,
+  fetchStock: FetchStock
+): Promise<CompiledProject> {
+  return compiledProject(await parsedProject(read), read, fetchStock, new Map());
+}
+
+/** A candidate project as the compiler sees it: the revision it makes, or why the band refuses it. */
+export type RevisionTrial =
+  | { readonly ok: true; readonly revision: Revision }
+  | { readonly ok: false; readonly problems: readonly string[] };
+
+/**
+ * `project` compiled as the folder `read` reaches would compile it with `pictures` added to its
+ * assets, to try an edit before anything is written.
+ */
+export async function tryRevision(
+  read: ReadFile,
+  fetchStock: FetchStock,
+  project: Project,
+  pictures: ReadonlyMap<string, RgbaImage>
+): Promise<RevisionTrial> {
+  try {
+    const { face } = await compiledProject(project, read, fetchStock, pictures);
+    return { ok: true, revision: { project, face } };
+  } catch (e) {
+    return { ok: false, problems: e instanceof ProjectLoadError ? e.problems : [message(e)] };
   }
 }
 

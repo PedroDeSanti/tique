@@ -6,9 +6,11 @@
  * @module
  */
 
+import type { RgbaImage } from '@fit3/format';
 import type { Project } from '@fit3/project';
 
 import { claimName } from './names.ts';
+import { encodePng } from './png.ts';
 import type { ReadFile } from './project.ts';
 
 /** Reads `path` (`/`-separated) under `root`. */
@@ -57,7 +59,7 @@ async function allowWriting(folder: FileSystemDirectoryHandle): Promise<void> {
 async function writeFile(
   dir: FileSystemDirectoryHandle,
   name: string,
-  data: string | BufferSource
+  data: string | BufferSource | Blob
 ): Promise<void> {
   const file = await (await dir.getFileHandle(name, { create: true })).createWritable();
   try {
@@ -85,20 +87,26 @@ export function writeProject(folder: FileSystemDirectoryHandle, project: Project
 }
 
 /** The names of the files in `dir`, in lower case. */
-async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
+export async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<string>> {
   const names = new Set<string>();
   for await (const name of dir.keys()) names.add(name.toLowerCase());
   return names;
 }
 
+/** A file copied into a project's `assets/`, and the name it was given there. */
+export interface AddedAsset {
+  readonly file: File;
+  readonly name: string;
+}
+
 /**
  * Copies `files` into the folder's `assets/` under names no file there has yet, so no picture an
- * element or an undo step points at is overwritten, and gives their `assets/`-relative paths.
+ * element or an undo step points at is overwritten, and gives each with its `assets/`-relative path.
  */
 export async function addAssets(
   folder: FileSystemDirectoryHandle,
   files: readonly File[]
-): Promise<string[]> {
+): Promise<AddedAsset[]> {
   await allowWriting(folder);
   const assets = await folder.getDirectoryHandle('assets', { create: true });
   const taken = await namesIn(assets);
@@ -106,5 +114,81 @@ export async function addAssets(
   await Promise.all(
     named.map(async ({ file, name }) => writeFile(assets, name, await file.arrayBuffer()))
   );
-  return named.map(({ name }) => name);
+  return named;
+}
+
+/** Writes `data` to `path` (`/`-separated) under `root`, making the folders on the way. */
+async function writeFileAt(
+  root: FileSystemDirectoryHandle,
+  path: string,
+  data: BufferSource
+): Promise<void> {
+  const parts = path.split('/');
+  const dir = await parts
+    .slice(0, -1)
+    .reduce(
+      async (parent, part) => (await parent).getDirectoryHandle(part, { create: true }),
+      Promise.resolve(root)
+    );
+  await writeFile(dir, parts.at(-1) ?? '', data);
+}
+
+interface FileToWrite {
+  readonly path: string;
+  readonly data: BufferSource;
+}
+
+/**
+ * Writes `project`'s `face.json`, each of `pictures` as a PNG under `assets/` and, when the project
+ * names a `.bin` as its skeleton, `skeleton` there: the browser's `saveProject` of
+ * `@fit3/project/node`. Every picture is encoded before the first file is written.
+ */
+export async function saveProject(
+  folder: FileSystemDirectoryHandle,
+  project: Project,
+  pictures: ReadonlyMap<string, RgbaImage>,
+  skeleton?: Uint8Array<ArrayBuffer>
+): Promise<void> {
+  const files = await Promise.all(
+    [...pictures].map(async ([path, picture]): Promise<FileToWrite> => ({
+      path: `assets/${path}`,
+      data: await encodePng(picture),
+    }))
+  );
+  if (skeleton && typeof project.skeleton === 'string')
+    files.push({ path: project.skeleton, data: skeleton });
+  await allowWriting(folder);
+  await Promise.all(files.map(({ path, data }) => writeFileAt(folder, path, data)));
+  await writeFaceJson(folder, project);
+}
+
+async function copyInto(from: FileSystemDirectoryHandle, to: FileSystemDirectoryHandle) {
+  for await (const handle of from.values()) {
+    if (handle instanceof FileSystemDirectoryHandle)
+      await copyInto(handle, await to.getDirectoryHandle(handle.name, { create: true }));
+    else if (handle instanceof FileSystemFileHandle)
+      await writeFile(to, handle.name, await handle.getFile());
+  }
+}
+
+/**
+ * Copies every file of project folder `from` into a new folder of `parent` named `name`, or
+ * `name-2`, `name-3`… whichever is free, and gives it; nothing already in `parent` is overwritten,
+ * and a copy that fails leaves no folder behind.
+ */
+export async function copyProjectInto(
+  from: FileSystemDirectoryHandle,
+  parent: FileSystemDirectoryHandle,
+  name: string
+): Promise<FileSystemDirectoryHandle> {
+  await allowWriting(parent);
+  const folderName = claimName(await namesIn(parent), name);
+  const folder = await parent.getDirectoryHandle(folderName, { create: true });
+  try {
+    await copyInto(from, folder);
+  } catch (e) {
+    await parent.removeEntry(folderName, { recursive: true });
+    throw e;
+  }
+  return folder;
 }

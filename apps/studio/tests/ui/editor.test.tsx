@@ -10,6 +10,8 @@ import { openPhosphor, panelElement, readPhosphor } from './phosphor';
 
 const BATTERY = 15;
 
+const COMPILE_MS = 15_000;
+
 /** Where panel pixel (`x`, `y`) sits on the page, relative to the panel. */
 function onPanel(x: number, y: number) {
   const panel = panelElement().getBoundingClientRect();
@@ -92,7 +94,7 @@ describe('the editor', () => {
     const addPicture = document.querySelector('input[type="file"][accept="image/png"]');
     if (!(addPicture instanceof HTMLInputElement)) throw new Error('no picture input');
     await userEvent.upload(addPicture, picture);
-    await expect.poll(async () => (await ids()).at(-1)).toBe('bg-2');
+    await expect.poll(async () => (await ids()).at(-1), { timeout: COMPILE_MS }).toBe('bg-2');
     await expect
       .poll(async () => (await savedProject(folder)).style.at(-1))
       .toMatchObject({

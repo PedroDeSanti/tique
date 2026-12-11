@@ -1,7 +1,7 @@
 import { render } from '@fit3/render';
 import { describe, expect, test } from 'vitest';
 
-import { styles } from '@fit3/format';
+import { styles, type RgbaImage } from '@fit3/format';
 
 import {
   moved,
@@ -17,6 +17,13 @@ import { loadProject } from '@/lib/project';
 import { createViewerStore, type Loaded } from '@/lib/viewer-store';
 
 import { corpusFace, nodeReader, PHOSPHOR } from '../support';
+
+/** A 2×1 picture whose two pixels have alphas `first` and `second`. */
+const pixels = (first: number, second: number): RgbaImage => ({
+  width: 2,
+  height: 1,
+  data: new Uint8ClampedArray([9, 9, 9, first, 9, 9, 9, second]),
+});
 
 const HOUR_TENS = 1;
 
@@ -101,6 +108,27 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     expect(sameProject(store.getState().loaded?.project, current)).toBe(true);
   });
 
+  test('drops the resize being dragged and the last notices, and so do undo and redo', async () => {
+    const store = createViewerStore();
+    store.getState().show(store.getState().begin(), await phosphor());
+    const box = { x1: 0, y1: 0, x2: 9, y2: 9 };
+    const dragging = () => {
+      store.getState().notify(['scaled to fit']);
+      store.getState().setView({ transform: { from: box, to: box, boxes: [], committing: true } });
+    };
+
+    dragging();
+    store.getState().edit((revision) => moved(revision, 'style', [HOUR_TENS], { dx: 1, dy: 0 }));
+    expect(store.getState().view.transform).toBeUndefined();
+    expect(store.getState().notices).toEqual([]);
+    dragging();
+    store.getState().undo();
+    expect(store.getState().notices).toEqual([]);
+    store.getState().notify(['scaled to fit']);
+    store.getState().redo();
+    expect(store.getState().notices).toEqual([]);
+  });
+
   test('takes edits made elsewhere again after a save fails', async () => {
     const store = createViewerStore();
     const first = await phosphor();
@@ -136,13 +164,14 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
 
     expect(sourced.project.style[BATTERY]).toMatchObject({ source: 'Steps' });
     expect(sourced.face).toBe(before.face);
+    expect([sourced.faceBehind, pictured.faceBehind]).toEqual([true, true]);
     expect(pictured.project.style[0]).toMatchObject({ image: 'new-bg.png' });
     expect(withSource(before, 'style', 0, 29).project.style[0]).not.toHaveProperty('source');
   });
 
   test('adds a picture on top of the style under an id of its own', async () => {
     const before = revisionOf(await phosphor());
-    const after = withPicture(before, 'BG.png');
+    const after = withPicture(before, 'BG.png', pixels(255, 0));
     expect(after.project.style.at(-1)).toEqual({
       kind: 'image',
       id: 'BG-2',
@@ -151,6 +180,15 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
       image: 'BG.png',
       format: 'rgb565a',
     });
+    expect(after.faceBehind).toBe(true);
+  });
+
+  test('stores an added picture with no see-through pixel without an alpha byte', async () => {
+    const before = revisionOf(await phosphor());
+    const added = (picture: RgbaImage) =>
+      withPicture(before, 'photo.png', picture).project.style.at(-1);
+    expect(added(pixels(255, 255))).toMatchObject({ format: 'rgb565' });
+    expect(added(pixels(255, 128))).toMatchObject({ format: 'rgb565a' });
   });
 });
 

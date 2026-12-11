@@ -1,0 +1,276 @@
+import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, parse, styles, type RgbaImage } from '@fit3/format';
+import { decompile, sourceId, type Element } from '@fit3/project';
+import { loadProject as loadNode } from '@fit3/project/node';
+import { compile } from '@fit3/project';
+import { describe, expect, test } from 'vitest';
+
+import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
+import { STOCK_DIGIT_FACES, stockDigitStyle } from '@/lib/stock-digits';
+import { tryStyle } from '@/lib/style-trial';
+import { layerThumbnail } from '@/lib/thumbnails';
+import {
+  boundFonts,
+  progressStyles,
+  textFonts,
+  textStyles,
+  weekdayDictionary,
+} from '@/lib/text-styles';
+import { freeGroupName, styleAsGroup, WIDGETS, type WidgetStyle } from '@/lib/widget-style';
+
+import { corpusFace, PHOSPHOR } from '../support';
+
+const skeleton = corpusFace(69);
+
+const TIME_SOURCES = new Set<number>([
+  DataSource.HourTens,
+  DataSource.HourUnits,
+  DataSource.MinuteTens,
+  DataSource.MinuteUnits,
+]);
+
+const isTimeDigit = (e: Element) =>
+  e.kind === 'digit' && TIME_SOURCES.has(sourceId(e.source) ?? -1);
+
+const placeAndFrames = (e: Element) => ({
+  kind: e.kind,
+  source: 'source' in e && e.source !== undefined ? sourceId(e.source) : undefined,
+  x: 'x' in e ? e.x : undefined,
+  y: 'y' in e ? e.y : undefined,
+  frames: 'images' in e ? e.images.length : 0,
+  format: 'format' in e ? e.format : undefined,
+});
+
+function newProject(bytes: Uint8Array) {
+  const { project } = decompile(bytes, { skeleton: 69, faceId: 230, name: 'test' });
+  const { preview: _rendered, ...withoutPreview } = project;
+  return { project: withoutPreview, face: parse(bytes) };
+}
+
+/** A half see-through full-panel picture in too many colours for a palette, tinted by `shade`. */
+const fullPanel = (shade: number): RgbaImage => {
+  const data = new Uint8ClampedArray(PANEL_WIDTH * PANEL_HEIGHT * 4);
+  for (let i = 0; i < PANEL_WIDTH * PANEL_HEIGHT; i++)
+    data.set([i % PANEL_WIDTH, Math.floor(i / PANEL_WIDTH) % 256, shade * 40, 128], i * 4);
+  return { width: PANEL_WIDTH, height: PANEL_HEIGHT, data };
+};
+
+function expectOnPanel(elements: readonly Element[], pictures: ReadonlyMap<string, RgbaImage>) {
+  for (const element of elements) {
+    if (element.kind !== 'digit') continue;
+    const [first] = element.images;
+    const picture = first === undefined ? undefined : pictures.get(first);
+    expect(picture).toBeDefined();
+    expect(element.x).toBeGreaterThanOrEqual(0);
+    expect(element.y).toBeGreaterThanOrEqual(0);
+    expect(element.x + (picture?.width ?? 0)).toBeLessThanOrEqual(PANEL_WIDTH);
+    expect(element.y + (picture?.height ?? 0)).toBeLessThanOrEqual(PANEL_HEIGHT);
+  }
+}
+
+describe('dot digits', () => {
+  test('are the four time digits, sharing ten pictures, centred on the panel', () => {
+    for (const look of DOT_LOOKS) {
+      const style = dotDigitStyle(look);
+      expect(style.elements.map((e) => (e.kind === 'digit' ? e.source : e.kind))).toEqual([
+        DataSource.HourTens,
+        DataSource.HourUnits,
+        DataSource.MinuteTens,
+        DataSource.MinuteUnits,
+      ]);
+      expect(style.elements.map((e) => ('images' in e ? e.images.length : 0))).toEqual([
+        3, 10, 6, 10,
+      ]);
+      expect(style.pictures.size).toBe(10);
+      expect(style.proof).toBe('watch');
+      expectOnPanel(style.elements, style.pictures);
+    }
+  });
+
+  test('light only the dots of the glyph, in the look’s colour', () => {
+    const look = DOT_LOOKS[0];
+    if (!look) throw new Error('no dot look');
+    const one = [...dotDigitStyle(look).pictures.values()][1];
+    if (!one) throw new Error('no picture of 1');
+    const pixelAt = (x: number, y: number) => {
+      const at = (y * one.width + x) * 4;
+      return [...one.data.subarray(at, at + 4)];
+    };
+    const topOfTheStem = pixelAt(2 * look.cell, 0);
+    expect(topOfTheStem).toEqual([...look.color, 255]);
+    expect(pixelAt(0, 0)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('stock digits', () => {
+  test.skipIf(!skeleton)('takes the four time digits of a face, their pictures and layout', () => {
+    if (!skeleton) return;
+    const dots = dotDigitStyle({ name: 'Synthetic', cell: 6, block: 5, color: [255, 0, 0] });
+    const { project, assets } = decompile(skeleton, { skeleton: 69 });
+    const shiftedRight = dots.elements.map((e) => ('x' in e ? { ...e, x: e.x + 3 } : e));
+    const withDotTime = {
+      ...project,
+      style: [...project.style.filter((e) => !isTimeDigit(e)), ...shiftedRight],
+    };
+    const picture = (path: string) => {
+      const found = assets.get(path) ?? dots.pictures.get(path);
+      if (!found) throw new Error(`no picture ${path}`);
+      return found;
+    };
+    const { bytes } = compile(withDotTime, picture, skeleton, { optimize: false });
+
+    const style = stockDigitStyle(bytes, 'Synthetic face');
+    expect(style.elements.map(placeAndFrames)).toEqual(dots.elements.map(placeAndFrames));
+    expect([...style.pictures.values()]).toEqual([...dots.pictures.values()]);
+    expect(style.proof).toBe('watch');
+  });
+
+  test.skipIf(!skeleton)('refuses a face whose time is not one set of four digits', () => {
+    const cli = loadNode(PHOSPHOR);
+    const twoClocks = compile(cli.project, cli.assets, cli.skeleton).bytes;
+    expect(() => stockDigitStyle(twoClocks, 'PHOSPHOR')).toThrow(
+      'PHOSPHOR has no four time digits to take'
+    );
+  });
+
+  for (const { id, name } of STOCK_DIGIT_FACES)
+    test.skipIf(!skeleton || !corpusFace(id))(`${name} (${id}) fits a new project`, () => {
+      const bytes = corpusFace(id);
+      if (!bytes || !skeleton) return;
+      const style = stockDigitStyle(bytes, name);
+      expectOnPanel(style.elements, style.pictures);
+      const trial = tryStyle(newProject(skeleton), style);
+      expect(trial.ok ? [] : trial.problems).toEqual([]);
+    });
+});
+
+describe('text and progress styles', () => {
+  test.skipIf(!skeleton)('use the fonts and the weekday names stock 69 binds', () => {
+    if (!skeleton) return;
+    const face = parse(skeleton);
+    expect(boundFonts(face).map((f) => f.label)).toEqual([
+      'MiSans 24',
+      'MiSans 40',
+      'Roboto Medium 16',
+    ]);
+    expect(textFonts(face).map((f) => f.label)).toEqual([
+      ...[10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48].map((n) => `MiSans ${n}`),
+      'Roboto Medium 16',
+    ]);
+    expect(weekdayDictionary(face)).toBe(0);
+    const weekday = textStyles(face, 'weekday');
+    expect(weekday).toHaveLength(9);
+    expect(weekday[0]?.elements[0]).toMatchObject({
+      kind: 'text',
+      source: 'Weekday',
+      dictionary: 0,
+      font: { selector: 0, size: 24 },
+      align: 'center',
+    });
+    expect(weekday.every((s) => s.proof === 'emulator')).toBe(true);
+    expect(textStyles(face, 'time')).toEqual([]);
+  });
+
+  test.skipIf(!skeleton)('compile onto a new project', () => {
+    if (!skeleton) return;
+    const revision = newProject(skeleton);
+    const { face } = revision;
+    const kept = styles(face)[0]?.widgets.length ?? 0;
+    for (const widget of WIDGETS)
+      for (const style of [...progressStyles(widget), ...textStyles(face, widget)]) {
+        const trial = tryStyle(revision, style);
+        const drawn = trial.ok ? styles(trial.face)[0]?.widgets.length : trial.problems;
+        expect([trial.ok && trial.added, drawn]).toEqual([[kept], kept + 1]);
+        const preview = trial.ok ? layerThumbnail(trial.face, false, undefined, trial.added) : null;
+        expect(preview?.width).toBeGreaterThan(0);
+      }
+  });
+
+  test('offer a progress line only for the battery and the steps', () => {
+    expect(progressStyles('battery')[0]?.elements[0]).toMatchObject({
+      kind: 'rule',
+      source: 'Battery',
+    });
+    expect(progressStyles('steps')[0]?.proof).toBe('watch');
+    expect(progressStyles('calories')).toEqual([]);
+  });
+});
+
+describe('tryStyle', () => {
+  test.skipIf(!skeleton)('says why a style would break the picture memory limit', () => {
+    if (!skeleton) return;
+    const files = ['a.png', 'b.png', 'c.png'];
+    const heavy: WidgetStyle = {
+      name: 'heavy',
+      proof: 'watch',
+      elements: files.map((image): Element => ({
+        kind: 'image',
+        id: image,
+        x: 0,
+        y: 0,
+        image,
+        format: 'rgb565a',
+      })),
+      pictures: new Map(files.map((file, i) => [file, fullPanel(i + 1)])),
+    };
+    const trial = tryStyle(newProject(skeleton), heavy);
+    expect(trial.ok).toBe(false);
+    expect(trial.ok ? '' : trial.problems.join('\n')).toMatch(/memory/i);
+  });
+
+  test.skipIf(!skeleton)('records the revision it was made on', () => {
+    if (!skeleton) return;
+    const revision = newProject(skeleton);
+    const [style] = progressStyles('battery');
+    if (!style) throw new Error('no battery line');
+    expect(tryStyle(revision, style)).toMatchObject({ ok: true, base: revision });
+  });
+
+  test.skipIf(!skeleton)('waits for a face that has not caught up with the project', () => {
+    if (!skeleton) return;
+    const [style] = progressStyles('battery');
+    if (!style) throw new Error('no battery line');
+    const trial = tryStyle({ ...newProject(skeleton), faceBehind: true }, style);
+    expect(trial).toEqual({ ok: false, problems: [expect.stringMatching(/catching up/)] });
+  });
+});
+
+describe('styleAsGroup', () => {
+  const style = dotDigitStyle(DOT_LOOKS[0] ?? { name: 'x', cell: 1, block: 1, color: [0, 0, 0] });
+
+  test('names the group after the widget, or the next free number', () => {
+    const elements: Element[] = [{ kind: 'keep', id: 'a', reuse: 0, type: 'Arc', group: 'time' }];
+    expect(freeGroupName([], 'time')).toBe('time');
+    expect(freeGroupName(elements, 'time')).toBe('time 2');
+    expect(freeGroupName(elements, 'heart rate')).toBe('heart rate');
+  });
+
+  test('puts every element in the group, with ids of their own and the folder’s file names', () => {
+    const existing: Element[] = [{ kind: 'keep', id: 'time hour tens', reuse: 0, type: 'Arc' }];
+    const [first] = style.pictures.keys();
+    const added = styleAsGroup(style, existing, 'time', (path) =>
+      path === first ? 'renamed.png' : path
+    );
+    expect(added.map((e) => e.group)).toEqual(['time', 'time', 'time', 'time']);
+    expect(added.map((e) => e.id)).toEqual([
+      'time hour tens-2',
+      'time hour units',
+      'time minute tens',
+      'time minute units',
+    ]);
+    expect(added[0]?.kind === 'digit' && added[0].images[0]).toBe('renamed.png');
+  });
+});
+
+describe('dotLookOf', () => {
+  test('reads the size and colour back from every dot font picture', () => {
+    for (const colour of DOT_COLOURS) {
+      for (const file of dotDigitStyle(dotLook(LARGE, colour)).pictures.keys()) {
+        expect(dotLookOf(`assets/${file}`)).toEqual({ size: LARGE, colour });
+      }
+    }
+  });
+
+  test('knows nothing of other pictures', () => {
+    expect(dotLookOf('assets/hour-0.png')).toBeUndefined();
+  });
+});

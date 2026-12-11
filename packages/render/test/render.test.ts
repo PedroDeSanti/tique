@@ -140,8 +140,8 @@ describe('render() on a synthetic face', () => {
     expect(out.approximate).toEqual(['widget 0: type 9 is not drawn']);
   });
 
-  it('returns the box each widget was drawn into, aligned boxes included', () => {
-    const ruleWithoutBox = 3;
+  it('returns the box each widget was drawn into, aligned boxes and lines included', () => {
+    const ruleToAlignTo = 3;
     const out = render(
       face([
         {
@@ -204,7 +204,7 @@ describe('render() on a synthetic face', () => {
           width: 30,
           height: 12,
           alignCode: ALIGN_TOP_MID,
-          alignTarget: ruleWithoutBox,
+          alignTarget: ruleToAlignTo,
           color: -1,
           font: 0,
           numberFormat: 0,
@@ -216,7 +216,7 @@ describe('render() on a synthetic face', () => {
       { x1: 10, y1: 20, x2: 13, y2: 23 },
       { x1: 12, y1: 25, x2: 15, y2: 28 },
       { x1: 12, y1: 29, x2: 15, y2: 32 },
-      null,
+      { x1: 0, y1: -1, x2: 8, y2: 0 },
       null,
       null,
       { x1: 113, y1: 1, x2: 142, y2: 12 },

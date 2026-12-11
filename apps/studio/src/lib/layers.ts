@@ -13,6 +13,8 @@ import {
 } from '@fit3/format';
 import type { Area } from '@fit3/render';
 
+import type { Size } from './viewport.ts';
+
 export interface Layer {
   /** Its index in the style's widget table: the draw order. */
   readonly index: number;
@@ -50,7 +52,7 @@ export function layersOf(
 }
 
 /** The width and height of the inclusive `box`. */
-export function boxSize(box: Area): { width: number; height: number } {
+export function boxSize(box: Area): Size {
   return { width: box.x2 - box.x1 + 1, height: box.y2 - box.y1 + 1 };
 }
 
@@ -97,4 +99,20 @@ export function boxAround(boxes: readonly (Area | null)[]): Area | null {
         : (box ?? around),
     null
   );
+}
+
+/**
+ * Whether pressing `point` over layer `hit` keeps the `selected` layers selected: it is one of
+ * them, or it is drawn below them inside the box around them, like the background between digits.
+ */
+export function keepsSelection(
+  boxes: readonly (Area | null)[],
+  selected: readonly number[],
+  hit: number,
+  point: { x: number; y: number }
+): boolean {
+  if (selected.includes(hit)) return true;
+  const around = boxAround(selected.map((index) => boxes[index] ?? null));
+  const drawnBelow = selected.some((index) => index > hit);
+  return drawnBelow && around !== null && contains(around, point);
 }

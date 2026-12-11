@@ -2,7 +2,7 @@ import { WidgetType, type AnimationWidget, type StyleEntry } from '@fit3/format'
 import { render } from '@fit3/render';
 import { describe, expect, test } from 'vitest';
 
-import { boxSize, layersOf, leadAnimation, playingAnimations } from '@/lib/layers';
+import { boxSize, keepsSelection, layersOf, leadAnimation, playingAnimations } from '@/lib/layers';
 import { loadProject, openBin } from '@/lib/project';
 import { shownStyle } from '@/lib/viewer-store';
 
@@ -93,5 +93,22 @@ describe('the animations', () => {
 
   test('a style without an Animation has no lead', () => {
     expect(leadAnimation(undefined)).toBeUndefined();
+  });
+});
+
+describe('keepsSelection', () => {
+  const background = { x1: 0, y1: 0, x2: 255, y2: 401 };
+  const hours = { x1: 20, y1: 40, x2: 100, y2: 80 };
+  const minutes = { x1: 140, y1: 40, x2: 220, y2: 80 };
+  const sticker = { x1: 110, y1: 50, x2: 130, y2: 70 };
+  const boxes = [background, hours, minutes, sticker];
+
+  test('keeps the selection when pressing the background between its layers', () => {
+    expect(keepsSelection(boxes, [1, 2], 0, { x: 120, y: 45 })).toBe(true);
+  });
+
+  test('drops it for a layer drawn above it or a press outside its box', () => {
+    expect(keepsSelection(boxes, [1, 2], 3, { x: 120, y: 60 })).toBe(false);
+    expect(keepsSelection(boxes, [1, 2], 0, { x: 120, y: 200 })).toBe(false);
   });
 });

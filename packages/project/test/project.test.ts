@@ -15,13 +15,21 @@ import { deflateSync, crc32 as zlibCrc32 } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   aod,
+  decodeRaster,
+  encodeRaster,
+  fontBindings,
+  ImageFormat,
   keepStyles,
   parse,
   serialize,
   setFaceId,
   styles,
   validate,
+  pictureMemory,
+  WidgetType,
+  type RgbaImage,
 } from '../../format/src/index.ts';
+import { render } from '../../render/src/index.ts';
 import { decodePng, encodePng, loadProject, stockPath } from '../node/index.ts';
 import { isStoreUrl, storeHash } from '../node/stock.ts';
 import {
@@ -30,6 +38,9 @@ import {
   crc32,
   decompile,
   validateProject,
+  type Align,
+  type Element,
+  type ImageElement,
   type Project,
 } from '../src/index.ts';
 
@@ -98,6 +109,11 @@ describe('face.json schema', () => {
       },
       '$.style[3].group',
     ],
+    [
+      'originals that are not one per picture',
+      (p) => Object.assign(p.style[1]!, { originals: ['time/0.png'] }),
+      '$.style[1].originals',
+    ],
     ['an AOD element that does not reuse', (p) => delete p.aod[0]!.reuse, '$.aod[0].reuse'],
     ['a bad colour', (p) => Object.assign(p.style[5]!, { color: 'green' }), '$.style[5].color'],
     [
@@ -164,7 +180,7 @@ describe('compile', () => {
     ['phosphor-status', status],
     ['phosphor-linhas', linhas],
   ] as const)('%s compiles to the shipped bytes, validates and parses back', (name, p) => {
-    const { bytes, warnings } = compile(p.project, p.assets, p.skeleton);
+    const { bytes, warnings } = compile(p.project, p.assets, p.skeleton, { optimize: false });
     expect(sha(bytes)).toBe(SHIPPED[name]);
     expect(warnings).toEqual([]);
     expect(validate(bytes).filter((i) => i.severity === 'error')).toEqual([]);
@@ -177,7 +193,7 @@ describe('compile', () => {
 
   it.each(Object.entries(PORTED))('%s compiles to its reference bytes', (name, hash) => {
     const p = loadProject(join(PROJECTS, name));
-    expect(sha(compile(p.project, p.assets, p.skeleton).bytes)).toBe(hash);
+    expect(sha(compile(p.project, p.assets, p.skeleton, { optimize: false }).bytes)).toBe(hash);
   });
 
   const refuses: [string, (p: Project) => void, RegExp][] = [
@@ -208,12 +224,49 @@ describe('compile', () => {
     expect(() => compile(p, status.assets, status.skeleton)).toThrow(message);
   });
 
+  it('binds a MiSans size the skeleton lacks, loaded by every style, and round-trips', () => {
+    const p = clone(status.project);
+    Object.assign(p.style[5]!, { font: { selector: 0, size: 32 } });
+    const { bytes } = compile(p, status.assets, status.skeleton);
+    const face = parse(bytes);
+    expect([...fontBindings(face).values()].map((b) => `${b.selector}/${b.pixelSize}`)).toEqual([
+      '0/24',
+      '0/40',
+      '3/16',
+      '0/32',
+    ]);
+    expect([styles(face)[0]!.fontCount, aod(face)!.fontCount]).toEqual([4, 4]);
+    expect(validate(bytes).filter((i) => i.severity === 'error')).toEqual([]);
+    const back = roundTrip(bytes);
+    expect(back.same).toBe(true);
+    expect(back.project.style[5]).toMatchObject({ font: { selector: 0, size: 32 } });
+  });
+
+  it('refuses text in more fonts than a stock face binds', () => {
+    const p = clone(status.project);
+    Object.assign(p.style[5]!, { font: { selector: 0, size: 10 } });
+    Object.assign(p.style[6]!, { font: { selector: 0, size: 12 } });
+    const hr = p.style[6]!;
+    if (hr.kind !== 'text') throw new Error('not a text element');
+    const { reuse: _reused, ...appended } = hr;
+    p.style.push({ ...appended, id: 'more', font: { selector: 0, size: 18 } });
+    expect(() => compile(p, status.assets, status.skeleton)).toThrow(/at most 5/);
+  });
+
   it('ignores layer groups: a grouped project compiles to the same bytes', () => {
     const grouped = clone(status.project);
     for (const element of grouped.style.slice(1, 5)) element.group = 'time';
     expect(validateProject(grouped)).toEqual([]);
     const plain = compile(status.project, status.assets, status.skeleton).bytes;
     expect(same(compile(grouped, status.assets, status.skeleton).bytes, plain)).toBe(true);
+  });
+
+  it('ignores the originals of resized pictures', () => {
+    const resized = clone(status.project);
+    Object.assign(resized.style[0]!, { originals: ['originals/bg.png'] });
+    expect(validateProject(resized)).toEqual([]);
+    const plain = compile(status.project, status.assets, status.skeleton).bytes;
+    expect(same(compile(resized, status.assets, status.skeleton).bytes, plain)).toBe(true);
   });
 
   it('refuses a thumbnail when the skeleton has no preview.bin', () => {
@@ -291,17 +344,215 @@ describe.skipIf(!existsSync(stockPath(69)))('decompile', () => {
   });
 });
 
+/** `n` full-panel pictures, each under a different digit so that none of them is flattened. */
 const fullPanel = (p: Project, n: number) => {
   for (let i = 0; i < n; i++)
-    p.style.splice(-1, 0, { kind: 'image', id: `big${i}`, x: 0, y: 0, image: 'bg.png' });
+    p.style.splice(-1 - 2 * i, 0, { kind: 'image', id: `big${i}`, x: 0, y: 0, image: 'bg.png' });
 };
+
+/** A `width` × `height` picture from (`left`, `top`) of one whose every pixel tells its place. */
+const gradient = (width: number, height: number, left = 0, top = 0) => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      data.set(
+        [(left + x) % 256, (top + y) % 256, (left + x + top + y) % 256, 255],
+        (y * width + x) * 4
+      );
+  return { width, height, data };
+};
+
+/** PHOSPHOR status with `photo.png` appended on top at (`x`, `y`). */
+const withPhoto = (x: number, y: number, align?: Align) => {
+  const p = clone(status.project);
+  p.style.push({ kind: 'image', id: 'photo', x, y, image: 'photo.png', format: 'rgb565', align });
+  return p;
+};
+
+/** The top widget of the style in `bytes`, a Static, and its picture. */
+const lastWidget = (bytes: Uint8Array) => {
+  const style = styles(parse(bytes))[0]!;
+  const widget = style.widgets.at(-1)!;
+  if (widget.type !== WidgetType.Static) throw new Error('not a Static');
+  return { widget, raster: decodeRaster(style.images[widget.image]!) };
+};
+
+describe('pictures past the panel', () => {
+  const photo = gradient(1000, 1500);
+  const assets = (path: string) => (path === 'photo.png' ? photo : status.assets(path));
+
+  it('compile a picture bigger than the panel, cut to the part it shows, at its corner', () => {
+    const { bytes } = compile(withPhoto(-300, -500), assets, status.skeleton);
+    const { widget, raster } = lastWidget(bytes);
+    expect([widget.x, widget.y, raster.width, raster.height]).toEqual([0, 0, 256, 402]);
+    const shown = decodeRaster(encodeRaster(gradient(256, 402, 300, 500), ImageFormat.RGB565));
+    expect(raster.data).toEqual(shown.data);
+  });
+
+  it('count the cut picture in the memory budget, so a zoomed photo fits', () => {
+    const r = compile(withPhoto(-300, -500), assets, status.skeleton);
+    expect(r.warnings.join()).not.toMatch(/picture_memory/);
+  });
+
+  it('keep the whole picture in the uncut face an editor draws', () => {
+    const { face } = compile(withPhoto(-300, -500), assets, status.skeleton, { uncut: true });
+    const widget = styles(face)[0]!.widgets.at(-1)!;
+    expect('x' in widget && [widget.x, widget.y]).toEqual([-300, -500]);
+  });
+
+  it('cut every frame of a Sprite by the same rows and columns', () => {
+    const p = clone(status.project);
+    const weekday = p.style.find((e) => e.id === 'weekday')!;
+    Object.assign(weekday, { x: -5, y: 400 });
+    const { bytes } = compile(p, status.assets, status.skeleton, { optimize: false });
+    const style = styles(parse(bytes))[0]!;
+    const sprite = style.widgets[p.style.indexOf(weekday)]!;
+    if (sprite.type !== WidgetType.Sprite) throw new Error('not a Sprite');
+    expect([sprite.x, sprite.y]).toEqual([0, 400]);
+    const original = status.assets('weekday/0.png');
+    expect(sprite.frames.map((f) => [style.images[f]!.width, style.images[f]!.height])).toEqual(
+      sprite.frames.map(() => [original.width - 5, 2])
+    );
+  });
+
+  it('warn about a picture wholly off the panel and keep one pixel of it there', () => {
+    const r = compile(withPhoto(300, 0), assets, status.skeleton);
+    expect(r.warnings.join()).toMatch(/style\.photo: lies wholly off the panel/);
+    const { widget, raster } = lastWidget(r.bytes);
+    expect([widget.x, widget.y, raster.width, raster.height]).toEqual([300, 0, 1, 1]);
+  });
+
+  it('refuse to cut a centred picture, whose place hangs on its width', () => {
+    expect(() => compile(withPhoto(-300, 0, 'center'), assets, status.skeleton)).toThrow(
+      /centred or right-aligned picture must fit inside the panel/
+    );
+  });
+});
+
+/** A `width` × `height` picture of one colour and one alpha. */
+const flat = (width: number, height: number, rgba: readonly number[]): RgbaImage => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.set(rgba, i * 4);
+  return { width, height, data };
+};
+
+const picture = (id: string, image: string, x: number, y: number): ImageElement => ({
+  kind: 'image',
+  id,
+  image,
+  x,
+  y,
+});
+const styleOf = (bytes: Uint8Array) => styles(parse(bytes))[0]!;
+const seeThrough = (id: string, image: string, x: number, y: number): ImageElement => ({
+  ...picture(id, image, x, y),
+  format: 'rgb565a',
+});
+const stills = (bytes: Uint8Array) =>
+  styleOf(bytes).widgets.filter((w) => w.type === WidgetType.Static);
+
+/** The background, three photos and a see-through picture over them, the time, and a tint on top. */
+const stacked = () => {
+  const p = clone(status.project);
+  const digits = p.style.flatMap(({ reuse, ...e }) =>
+    e.kind === 'digit' && reuse !== undefined ? [e] : []
+  );
+  p.style = [
+    p.style[0]!,
+    picture('a', 'photo-a.png', 0, 0),
+    picture('b', 'photo-b.png', -44, 0),
+    picture('c', 'photo-c.png', 0, 0),
+    seeThrough('glass', 'glass.png', 100, 300),
+    ...digits,
+    seeThrough('tint', 'tint.png', 10, 20),
+  ];
+  return p;
+};
+
+describe('flattening still pictures', () => {
+  const pictures: Record<string, RgbaImage> = {
+    'photo-a.png': gradient(256, 402),
+    'photo-b.png': gradient(300, 402, 40, 7),
+    'photo-c.png': gradient(256, 402, 90, 33),
+    'glass.png': flat(120, 80, [250, 40, 90, 128]),
+    'tint.png': flat(60, 60, [10, 200, 30, 77]),
+    'patch.png': flat(60, 60, [200, 180, 20, 255]),
+  };
+  const assets = (path: string) => pictures[path] ?? status.assets(path);
+  const memoryOf = (p: Project) =>
+    pictureMemory(styleOf(compile(p, assets, status.skeleton, { optimize: false }).bytes));
+  /** `p` compiled for the band, after checking it draws what its layers draw, at two times. */
+  const sameFrame = (p: Project) => {
+    const band = compile(p, assets, status.skeleton);
+    const layered = compile(p, assets, status.skeleton, { uncut: true }).face;
+    for (const time of ['10:08:00', '23:59:59']) {
+      const shown = render(parse(band.bytes), { time }).rgb565;
+      expect(shown).toEqual(render(layered, { time }).rgb565);
+    }
+    return band.bytes;
+  };
+
+  it('merge the pictures under the time into one opaque background, drawn as the layers draw', () => {
+    const bytes = sameFrame(stacked());
+    const style = styleOf(bytes);
+    const [background] = stills(bytes);
+    if (background?.type !== WidgetType.Static) throw new Error('no background');
+    const raster = style.images[background.image]!;
+    expect([raster.format, raster.width, raster.height]).toEqual([ImageFormat.RGB565, 256, 402]);
+    expect(stills(bytes)).toHaveLength(2);
+  });
+
+  it('hold one panel of pictures under the time, as a face of the background alone does', () => {
+    const p = stacked();
+    const alone = { ...p, style: [p.style[0]!, ...p.style.slice(5)] };
+    expect(memoryOf(p)).toBe(memoryOf(alone));
+  });
+
+  it('merge the pictures between two changing widgets over the union of their boxes', () => {
+    const p = stacked();
+    p.style.push(picture('patch', 'patch.png', 40, 20));
+    const bytes = sameFrame(p);
+    const top = stills(bytes).at(-1)!;
+    const raster = styleOf(bytes).images[top.image]!;
+    expect([top.x, top.y, raster.width, raster.height]).toEqual([10, 20, 90, 60]);
+    expect(stills(bytes)).toHaveLength(2);
+  });
+
+  it('keep see-through pictures over one another layered, since one layer cannot draw them', () => {
+    const p = stacked();
+    p.style.push(seeThrough('more-glass', 'glass.png', 0, 0));
+    expect(stills(sameFrame(p))).toHaveLength(3);
+  });
+
+  it('flatten the skeleton pictures it keeps byte for byte once the project adds an element', () => {
+    const layered = compile(stacked(), assets, status.skeleton, { uncut: true }).face;
+    const kept = styleOf(serialize(layered)).widgets.map((w, reuse): Element => ({
+      kind: 'keep',
+      id: `kept${reuse}`,
+      reuse,
+      type: WidgetType[w.type] ?? `Type${w.type}`,
+    }));
+    const keptAod = aod(layered)!.widgets.map((w, reuse): Element => ({
+      kind: 'keep',
+      id: `aod${reuse}`,
+      reuse,
+      type: WidgetType[w.type] ?? `Type${w.type}`,
+    }));
+    const p = { ...status.project, style: kept, aod: keptAod };
+    const appended = { ...p, style: [...kept, picture('patch', 'patch.png', 40, 20)] };
+    const compiled = (q: Project) => compile(q, assets, serialize(layered)).bytes;
+    expect(() => compiled(p)).toThrow(/picture_memory/);
+    expect(stills(compiled(appended))).toHaveLength(2);
+  });
+});
 
 describe('safety', () => {
   it('refuses picture memory over 800 KiB unless allowBigMemory', () => {
     const p = clone(status.project);
     fullPanel(p, 3); // 3 × 205,888 B on top of PHOSPHOR's 332,860
-    expect(() => compile(p, status.assets, status.skeleton)).toThrow(/picture_memory/);
-    const r = compile(p, status.assets, status.skeleton, { allowBigMemory: true });
+    const unoptimized = { optimize: false };
+    expect(() => compile(p, status.assets, status.skeleton, unoptimized)).toThrow(/picture_memory/);
+    const r = compile(p, status.assets, status.skeleton, { ...unoptimized, allowBigMemory: true });
     expect(r.warnings.join()).toMatch(/picture_memory/);
   });
 
@@ -365,8 +616,8 @@ describe('PNG decoder', () => {
   it('rejects truncated pixel data', () => {
     expect(() => decodePng(png(4, 4, new Uint8Array(10)))).toThrow(/needs 68/);
   });
-  it('rejects images larger than the panel', () => {
-    expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 256×402/);
+  it('rejects images larger than 4096 a side', () => {
+    expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 4096×4096/);
   });
   it('rejects a truncated chunk and a non-PNG', () => {
     expect(() => decodePng(ok.subarray(0, ok.length - 20))).toThrow(/truncated PNG/);
@@ -397,7 +648,14 @@ const fit3 = (...args: string[]) => {
 describe('CLI (bun fit3)', () => {
   it('builds a project to the shipped bytes', () => {
     const out = join(tmp, 'status.bin');
-    const r = fit3('build', join(PROJECTS, 'phosphor-status'), '-o', out, '--json');
+    const r = fit3(
+      'build',
+      join(PROJECTS, 'phosphor-status'),
+      '-o',
+      out,
+      '--json',
+      '--no-optimize'
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.out)).toMatchObject({ ok: true, faceId: 201, warnings: [] });
     expect(sha(readFileSync(out))).toBe(SHIPPED['phosphor-status']);
@@ -446,6 +704,21 @@ describe('CLI (bun fit3)', () => {
     const started = JSON.parse(readFileSync(join(dir, 'face.json'), 'utf8'));
     expect(started.preview).toBeUndefined();
     expect(started.style[1]).toMatchObject({ kind: 'digit', format: 'rgb565' });
+    expect(fit3('build', dir).status).toBe(0);
+  });
+
+  it('starts a blank project: a black background and the AOD, which builds', () => {
+    const dir = join(tmp, 'blank');
+    expect(fit3('new', dir, '--blank', '--id', '230').status).toBe(0);
+    const started = JSON.parse(readFileSync(join(dir, 'face.json'), 'utf8'));
+    expect(started).toMatchObject({ faceId: 230, skeleton: 69 });
+    expect(started.preview).toBeUndefined();
+    expect(started.style).toMatchObject([
+      { kind: 'image', id: 'background', image: 'background.png' },
+    ]);
+    expect(started.aod.length).toBeGreaterThan(0);
+    const background = decodePng(readFileSync(join(dir, 'assets/background.png')));
+    expect(new Set(background.data.filter((_, i) => i % 4 !== 3))).toEqual(new Set([0]));
     expect(fit3('build', dir).status).toBe(0);
   });
 

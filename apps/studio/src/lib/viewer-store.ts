@@ -6,15 +6,33 @@
  * @module
  */
 
-import { aod, styles, type Face, type Issue, type StyleEntry } from '@fit3/format';
+import {
+  aod,
+  errorMessage,
+  styles,
+  type Face,
+  type Issue,
+  type RgbaImage,
+  type StyleEntry,
+} from '@fit3/format';
 import type { Project } from '@fit3/project';
-import type { FontPack, RenderOptions } from '@fit3/render';
+import type { Area, FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import { sameProject, type Offset, type Revision } from './edit.ts';
+import { sameProject, shownList, type ElementList, type Offset, type Revision } from './edit.ts';
+import { addAssets } from './folder.ts';
+import { pngFile } from './png.ts';
+import type { Resampling } from './resample.ts';
+import type { Resize } from './resize.ts';
 
 export type FaceSource =
-  | { readonly kind: 'project'; readonly name: string; readonly handle: FileSystemDirectoryHandle }
+  | {
+      readonly kind: 'project';
+      readonly name: string;
+      readonly handle: FileSystemDirectoryHandle;
+      /** Made in this browser, with no folder on disk. */
+      readonly inBrowser: boolean;
+    }
   | { readonly kind: 'bin'; readonly name: string }
   | { readonly kind: 'stock'; readonly id: number; readonly name: string };
 
@@ -26,6 +44,8 @@ export interface Loaded {
   readonly issues: readonly Issue[];
   /** The compiler's warnings (projects only). */
   readonly warnings: readonly string[];
+  /** The project has edits the face shows only once the folder recompiles. */
+  readonly faceBehind?: boolean;
 }
 
 export interface PreviewValues {
@@ -50,6 +70,12 @@ export interface Preview {
   readonly playing: boolean;
 }
 
+/** A resize dragged from the selection drawn in `boxes`, until it is `committing` as an edit. */
+export interface Transform extends Resize {
+  readonly boxes: readonly (Area | null)[];
+  readonly committing: boolean;
+}
+
 export interface View {
   /** Black out the panel's rounded corners. */
   readonly mask: boolean;
@@ -69,6 +95,11 @@ export interface View {
   readonly selected: readonly number[];
   /** How far the selected layers are being dragged, before the drop makes it an edit. */
   readonly drag: Offset | undefined;
+  /** The resize being dragged, before it is committed as an edit. */
+  readonly transform: Transform | undefined;
+  /** Show the selection's size and place against the panel beside its box. */
+  readonly sizeShown: boolean;
+  readonly resampling: Resampling;
 }
 
 /** The revisions before and after the one on screen, for undo and redo. */
@@ -90,6 +121,11 @@ export interface ViewerState {
   readonly history: History;
   /** The project on screen has edits the folder does not have yet. */
   readonly unsaved: boolean;
+  /**
+   * What the last edit changed on its own that the person should know, such as a picture scaled to
+   * fit; the next edit, undo or redo clears it.
+   */
+  readonly notices: readonly string[];
 
   readonly begin: () => number;
   /** Show a new face from the open `request`, its animation from the start. */
@@ -97,6 +133,8 @@ export interface ViewerState {
   /** Show a new build of the face on screen from the open `request`, its animation where it was. */
   readonly reload: (request: number, loaded: Loaded) => void;
   readonly fail: (request: number, problems: readonly string[]) => void;
+  /** Shows `notices`; `[]` dismisses them. */
+  readonly notify: (notices: readonly string[]) => void;
   readonly setPreview: (patch: Partial<Omit<Preview, 'values'>>) => void;
   readonly setValues: (patch: Partial<PreviewValues>) => void;
   readonly setView: (patch: Partial<View>) => void;
@@ -116,6 +154,17 @@ export interface ViewerState {
    * undone. A change that gives back the same revision is no edit.
    */
   readonly edit: (change: (current: Revision) => Revision) => void;
+  /**
+   * Writes a trial's new `pictures` into the project folder's assets, then makes what `toRevision`
+   * makes of the names they got there one edit, with `notices` shown and `select` selected, while
+   * the project on screen is still `base`. Gives back why not otherwise, the project untouched.
+   */
+  readonly commitTrial: (
+    base: Project,
+    pictures: ReadonlyMap<string, RgbaImage>,
+    toRevision: (rename: (path: string) => string) => Revision,
+    after?: TrialOutcome
+  ) => Promise<readonly string[]>;
   readonly undo: () => void;
   readonly redo: () => void;
   /** The folder now holds `project`: nothing is left to save unless the project changed since. */
@@ -124,9 +173,21 @@ export interface ViewerState {
   readonly saveFailed: (request: number, problems: readonly string[]) => void;
 }
 
+/** What the person sees once a trial is committed. */
+export interface TrialOutcome {
+  readonly notices?: readonly string[];
+  readonly select?: readonly number[];
+}
+
+export const FACE_CHANGED = 'the face changed, try again';
+
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
 
-const NOTHING_SELECTED: Pick<View, 'selected' | 'drag'> = { selected: [], drag: undefined };
+const NOTHING_SELECTED: Pick<View, 'selected' | 'drag' | 'transform'> = {
+  selected: [],
+  drag: undefined,
+  transform: undefined,
+};
 
 const NO_HISTORY: History = { past: [], future: [] };
 
@@ -134,20 +195,68 @@ const NO_HISTORY: History = { past: [], future: [] };
 const MAX_UNDO = 200;
 
 const revisionOf = (loaded: Loaded | undefined): Revision | undefined =>
-  loaded?.project ? { project: loaded.project, face: loaded.face } : undefined;
+  loaded?.project
+    ? { project: loaded.project, face: loaded.face, faceBehind: loaded.faceBehind }
+    : undefined;
 
 const sameLayers = (a: Revision, b: Revision) =>
   a.project.style.length === b.project.style.length &&
   a.project.aod.length === b.project.aod.length;
 
+/** The element list the preview of `state` shows: the AOD's while it shows the always-on display. */
+export const listShownIn = ({ loaded, preview }: ViewerState): ElementList =>
+  shownList(preview.aod && loaded !== undefined && aod(loaded.face) !== undefined);
+
+/** Where the layer at `index` of `list` in `from` is in `to`, found by its id; still `index` when it has none there. */
+function layerIndexAcross(from: Revision, to: Revision, list: ElementList, index: number): number {
+  const id = from.project[list][index]?.id;
+  const at = to.project[list].findIndex((element) => element.id === id);
+  return at < 0 ? index : at;
+}
+
 /**
- * `view` once the project goes from `from` to `to`: what it holds by layer index starts over when
- * the layers were added or removed, since the indices no longer name the same layers.
+ * `view` of `list` once the project goes from `from` to `to`: what it holds by layer index follows
+ * its layers when they were reordered, and starts over when layers were added or removed, since
+ * the indices no longer name the same layers.
  */
-const viewAcross = (view: View, from: Revision, to: Revision): View =>
-  sameLayers(from, to)
-    ? view
-    : { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED };
+function viewAcross(view: View, from: Revision, to: Revision, list: ElementList): View {
+  if (!sameLayers(from, to))
+    return { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED };
+  const across = (index: number) => layerIndexAcross(from, to, list, index);
+  return {
+    ...view,
+    hoverLayer: undefined,
+    selected: view.selected.map(across),
+    hiddenLayers: new Set([...view.hiddenLayers].map(across)),
+    soloLayer: view.soloLayer === undefined ? undefined : across(view.soloLayer),
+  };
+}
+
+/** The state once `next` replaces the revision on screen, `current`, as one edit. */
+function edited(
+  state: ViewerState,
+  current: Revision,
+  next: Revision
+): Pick<ViewerState, 'loaded' | 'history' | 'unsaved' | 'notices' | 'view'> {
+  const { loaded, history, view } = state;
+  const across = viewAcross(view, current, next, listShownIn(state));
+  return {
+    loaded: loaded && { ...loaded, ...next },
+    history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
+    unsaved: true,
+    notices: [],
+    view: { ...across, drag: undefined, transform: undefined },
+  };
+}
+
+async function writtenPictures(
+  folder: FileSystemDirectoryHandle,
+  pictures: ReadonlyMap<string, RgbaImage>
+): Promise<ReadonlyMap<string, string>> {
+  const files = await Promise.all([...pictures].map(([name, picture]) => pngFile(name, picture)));
+  const added = await addAssets(folder, files);
+  return new Map(added.map(({ file, name }) => [file.name, name]));
+}
 
 /**
  * Whether a recompile of the folder is older than the project on screen: one of the edits written
@@ -182,6 +291,8 @@ export function createViewerStore(): StoreApi<ViewerState> {
       activeArea: false,
       pixel: undefined,
       hoverLayer: undefined,
+      resampling: 'auto',
+      sizeShown: false,
       ...ALL_LAYERS_SHOWN,
       ...NOTHING_SELECTED,
     },
@@ -189,6 +300,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
     request: 0,
     history: NO_HISTORY,
     unsaved: false,
+    notices: [],
 
     begin: () => {
       const request = get().request + 1;
@@ -205,6 +317,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
         view: { ...get().view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED },
         history: NO_HISTORY,
         unsaved: false,
+        notices: [],
       });
     },
     reload: (request, loaded) => {
@@ -226,6 +339,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
     fail: (request, problems) => {
       if (request === get().request) set({ busy: false, problems });
     },
+    notify: (notices) => set({ notices }),
     setPreview: (patch) => {
       const { preview, view } = get();
       const styleChanged = patch.aod !== undefined && patch.aod !== preview.aod;
@@ -256,19 +370,31 @@ export function createViewerStore(): StoreApi<ViewerState> {
       set({ preview: { ...preview, playing: false, elapsedMs } });
     },
     setFonts: (fonts) => set({ fonts }),
-    select: (selected) => get().setView({ selected, drag: undefined }),
+    select: (selected) => get().setView({ selected, drag: undefined, transform: undefined }),
     edit: (change) => {
-      const { loaded, history, view } = get();
-      const current = revisionOf(loaded);
-      if (!loaded || !current) return;
+      const current = revisionOf(get().loaded);
+      if (!current) return;
       const next = change(current);
-      if (next === current) return;
-      set({
-        loaded: { ...loaded, ...next },
-        history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
-        unsaved: true,
-        view: { ...viewAcross(view, current, next), drag: undefined },
-      });
+      if (next !== current) set(edited(get(), current, next));
+    },
+    commitTrial: async (base, pictures, toRevision, { notices = [], select } = {}) => {
+      const holdsBase = () => sameProject(get().loaded?.project, base);
+      const source = get().loaded?.source;
+      if (source?.kind !== 'project' || !holdsBase()) return [FACE_CHANGED];
+      const renames = await writtenPictures(source.handle, pictures).catch((e: unknown) =>
+        errorMessage(e)
+      );
+      if (typeof renames === 'string')
+        return [`the pictures could not be written to ${source.name}: ${renames}`];
+      const current = revisionOf(get().loaded);
+      if (!current || !holdsBase()) return [FACE_CHANGED];
+      const next = edited(
+        get(),
+        current,
+        toRevision((path) => renames.get(path) ?? path)
+      );
+      set({ ...next, view: { ...next.view, selected: select ?? next.view.selected }, notices });
+      return [];
     },
     undo: () => {
       const { loaded, history } = get();
@@ -277,9 +403,10 @@ export function createViewerStore(): StoreApi<ViewerState> {
       if (!loaded || !current || !previous) return;
       set({
         loaded: { ...loaded, ...previous },
-        view: viewAcross(get().view, current, previous),
+        view: viewAcross(get().view, current, previous, listShownIn(get())),
         history: { past: history.past.slice(0, -1), future: [current, ...history.future] },
         unsaved: true,
+        notices: [],
       });
     },
     redo: () => {
@@ -289,9 +416,10 @@ export function createViewerStore(): StoreApi<ViewerState> {
       if (!loaded || !current || !next) return;
       set({
         loaded: { ...loaded, ...next },
-        view: viewAcross(get().view, current, next),
+        view: viewAcross(get().view, current, next, listShownIn(get())),
         history: { past: [...history.past, current], future },
         unsaved: true,
+        notices: [],
       });
     },
     saved: (project) => {

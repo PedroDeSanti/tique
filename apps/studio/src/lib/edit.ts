@@ -6,8 +6,16 @@
  * @module
  */
 
-import { aod, styles, WidgetType, type Face, type Widget } from '@fit3/format';
-import { sourceOf, type Element, type Format, type Project } from '@fit3/project';
+import { aod, styles, WidgetType, type Face, type RgbaImage, type Widget } from '@fit3/format';
+import {
+  OPAQUE,
+  sourceOf,
+  withPicturesOf,
+  type Element,
+  type Format,
+  type Project,
+  type TextElement,
+} from '@fit3/project';
 
 import { claimName, stemOf } from './names.ts';
 
@@ -24,6 +32,8 @@ export interface Offset {
 export interface Revision {
   readonly project: Project;
   readonly face: Face;
+  /** The project has edits the face shows only once the folder recompiles. */
+  readonly faceBehind?: boolean;
 }
 
 /** The list the preview shows: the AOD's while it shows the always-on display. */
@@ -33,7 +43,8 @@ export const shownList = (aodShown: boolean): ElementList => (aodShown ? 'aod' :
 export const isPlaced = (element: Element): element is Exclude<Element, { kind: 'keep' }> =>
   element.kind !== 'keep';
 
-function movedElement(element: Element, { dx, dy }: Offset): Element {
+/** `element` moved by `dx` and `dy`, when it has a place to move. */
+export function movedElement(element: Element, { dx, dy }: Offset): Element {
   if (!isPlaced(element)) return element;
   const placed = { ...element, x: element.x + dx, y: element.y + dy };
   return placed.kind === 'rule' ? { ...placed, x2: placed.x2 + dx, y2: placed.y2 + dy } : placed;
@@ -110,6 +121,33 @@ export function moved(
   };
 }
 
+/** `items` with the ones at `block`, in their order, taken out and put back from index `place` of the rest. */
+export function withBlockAt<T>(items: readonly T[], block: readonly number[], place: number): T[] {
+  const moving = items.filter((_, index) => block.includes(index));
+  const rest = items.filter((_, index) => !block.includes(index));
+  return [...rest.slice(0, place), ...moving, ...rest.slice(place)];
+}
+
+/**
+ * `revision` with the elements at `block` of `list` drawn from index `place` of the others, in the
+ * project and in the face, as one revision; a face still catching up keeps its order until it does.
+ */
+export function reordered(
+  revision: Revision,
+  list: ElementList,
+  block: readonly number[],
+  place: number
+): Revision {
+  if (block[0] === place) return revision;
+  const project = {
+    ...revision.project,
+    [list]: withBlockAt(revision.project[list], block, place),
+  };
+  if (revision.faceBehind) return { ...revision, project };
+  const face = rewidgeted(revision.face, list, (widgets) => withBlockAt(widgets, block, place));
+  return { project, face };
+}
+
 /** The same project, compared by content: a recompile of the one on screen parses equal. */
 export const sameProject = (a: Project | undefined, b: Project | undefined) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -138,7 +176,7 @@ function changed(
   const element = revision.project[list][index];
   if (!element) return revision;
   const elements = revision.project[list].with(index, change(element));
-  return { ...revision, project: { ...revision.project, [list]: elements } };
+  return { ...revision, project: { ...revision.project, [list]: elements }, faceBehind: true };
 }
 
 /** The elements that draw what a data source says: digits, sprites, text and rules. */
@@ -153,26 +191,43 @@ export const withSource = (revision: Revision, list: ElementList, index: number,
     hasSource(element) ? { ...element, source: sourceOf(source) } : element
   );
 
-/** `revision` with the pictures of the element at `index` of `list` replaced by `paths`. */
+/** `revision` with the text element at `index` of `list` in `font`. */
+export const withFont = (
+  revision: Revision,
+  list: ElementList,
+  index: number,
+  font: TextElement['font']
+) =>
+  changed(revision, list, index, (element) =>
+    element.kind === 'text' ? { ...element, font } : element
+  );
+
+/** `revision` with the element at `index` of `list` showing `paths`, as originals of their own. */
 export const withPictures = (
   revision: Revision,
   list: ElementList,
   index: number,
   paths: readonly [string, ...string[]]
-) =>
-  changed(revision, list, index, (element) => {
-    if (element.kind === 'image') return { ...element, image: paths[0] };
-    return 'images' in element ? { ...element, images: [...paths] } : element;
-  });
+) => changed(revision, list, index, (element) => withPicturesOf(element, paths));
 
-/** Pictures added to a face keep their transparency. */
-const ADDED_PICTURE_FORMAT: Format = 'rgb565a';
+const CHANNELS = 4;
+const ALPHA = 3;
+
+const isOpaque = ({ data }: RgbaImage) =>
+  data.every((value, at) => at % CHANNELS !== ALPHA || value === OPAQUE);
 
 /**
- * `revision` with picture `path` drawn on top of the style, at the panel's top-left corner, as a new
- * element named after it; the face catches up on recompile.
+ * A picture added to a face keeps its transparency, and one with no see-through pixel, such as a
+ * photo, drops the alpha byte it would not use: a third less picture memory.
  */
-export function withPicture(revision: Revision, path: string): Revision {
+const addedPictureFormat = (picture: RgbaImage): Format =>
+  isOpaque(picture) ? 'rgb565' : 'rgb565a';
+
+/**
+ * `revision` with `picture`, stored as `path`, drawn on top of the style, at the panel's top-left
+ * corner, as a new element named after it; the face catches up on recompile.
+ */
+export function withPicture(revision: Revision, path: string, picture: RgbaImage): Revision {
   const { style } = revision.project;
   const ids = new Set(style.map((element) => element.id.toLowerCase()));
   const element: Element = {
@@ -181,7 +236,11 @@ export function withPicture(revision: Revision, path: string): Revision {
     x: 0,
     y: 0,
     image: path,
-    format: ADDED_PICTURE_FORMAT,
+    format: addedPictureFormat(picture),
   };
-  return { ...revision, project: { ...revision.project, style: [...style, element] } };
+  return {
+    ...revision,
+    project: { ...revision.project, style: [...style, element] },
+    faceBehind: true,
+  };
 }

@@ -31,6 +31,7 @@ import {
 import { encodePng, loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
 import { ARCHIVE } from '../packages/project/node/stock.ts';
 import {
+  blankFace,
   compile,
   CompileError,
   ProjectError,
@@ -44,14 +45,16 @@ const EMU = join(ROOT, 'tools/emu/emu-render');
 
 const HELP = `fit3 <command> [options]   (add --json for machine-readable output)
 
-  new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME]
+  new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME] [--blank]
                        start a project; default --from 69 (stock "Bold digital", proven skeleton).
-                       The source's thumbnail is left out, so build renders one from the face
+                       The source's thumbnail is left out, so build renders one from the face.
+                       --blank keeps only a black background and the AOD
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
-  build <dir> [-o out.bin] [--allow-big-memory]
+  build <dir> [-o out.bin] [--allow-big-memory] [--no-optimize]
                        compile; default <dir>/dist/<faceId>.bin. Picture memory over 800 KiB
-                       per style/AOD is refused unless --allow-big-memory (also for validate/export/emu)
+                       per style/AOD is refused unless --allow-big-memory (also for validate/export/emu).
+                       --no-optimize skips the lossless picture squeeze, as the PHOSPHOR builds shipped
   validate <dir|bin>             schema + compile checks for a project, §10–§12 checks for a .bin
   export <dir> --zip|--bin [-o path]   FitFace import ZIP or the bare .bin
   render <dir|bin> -o out.png [--time HH:MM --date YYYY-MM-DD --hr N --steps N --battery N --aod --anim-frame N]
@@ -64,12 +67,14 @@ Exit status: 0 ok, 1 the face or project has errors, 2 bad usage.`;
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
+  allowNegative: true,
   options: {
     json: { type: 'boolean' },
     out: { type: 'string', short: 'o' },
     from: { type: 'string' },
     id: { type: 'string' },
     name: { type: 'string' },
+    blank: { type: 'boolean' },
     zip: { type: 'boolean' },
     bin: { type: 'boolean' },
     time: { type: 'string' },
@@ -80,6 +85,7 @@ const { values: opt, positionals } = parseArgs({
     aod: { type: 'boolean' },
     'anim-frame': { type: 'string' },
     'allow-big-memory': { type: 'boolean' },
+    optimize: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -108,6 +114,13 @@ function numberFlag(name: 'hr' | 'steps' | 'battery' | 'anim-frame', key: string
   if (!Number.isFinite(value)) throw new Usage(`--${name} must be a number, got ${text}`);
   return { [key]: value };
 }
+
+/**
+ * A scene flag as emu-render takes it. Its `--anim-frame` counts timer rounds, and the first round
+ * only starts the animation, so frame K is K + 1 rounds.
+ */
+const emuFlag = (name: (typeof SCENE_FLAGS)[number], value: string) =>
+  name === 'anim-frame' ? String(Number(value) + 1) : value;
 
 const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
 
@@ -166,6 +179,7 @@ function build(dir: string) {
     ...compile(p.project, p.assets, p.skeleton, {
       renderPreview: fallbackThumbnail,
       allowBigMemory: opt['allow-big-memory'] === true,
+      optimize: opt.optimize !== false,
     }),
   };
 }
@@ -182,18 +196,23 @@ function binOf(target: string): Uint8Array {
 function cmdDecompile(
   bin: string,
   dir: string,
-  { stockId, withoutPreview = false }: { stockId?: number; withoutPreview?: boolean } = {}
+  {
+    stockId,
+    withoutPreview = false,
+    blank = false,
+  }: { stockId?: number; withoutPreview?: boolean; blank?: boolean } = {}
 ) {
   if (existsSync(join(dir, 'face.json')))
     throw new Usage(`${dir}/face.json exists; pick an empty folder`);
   const bytes = new Uint8Array(readFileSync(bin));
   const id = stockId ?? Number(setting(parse(bytes))?.faceId);
   const stock = existsSync(stockPath(id)) && Buffer.from(readFileSync(stockPath(id))).equals(bytes);
-  const decompiled = decompile(bytes, {
+  const whole = decompile(bytes, {
     skeleton: stock ? id : 'skeleton.bin',
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
+  const decompiled = blank ? blankFace(whole) : whole;
   const { preview, ...withoutThumbnail } = decompiled.project;
   const project = withoutPreview ? withoutThumbnail : decompiled.project;
   const assets = decompiled.assets;
@@ -231,7 +250,7 @@ function run(): number {
       const bin = stockId === undefined ? from : stockPath(stockId);
       if (stockId !== undefined && !existsSync(bin))
         throw new Error(`${bin} not found (run \`bun run fetch-stock\`)`);
-      cmdDecompile(bin, dir, { stockId, withoutPreview: true });
+      cmdDecompile(bin, dir, { stockId, withoutPreview: true, blank: opt.blank });
       return 0;
     }
     case 'decompile':
@@ -328,7 +347,7 @@ function run(): number {
       try {
         const bin = target.endsWith('.bin') ? target : join(tmp, 'face.bin');
         if (bin !== target) writeFileSync(bin, binOf(target));
-        const flags = SCENE_FLAGS.flatMap((k) => (opt[k] ? [`--${k}`, opt[k]] : []));
+        const flags = SCENE_FLAGS.flatMap((k) => (opt[k] ? [`--${k}`, emuFlag(k, opt[k])] : []));
         const r = spawnSync(EMU, [bin, ...flags, ...(opt.aod ? ['--aod'] : []), '-o', out], {
           encoding: 'utf8',
         });
