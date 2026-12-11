@@ -49,19 +49,26 @@ export function assetPaths(project: Project): string[] {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Load and compile the project `read` reaches. Throws {@link ProjectLoadError}. */
-export async function loadProject(
-  read: ReadFile,
-  fetchStock: FetchStock
-): Promise<CompiledProject> {
-  let project: Project;
+async function parsedProject(read: ReadFile): Promise<Project> {
   try {
-    project = parseProject(new TextDecoder().decode(await read('face.json')));
+    return parseProject(new TextDecoder().decode(await read('face.json')));
   } catch (e) {
     throw new ProjectLoadError(
       e instanceof ProjectError ? e.issues.map((i) => `${i.path}: ${i.message}`) : [message(e)]
     );
   }
+}
+
+/**
+ * Load and compile the project `read` reaches, or `instead` of its `face.json` with the folder's
+ * pictures and skeleton, to try an edit before making it. Throws {@link ProjectLoadError}.
+ */
+export async function loadProject(
+  read: ReadFile,
+  fetchStock: FetchStock,
+  instead?: Project
+): Promise<CompiledProject> {
+  const project = instead ?? (await parsedProject(read));
   const fail = (e: unknown): never => {
     throw new ProjectLoadError(e instanceof CompileError ? e.problems : [message(e)], project);
   };

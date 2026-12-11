@@ -5,22 +5,27 @@
  */
 
 import { aod, errorMessage } from '@fit3/format';
-import { picturesOf } from '@fit3/project';
+import { MAX_PNG, picturesOf } from '@fit3/project';
 
 import {
   isPlaced,
   moved,
   removed,
+  sameProject,
   shownList,
   withPicture,
   withPictures,
   withSource,
   type ElementList,
   type Offset,
+  type Revision,
 } from '@/lib/edit';
-import { addAssets } from '@/lib/folder';
+import type { Size } from '@/lib/downscale';
+import { addAssets, folderReader } from '@/lib/folder';
 import { groupMembers, grouped, soleIndex, ungrouped } from '@/lib/groups';
-import { pngFile } from '@/lib/png';
+import { fittedPicture, pngFile, type FittedPicture } from '@/lib/png';
+import { loadProject, ProjectLoadError } from '@/lib/project';
+import { fetchStock } from '@/lib/stock';
 import type { AddableTrial } from '@/lib/style-trial';
 import type { ViewerState } from '@/lib/viewer-store';
 import {
@@ -98,16 +103,70 @@ export function setSelectedSource(source: number): void {
   if (at) viewer.getState().edit((revision) => withSource(revision, at.list, at.index, source));
 }
 
-/** Copies `files` into the project folder's assets, reporting why when it cannot. */
-async function copiedAssets(files: readonly File[]): Promise<string[] | undefined> {
+const sizeOf = ({ width, height }: Size) => `${width}×${height}`;
+
+const scalingNotices = ({ file, scaled }: FittedPicture) =>
+  scaled
+    ? [`${file.name} was ${sizeOf(scaled.from)}; scaled to ${sizeOf(scaled.to)} to fit the band`]
+    : [];
+
+/** Pictures copied into the project folder's assets, and what the person should know of them. */
+interface CopiedPictures {
+  readonly paths: readonly string[];
+  readonly notices: readonly string[];
+}
+
+/**
+ * Copies `files` into the project folder's assets, each shrunk to fit the panel when it is bigger,
+ * reporting why when it cannot.
+ */
+async function copiedPictures(files: readonly File[]): Promise<CopiedPictures | undefined> {
   const { loaded, request, fail } = viewer.getState();
   if (loaded?.source.kind !== 'project') return undefined;
   try {
-    return (await addAssets(loaded.source.handle, files)).map(({ name }) => name);
+    const fitted = await Promise.all(files.map((file) => fittedPicture(file, MAX_PNG)));
+    const copied = await addAssets(
+      loaded.source.handle,
+      fitted.map(({ file }) => file)
+    );
+    return { paths: copied.map(({ name }) => name), notices: fitted.flatMap(scalingNotices) };
   } catch (e) {
     fail(request, [`adding pictures to ${loaded.source.name}: ${errorMessage(e)}`]);
     return undefined;
   }
+}
+
+const FACE_CHANGED = 'the face changed, try again';
+
+/**
+ * Makes `change` an edit only once the project it makes compiles, with the face it compiles to, and
+ * tells `notices`; refuses it with the compiler's reasons otherwise, leaving the project as it was,
+ * so no edit can leave the face unable to build. Gives whether the edit was made.
+ */
+async function editIfItCompiles(
+  change: (current: Revision) => Revision,
+  notices: readonly string[]
+): Promise<boolean> {
+  const { loaded, request, fail } = viewer.getState();
+  if (loaded?.source.kind !== 'project' || !loaded.project) return false;
+  const base = loaded.project;
+  const { project } = change({ project: base, face: loaded.face, faceBehind: loaded.faceBehind });
+  const compiled = await loadProject(folderReader(loaded.source.handle), fetchStock, project).catch(
+    (e: unknown) => (e instanceof ProjectLoadError ? e.problems : [errorMessage(e)])
+  );
+  if (!('face' in compiled)) {
+    fail(request, compiled);
+    return false;
+  }
+  let edited = false;
+  viewer.getState().edit((current) => {
+    if (!sameProject(current.project, base)) return current;
+    edited = true;
+    return { project, face: compiled.face };
+  });
+  if (!edited) fail(request, [FACE_CHANGED]);
+  else viewer.getState().notify(notices);
+  return edited;
 }
 
 const byFileName = (a: File, b: File) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -127,24 +186,24 @@ export async function replaceSelectedPictures(files: readonly File[]): Promise<v
     fail(request, [`${element.id} reuses a stock widget, so it needs exactly ${count} pictures`]);
     return;
   }
-  const [first, ...rest] = (await copiedAssets(files.toSorted(byFileName))) ?? [];
-  if (first !== undefined)
-    viewer
-      .getState()
-      .edit((revision) => withPictures(revision, at.list, at.index, [first, ...rest]));
+  const copied = await copiedPictures(files.toSorted(byFileName));
+  const [first, ...rest] = copied?.paths ?? [];
+  if (copied && first !== undefined)
+    await editIfItCompiles(
+      (revision) => withPictures(revision, at.list, at.index, [first, ...rest]),
+      copied.notices
+    );
 }
 
 /** Draws picture `file` on top of the style, at the panel's top-left corner, and selects it. */
 export async function addPicture(file: File): Promise<void> {
-  const [path] = (await copiedAssets([file])) ?? [];
-  const s = viewer.getState();
-  if (path === undefined || !s.loaded?.project) return;
-  const index = s.loaded.project.style.length;
-  s.edit((revision) => withPicture(revision, path));
-  s.select([index]);
+  const copied = await copiedPictures([file]);
+  const [path] = copied?.paths ?? [];
+  const index = viewer.getState().loaded?.project?.style.length;
+  if (!copied || path === undefined || index === undefined) return;
+  if (await editIfItCompiles((revision) => withPicture(revision, path), copied.notices))
+    viewer.getState().select([index]);
 }
-
-const FACE_CHANGED = 'the face changed, try again';
 
 /**
  * Adds `style` on top of the shown style as one new group named after `widget`, as one edit, with

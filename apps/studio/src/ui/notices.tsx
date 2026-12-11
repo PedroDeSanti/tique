@@ -1,8 +1,8 @@
-import { WarningCircle, Watch } from './icons';
-import { Island } from './island';
+import { Info, WarningCircle, Watch, X } from './icons';
+import { Island, IslandButton } from './island';
 import { OpenButtons } from './open-actions';
 import { canOpenFolder } from './open-files';
-import { useViewer } from './viewer';
+import { useViewer, viewer } from './viewer';
 
 /** What the stage shows before a face is open. */
 export function EmptyStage() {
@@ -56,5 +56,28 @@ export function ProblemNotice() {
         </p>
       ))}
     </div>
+  );
+}
+
+/** What the last edit changed on its own, such as a picture scaled to fit, until it is dismissed. */
+export function EditNotice() {
+  const notices = useViewer((s) => s.notices);
+  if (notices.length === 0) return null;
+  return (
+    <output className="absolute bottom-24 left-1/2 z-20 flex w-max max-w-[min(28rem,calc(100vw-24px))] -translate-x-1/2 items-start gap-2 rounded-[14px] bg-card py-1.5 pr-1.5 pl-3 text-[13px] shadow-island">
+      <Info className="mt-1.5 size-4 flex-none text-muted-foreground" />
+      <span className="grid gap-0.5 py-1">
+        {notices.map((notice) => (
+          <span key={notice}>{notice}</span>
+        ))}
+      </span>
+      <IslandButton
+        aria-label="Dismiss"
+        className="h-7 min-w-7"
+        onClick={() => viewer.getState().notify([])}
+      >
+        <X />
+      </IslandButton>
+    </output>
   );
 }

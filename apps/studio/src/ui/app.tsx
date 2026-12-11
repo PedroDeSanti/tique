@@ -19,7 +19,7 @@ import {
   useShortcuts,
   useWriteBack,
 } from './hooks';
-import { EmptyStage, ProblemNotice } from './notices';
+import { EditNotice, EmptyStage, ProblemNotice } from './notices';
 import { PhoneChrome } from './phone-chrome';
 import { TooltipProvider } from './primitives/tooltip';
 import { usePhoneLayout } from './use-media-query';
@@ -112,6 +112,7 @@ export function App() {
         )}
         <Chrome result={result} viewport={viewport} clock={previewClock(preview, now)} />
         <ProblemNotice />
+        <EditNotice />
 
         {dragging ? (
           <div className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-[20px] border-2 border-dashed border-ring/60 bg-background/60 text-sm font-medium">

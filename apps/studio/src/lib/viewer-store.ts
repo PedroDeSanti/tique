@@ -98,6 +98,8 @@ export interface ViewerState {
   readonly history: History;
   /** The project on screen has edits the folder does not have yet. */
   readonly unsaved: boolean;
+  /** What the last edit changed on its own that the person should know, such as a picture scaled to fit. */
+  readonly notices: readonly string[];
 
   readonly begin: () => number;
   /** Show a new face from the open `request`, its animation from the start. */
@@ -105,6 +107,8 @@ export interface ViewerState {
   /** Show a new build of the face on screen from the open `request`, its animation where it was. */
   readonly reload: (request: number, loaded: Loaded) => void;
   readonly fail: (request: number, problems: readonly string[]) => void;
+  /** Tell the person `notices`, until they dismiss them with none. */
+  readonly notify: (notices: readonly string[]) => void;
   readonly setPreview: (patch: Partial<Omit<Preview, 'values'>>) => void;
   readonly setValues: (patch: Partial<PreviewValues>) => void;
   readonly setView: (patch: Partial<View>) => void;
@@ -199,6 +203,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
     request: 0,
     history: NO_HISTORY,
     unsaved: false,
+    notices: [],
 
     begin: () => {
       const request = get().request + 1;
@@ -215,6 +220,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
         view: { ...get().view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED },
         history: NO_HISTORY,
         unsaved: false,
+        notices: [],
       });
     },
     reload: (request, loaded) => {
@@ -236,6 +242,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
     fail: (request, problems) => {
       if (request === get().request) set({ busy: false, problems });
     },
+    notify: (notices) => set({ notices }),
     setPreview: (patch) => {
       const { preview, view } = get();
       const styleChanged = patch.aod !== undefined && patch.aod !== preview.aod;
