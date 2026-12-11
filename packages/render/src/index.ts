@@ -31,7 +31,7 @@ import {
   drawImg,
   type LvImage,
 } from './img.ts';
-import { drawLine } from './line.ts';
+import { drawLine, lineBox } from './line.ts';
 import { radiusMask } from './mask-radius.ts';
 import { drawRect } from './rect.ts';
 import { drawLabel, type LvFont } from './text.ts';
@@ -104,7 +104,7 @@ export interface RenderResult {
   approximate: string[];
   /**
    * Per widget index: the inclusive panel box it was laid out in, the same one later records align against (image
-   * rectangle before rotation, label box, arc or bar box). `null` for Rule, Complication, inert types and missing images.
+   * rectangle before rotation, label box, arc or bar box, a Rule's whole line). `null` for Complication, inert types and missing images.
    */
   boxes: (Area | null)[];
 }
@@ -262,6 +262,9 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
 
   const boxes: (Area | null)[] = [];
   const panel = box(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+  /** The box a record aligns against: a Rule's line is drawn but gives nothing to align to. */
+  const anchorBox = (target: number) =>
+    style.widgets[target]?.type === WidgetType.Rule ? null : boxes[target];
   /** Top-left of a box placed by alignCode against the alignTarget record (2 = top-mid, 3 = top-right). */
   const place = (
     code: number,
@@ -270,7 +273,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     y: number,
     width: number
   ): [number, number] => {
-    const anchor = boxes[target] ?? panel;
+    const anchor = anchorBox(target) ?? panel;
     const anchorWidth = areaWidth(anchor);
     if (code === 3) return [anchor.x1 + anchorWidth - width + x, anchor.y1 + y];
     if (code === 2) return [anchor.x1 + div(anchorWidth, 2) - div(width, 2) + x, anchor.y1 + y];
@@ -427,15 +430,14 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       const x2 = wd.x1 + div((wd.x2 - wd.x1) * percent, 100);
       const y2 = wd.y1 + div((wd.y2 - wd.y1) * percent, 100);
       const round = !!wd.rounded;
-      drawLine(
-        ctx,
-        { width: wd.thickness, color: to565(wd.color), roundStart: round, roundEnd: round },
-        wd.x1,
-        wd.y1,
-        x2,
-        y2
-      );
-      return null;
+      const dsc = {
+        width: wd.thickness,
+        color: to565(wd.color),
+        roundStart: round,
+        roundEnd: round,
+      };
+      drawLine(ctx, dsc, wd.x1, wd.y1, x2, y2);
+      return lineBox(dsc, wd.x1, wd.y1, wd.x2, wd.y2);
     },
     [WidgetType.LineBar]: (wd) => {
       const bar = box(wd.x, wd.y, wd.width, wd.height);

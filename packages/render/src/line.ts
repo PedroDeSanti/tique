@@ -5,6 +5,7 @@ import {
   intersect,
   withClip,
   withMasks,
+  type Area,
   type Ctx,
   type Mask,
 } from './core.ts';
@@ -25,6 +26,36 @@ const WCORR = [
   149, 151, 153, 155, 158, 160, 162, 165, 167, 170, 173, 175, 178, 181,
 ];
 
+/** The rows a level line fills, or the columns of an upright one: `width` of them centred on it, its far end left out. */
+function straightLineArea(width: number, x1: number, y1: number, x2: number, y2: number): Area {
+  const lw = width - 1;
+  const h0 = lw >> 1;
+  const h1 = h0 + (lw & 1);
+  return y1 === y2
+    ? { x1: Math.min(x1, x2), x2: Math.max(x1, x2) - 1, y1: y1 - h1, y2: y1 + h0 }
+    : { x1: x1 - h1, x2: x1 + h0, y1: Math.min(y1, y2), y2: Math.max(y1, y2) - 1 };
+}
+
+/** The clip lv_draw_sw_line draws a line in: its end points' box, widened by half its width. */
+function lineClip(width: number, x1: number, y1: number, x2: number, y2: number): Area {
+  const hw = div(width, 2);
+  return {
+    x1: Math.min(x1, x2) - hw,
+    x2: Math.max(x1, x2) + hw,
+    y1: Math.min(y1, y2) - hw,
+    y2: Math.max(y1, y2) + hw,
+  };
+}
+
+/** The box a line of `dsc` from (x1, y1) to (x2, y2) draws in, or `null` when it draws nothing. */
+export function lineBox(dsc: LineDsc, x1: number, y1: number, x2: number, y2: number): Area | null {
+  if (dsc.width === 0 || (x1 === x2 && y1 === y2)) return null;
+  const straight = x1 === x2 || y1 === y2;
+  return straight && !dsc.roundStart && !dsc.roundEnd
+    ? straightLineArea(dsc.width, x1, y1, x2, y2)
+    : lineClip(dsc.width, x1, y1, x2, y2);
+}
+
 /** lv_draw_sw_line (lv_draw_sw_line.c), without dashes: the firmware never sets them. */
 export function drawLine(
   ctx: Ctx,
@@ -37,35 +68,11 @@ export function drawLine(
   const opa = dsc.opa ?? 255;
   if (dsc.width === 0 || opa <= OPA_MIN) return;
   if (x1 === x2 && y1 === y2) return;
-  const hw = div(dsc.width, 2);
-  const clip = intersect(
-    {
-      x1: Math.min(x1, x2) - hw,
-      x2: Math.max(x1, x2) + hw,
-      y1: Math.min(y1, y2) - hw,
-      y2: Math.max(y1, y2) + hw,
-    },
-    ctx.clip
-  );
+  const clip = intersect(lineClip(dsc.width, x1, y1, x2, y2), ctx.clip);
   if (!clip) return;
   withClip(ctx, clip, () => {
-    const lw = dsc.width - 1;
-    const h0 = lw >> 1;
-    const h1 = h0 + (lw & 1);
-    if (y1 === y2)
-      fillMasked(
-        ctx,
-        { x1: Math.min(x1, x2), x2: Math.max(x1, x2) - 1, y1: y1 - h1, y2: y1 + h0 },
-        dsc.color,
-        opa
-      );
-    else if (x1 === x2)
-      fillMasked(
-        ctx,
-        { x1: x1 - h1, x2: x1 + h0, y1: Math.min(y1, y2), y2: Math.max(y1, y2) - 1 },
-        dsc.color,
-        opa
-      );
+    if (x1 === x2 || y1 === y2)
+      fillMasked(ctx, straightLineArea(dsc.width, x1, y1, x2, y2), dsc.color, opa);
     else lineSkew(ctx, dsc, opa, x1, y1, x2, y2);
     if (dsc.roundStart || dsc.roundEnd) {
       const capRadius = dsc.width >> 1;
