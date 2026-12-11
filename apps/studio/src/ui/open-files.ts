@@ -21,6 +21,13 @@ export async function pickFolder(): Promise<void> {
   if (handle) await openFolder(viewer, handle);
 }
 
+/** The files picked in `input`, emptying it so that picking the same file again is a change. */
+export function takePickedFiles(input: HTMLInputElement): File[] {
+  const files = [...(input.files ?? [])];
+  input.value = '';
+  return files;
+}
+
 export async function openBinFile(file: File): Promise<void> {
   showBin(viewer, { kind: 'bin', name: file.name }, new Uint8Array(await file.arrayBuffer()));
 }

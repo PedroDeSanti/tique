@@ -20,7 +20,16 @@ import {
 } from '@/lib/edit';
 import { addAssets } from '@/lib/folder';
 import { groupMembers, grouped, soleIndex, ungrouped } from '@/lib/groups';
+import { encodePng } from '@/lib/png';
+import { tryStyle } from '@/lib/style-trial';
 import type { ViewerState } from '@/lib/viewer-store';
+import {
+  freeGroupName,
+  styleAsGroup,
+  withAdded,
+  type WidgetKind,
+  type WidgetStyle,
+} from '@/lib/widget-style';
 
 import { viewer } from './viewer';
 
@@ -133,4 +142,37 @@ export async function addPicture(file: File): Promise<void> {
   const index = s.loaded.project.style.length;
   s.edit((revision) => withPicture(revision, path));
   s.select([index]);
+}
+
+const pictureFiles = (style: WidgetStyle) =>
+  Promise.all(
+    [...style.pictures].map(
+      async ([name, picture]) => new File([await encodePng(picture)], name, { type: 'image/png' })
+    )
+  );
+
+/**
+ * Adds `style` on top of the shown style as one new group named after `widget`, as one edit, and
+ * selects the group so it can be dragged at once. Gives back why not, without changing anything,
+ * when the face would break the band's limits with it.
+ */
+export async function addStyle(widget: WidgetKind, style: WidgetStyle): Promise<readonly string[]> {
+  const { loaded } = viewer.getState();
+  if (!loaded?.project || !canAddOrRemoveIn(viewer.getState()))
+    return ['styles are added to the style of a project folder, not to its AOD'];
+  const trial = tryStyle(loaded.project, loaded.face, style);
+  if (!trial.ok) return trial.problems;
+  const files = await pictureFiles(style);
+  const paths = files.length > 0 ? await copiedAssets(files) : [];
+  if (!paths) return ['the pictures could not be written to the project folder'];
+  const renames = new Map(files.map((file, i) => [file.name, paths[i] ?? file.name]));
+  const s = viewer.getState();
+  const first = s.loaded?.project?.style.length ?? 0;
+  s.edit((revision) => {
+    const { style: elements } = revision.project;
+    const group = freeGroupName(elements, widget);
+    return withAdded(revision, styleAsGroup(style, elements, group, renames), trial.face);
+  });
+  s.select(style.elements.map((_, i) => first + i));
+  return [];
 }

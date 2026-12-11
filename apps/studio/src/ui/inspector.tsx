@@ -5,9 +5,9 @@ import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 import { groupOf, soleIndex } from '@/lib/groups';
 
+import { AddMenu } from './add-menu';
 import { BackgroundFill } from './background-fill';
 import {
-  addPicture,
   canAddOrRemoveIn,
   listShownIn,
   moveSelected,
@@ -15,8 +15,9 @@ import {
   replaceSelectedPictures,
   setSelectedSource,
 } from './editing';
-import { ArrowClockwise, ArrowCounterClockwise, ImageSquare, Plus, Trash } from './icons';
+import { ArrowClockwise, ArrowCounterClockwise, ImageSquare, Trash } from './icons';
 import { IslandButton, PanelHeading } from './island';
+import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
@@ -64,13 +65,6 @@ function CoordinateField({
   );
 }
 
-/** The files picked in `input`, emptying it so that picking the same file again is a change. */
-function takePickedFiles(input: HTMLInputElement): File[] {
-  const files = [...(input.files ?? [])];
-  input.value = '';
-  return files;
-}
-
 /** A button that asks for PNG files and hands over the ones picked. */
 function PngPicker({
   multiple = false,
@@ -104,19 +98,9 @@ const SMALL_BUTTON = 'h-7 min-w-7';
 function HeadingButtons() {
   const canUndo = useViewer((s) => s.history.past.length > 0);
   const canRedo = useViewer((s) => s.history.future.length > 0);
-  const canAdd = useViewer(canAddOrRemoveIn);
   return (
     <span className="flex gap-0.5">
-      <PngPicker
-        aria-label="Add picture"
-        className={SMALL_BUTTON}
-        disabled={!canAdd}
-        onFiles={([file]) => {
-          if (file) void addPicture(file);
-        }}
-      >
-        <Plus />
-      </PngPicker>
+      <AddMenu className={SMALL_BUTTON} />
       <IslandButton
         aria-label="Undo"
         className={SMALL_BUTTON}
