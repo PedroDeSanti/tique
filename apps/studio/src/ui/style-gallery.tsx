@@ -6,14 +6,29 @@ import type { WidgetKind } from '@/lib/widget-style';
 
 import { addStyle } from './editing';
 import { LayerThumbnail } from './layer-thumbnail';
-import { Badge } from './primitives/badge';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './primitives/sheet';
+import { Tooltip, TooltipContent, TooltipTrigger } from './primitives/tooltip';
 import { cn } from './primitives/utils';
 import { useViewer } from './viewer';
 
 const PREVIEW_SIDE = 120;
 
-const PROOF_LABELS = { watch: 'On the watch', emulator: 'Emulator only' } as const;
+const NOT_ON_A_BAND_YET =
+  "This kind of widget renders right in the band's firmware emulator but hasn't been installed on a real band yet.";
+
+/** A quiet note on a style only the emulator has drawn, explained on hover. */
+function UntestedNote() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2">
+          Not yet tested on a band
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-56 text-xs">{NOT_ON_A_BAND_YET}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 function useTriedEntry(entry: GalleryEntry, widget: WidgetKind): TriedEntry | undefined {
   const loaded = useViewer((s) => s.loaded);
@@ -75,9 +90,7 @@ function StyleTile({
       >
         <LayerThumbnailOrStatus thumbnail={thumbnail} status={tried ? undefined : 'Fetching…'} />
         <span className="text-[13px] font-medium">{entry.name}</span>
-        <Badge variant={entry.proof === 'watch' ? 'secondary' : 'outline'}>
-          {PROOF_LABELS[entry.proof]}
-        </Badge>
+        {entry.proof === 'emulator' ? <UntestedNote /> : null}
         {problems.length > 0 ? (
           <span className="text-[11px] leading-snug text-destructive">{problems.join('; ')}</span>
         ) : null}
