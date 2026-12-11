@@ -19,6 +19,13 @@ const SKIP_ARCHIVE = { VITE_FIT3_ARCHIVE: '' };
  */
 const TEST_BROWSER_CHANNEL = 'chrome';
 
+/**
+ * Browser test files run one at a time: they share one origin-private file system, and
+ * new-face.test.tsx empties its `faces` folder, which would pull it out from under a face another
+ * file has open.
+ */
+const SHARE_FILE_SYSTEM_IN_TURNS = false;
+
 /** The browser tests' viewport, as large as the page that holds their iframe so it is not scaled. */
 const BROWSER_VIEWPORT = { width: 1440, height: 900 } as const;
 
@@ -50,6 +57,7 @@ export default defineConfig({
           include: ['tests/**/*.test.tsx'],
           env: SKIP_ARCHIVE,
           testTimeout: 60_000,
+          fileParallelism: SHARE_FILE_SYSTEM_IN_TURNS,
           browser: {
             enabled: true,
             headless: true,
