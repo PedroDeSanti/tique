@@ -48,7 +48,7 @@ function CoordinateField({
   };
   const id = `element-${label.toLowerCase()}`;
   return (
-    <div className="flex flex-1 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       <Label htmlFor={id} className="text-muted-foreground">
         {label}
       </Label>
@@ -182,7 +182,7 @@ function ElementFields({ element }: { readonly element: Element }) {
       <p className="px-3 pb-3 text-[12px] text-muted-foreground">Kept from the stock face as is.</p>
     );
   return (
-    <div className="grid gap-2 px-3 pb-3">
+    <div className="grid grid-cols-1 gap-2 px-3 pb-3">
       <div className="flex gap-3">
         <CoordinateField
           key={`${element.id} x ${element.x}`}
