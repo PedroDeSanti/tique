@@ -1,15 +1,20 @@
-import { render } from '@fit3/render';
-import type { RuleElement, TextElement } from '@fit3/project';
+import { PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
+import { render, type Area } from '@fit3/render';
+import type { Project, RuleElement, TextElement } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
-import { decodePng } from '@/lib/png';
-import { loadProject } from '@/lib/project';
+import type { Revision } from '@/lib/edit';
+import { decodePng, encodePng } from '@/lib/png';
+import { loadProject, type ReadFile } from '@/lib/project';
+import { resampled } from '@/lib/resample';
 import {
   canResize,
   draggedBox,
   nearestFont,
   scaledBox,
   scaledElement,
+  transformedPixels,
+  sizedBox,
   tryResize,
   withFont,
   type Resize,
@@ -198,10 +203,102 @@ const stock = async (id: number) => {
   return bin;
 };
 
+const panel = () => new Uint8ClampedArray(PANEL_WIDTH * PANEL_HEIGHT * 4);
+
+const red = (pixels: Uint8ClampedArray, x: number, y: number) =>
+  pixels.set([255, 0, 0, 255], (y * PANEL_WIDTH + x) * 4);
+
+describe('previewing a transform', () => {
+  test('stretches the pixels only the selection draws, over the face without it', () => {
+    const without = panel();
+    const shown = panel();
+    red(shown, 0, 0);
+    const preview = transformedPixels(shown, without, {
+      from: { x1: 0, y1: 0, x2: 1, y2: 0 },
+      to: { x1: 10, y1: 0, x2: 13, y2: 0 },
+    });
+    const isRed = (x: number) => preview[x * 4] === 255;
+    expect([0, 10, 11, 12, 13].map(isRed)).toEqual([false, true, true, false, false]);
+  });
+});
+
 async function phosphor() {
   const { project, face } = await loadProject(nodeReader(PHOSPHOR), stock);
   return { revision: { project, face }, boxes: render(face).boxes };
 }
+
+/** `read` with `project` as face.json and `pictures` among the assets. */
+const readingAlso =
+  (read: ReadFile, project: Project, pictures: ReadonlyMap<string, RgbaImage>): ReadFile =>
+  async (path) => {
+    if (path === 'face.json') return new TextEncoder().encode(JSON.stringify(project));
+    const picture = pictures.get(path.replace(/^assets\//, ''));
+    return picture ? encodePng(picture) : read(path);
+  };
+
+const LOGO = { kind: 'image', id: 'logo', x: 100, y: 200, image: 'weekday/0.png' } as const;
+
+interface Step {
+  readonly revision: Revision;
+  readonly read: ReadFile;
+}
+
+async function phosphorWithLogo(): Promise<Step> {
+  const plain = await loadProject(nodeReader(PHOSPHOR), stock);
+  const project = { ...plain.project, style: [...plain.project.style, LOGO] };
+  const read = readingAlso(nodeReader(PHOSPHOR), project, new Map());
+  const { face } = await loadProject(read, stock);
+  return { revision: { project, face }, read };
+}
+
+/** The logo of `step` resized to `width` × `height`, and a reader of the folder it leaves. */
+async function logoResized({ revision, read }: Step, width: number, height: number): Promise<Step> {
+  const index = revision.project.style.length - 1;
+  const boxes = render(revision.face).boxes;
+  const from: Area = boxes[index] ?? { x1: 0, y1: 0, x2: 0, y2: 0 };
+  const trial = await tryResize(revision, {
+    list: 'style',
+    indices: [index],
+    boxes,
+    resize: { from, to: sizedBox(from, width, height) },
+    resampling: 'smooth',
+    read,
+    fetchStock: stock,
+  });
+  if (!trial.ok) throw new Error(trial.problems.join('\n'));
+  return {
+    revision: trial.revision,
+    read: readingAlso(read, trial.revision.project, trial.pictures),
+  };
+}
+
+const logoOf = ({ revision }: Step) => revision.project.style.at(-1);
+
+describe.skipIf(!corpusFace(69))('resizing pictures as smart objects', () => {
+  test('resamples from the originals, so shrinking and growing back loses nothing', async () => {
+    const start = await phosphorWithLogo();
+    const original = await decodePng(await start.read('assets/weekday/0.png'));
+    const quarter = await logoResized(
+      start,
+      Math.round(original.width / 4),
+      Math.round(original.height / 4)
+    );
+    expect(logoOf(quarter)).toMatchObject({ originals: ['weekday/0.png'] });
+
+    const half = await logoResized(quarter, original.width / 2, original.height / 2);
+    const halfLogo = logoOf(half);
+    const halfPath = halfLogo?.kind === 'image' ? halfLogo.image : '';
+    const halfPicture = await decodePng(await half.read(`assets/${halfPath}`));
+    expect(halfPicture).toEqual(
+      resampled(original, original.width / 2, original.height / 2, 'smooth')
+    );
+
+    const back = await logoResized(half, original.width, original.height);
+    expect(logoOf(back)).toMatchObject({ image: 'weekday/0.png' });
+    expect(logoOf(back)).not.toHaveProperty('originals', expect.anything());
+    expect(await decodePng(await back.read('assets/weekday/0.png'))).toEqual(original);
+  });
+});
 
 describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
   const TIME = [1, 2, 3, 4];
@@ -247,7 +344,7 @@ describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
     });
     expect(trial).toEqual({
       ok: false,
-      problems: ['bg.png would be 266×402, larger than the 256×402 panel'],
+      problems: ['bg-266x402.png would be 266×402, larger than the 256×402 panel'],
     });
   });
 

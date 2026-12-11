@@ -263,7 +263,7 @@ export type ResizeTrial =
     }
   | { readonly ok: false; readonly problems: readonly string[] };
 
-const scaledName = (path: string, { width, height }: RgbaImage) =>
+const scaledName = (path: string, width: number, height: number) =>
   `${stemOf(path).replaceAll('/', '-')}-${width}x${height}.png`;
 
 async function decodedPictures(paths: readonly string[], read: ReadFile) {
@@ -273,21 +273,78 @@ async function decodedPictures(paths: readonly string[], read: ReadFile) {
   return new Map(pictures);
 }
 
-function scaledPictures(
-  originals: ReadonlyMap<string, RgbaImage>,
+/** The pictures `element`'s pictures were resampled from, or its pictures when they are originals. */
+export const originalsOf = (element: Element): readonly string[] =>
+  ('originals' in element ? element.originals : undefined) ?? picturesOf(element);
+
+/**
+ * How much an element's originals scale to once its pictures, already `current`'s size against
+ * `original`, are resized by `scale`.
+ */
+const scaleFromOriginal = (current: RgbaImage, original: RgbaImage, scale: Scale): Scale => ({
+  x: (scale.x * current.width) / original.width,
+  y: (scale.y * current.height) / original.height,
+});
+
+/** A picture resampled from an original: the file it is written to, and its pixels. */
+interface ScaledPicture {
+  readonly path: string;
+  readonly picture: RgbaImage;
+}
+
+/**
+ * `element` showing `paths`, resampled from `originals`; it keeps them only while its pictures
+ * differ, so a resize back to 100% shows the originals themselves.
+ */
+function withScaledPictures(
+  element: Element,
+  paths: readonly string[],
+  originals: readonly string[]
+): Element {
+  const kept = paths.every((path, i) => path === originals[i]) ? undefined : [...originals];
+  if (element.kind === 'image')
+    return { ...element, image: paths[0] ?? element.image, originals: kept };
+  return 'images' in element ? { ...element, images: [...paths], originals: kept } : element;
+}
+
+/**
+ * The paths `element`'s pictures take once resized by `scale`: each of its originals resampled to
+ * its scaled size into `made` (shared by the elements resized together), or the original itself
+ * where that size is the original's.
+ */
+function scaledPaths(
+  element: Element,
+  decoded: ReadonlyMap<string, RgbaImage>,
   scale: Scale,
-  resampling: Resampling | undefined
-): Map<string, { readonly path: string; readonly picture: RgbaImage }> {
-  const mode =
-    resampling ?? (looksLikePixelArt([...originals.values()], scale) ? 'sharp' : 'smooth');
-  return new Map(
-    [...originals].map(([path, original]) => {
-      const width = scaledLength(original.width, scale.x);
-      const height = scaledLength(original.height, scale.y);
-      const picture = resampled(original, width, height, mode);
-      return [path, { path: scaledName(path, picture), picture }];
-    })
+  resampling: Resampling | undefined,
+  made: Map<string, ScaledPicture>
+): string[] {
+  const originals = originalsOf(element);
+  const original = (path: string | undefined) => {
+    const picture = path === undefined ? undefined : decoded.get(path);
+    if (!picture) throw new Error(`${element.id}: picture ${path} was not read`);
+    return picture;
+  };
+  const toOriginal = scaleFromOriginal(
+    original(picturesOf(element)[0]),
+    original(originals[0]),
+    scale
   );
+  const images = originals.map(original);
+  const mode = resampling ?? (looksLikePixelArt(images, toOriginal) ? 'sharp' : 'smooth');
+  return originals.map((path, i) => {
+    const image = images[i] ?? original(path);
+    const width = scaledLength(image.width, toOriginal.x);
+    const height = scaledLength(image.height, toOriginal.y);
+    if (width === image.width && height === image.height) return path;
+    const key = `${path}@${width}x${height}`;
+    const scaled = made.get(key) ?? {
+      path: scaledName(path, width, height),
+      picture: resampled(image, width, height, mode),
+    };
+    made.set(key, scaled);
+    return scaled.path;
+  });
 }
 
 /** `element` with each picture path renamed by `rename`. */
@@ -298,7 +355,7 @@ export function renamedPictures(element: Element, rename: (path: string) => stri
 
 const tooBig = ({ width, height }: RgbaImage) => width > PANEL_WIDTH || height > PANEL_HEIGHT;
 
-const tooBigProblem = ([path, { picture }]: readonly [string, { readonly picture: RgbaImage }]) =>
+const tooBigProblem = ({ path, picture }: ScaledPicture) =>
   `${path} would be ${picture.width}×${picture.height}, larger than the ${PANEL_WIDTH}×${PANEL_HEIGHT} panel`;
 
 /** `read` with `project` as face.json and `pictures` among the assets, as encoded PNGs. */
@@ -339,23 +396,28 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
     return [{ index, element, placement: { box, alignCode } }];
   });
   try {
-    const paths = [...new Set(members.flatMap(({ element }) => picturesOf(element)))];
-    const originals = await decodedPictures(paths, read);
-    const scaled = scaledPictures(originals, scaleOf(resize), request.resampling);
-    const oversized = [...scaled].filter(([, { picture }]) => tooBig(picture));
-    if (oversized.length > 0) return { ok: false, problems: oversized.map(tooBigProblem) };
-    const rename = (path: string) => scaled.get(path)?.path ?? path;
+    const paths = members.flatMap(({ element }) => [
+      ...originalsOf(element),
+      ...picturesOf(element).slice(0, 1),
+    ]);
+    const decoded = await decodedPictures([...new Set(paths)], read);
+    const scale = scaleOf(resize);
+    const made = new Map<string, ScaledPicture>();
     const resized = new Map(
-      members.map(({ index, element, placement }) => [
-        index,
-        renamedPictures(scaledElement(element, placement, resize, fonts), rename),
-      ])
+      members.map(({ index, element, placement }) => {
+        const placed = scaledElement(element, placement, resize, fonts);
+        if (picturesOf(element).length === 0) return [index, placed];
+        const shown = scaledPaths(element, decoded, scale, request.resampling, made);
+        return [index, withScaledPictures(placed, shown, originalsOf(element))];
+      })
     );
+    const oversized = [...made.values()].filter(({ picture }) => tooBig(picture));
+    if (oversized.length > 0) return { ok: false, problems: oversized.map(tooBigProblem) };
     const project = {
       ...revision.project,
       [list]: elements.map((element, index) => resized.get(index) ?? element),
     };
-    const pictures = new Map([...scaled.values()].map(({ path, picture }) => [path, picture]));
+    const pictures = new Map([...made.values()].map(({ path, picture }) => [path, picture]));
     const compiled = await loadProject(
       await readingAlso(read, project, pictures),
       request.fetchStock
@@ -364,4 +426,39 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
   } catch (e) {
     return { ok: false, problems: e instanceof ProjectLoadError ? e.problems : [errorMessage(e)] };
   }
+}
+
+const PANEL_CHANNELS = 4;
+
+const differsAt = (a: Uint8ClampedArray, b: Uint8ClampedArray, at: number) =>
+  a[at] !== b[at] || a[at + 1] !== b[at + 1] || a[at + 2] !== b[at + 2];
+
+const sourceOf = (offset: number, length: number, sourceLength: number) =>
+  Math.floor(((offset + 0.5) * sourceLength) / length);
+
+const isOnPanel = (x: number, y: number) => x >= 0 && y >= 0 && x < PANEL_WIDTH && y < PANEL_HEIGHT;
+
+/**
+ * A cheap preview of `resize` on the panel's RGBA pixels: `shown` is the face, `without` the face
+ * drawn without the selection, and the selection is the pixels where they differ, stretched from
+ * `resize.from` to `resize.to` by nearest neighbour over `without`.
+ */
+export function transformedPixels(
+  shown: Uint8ClampedArray,
+  without: Uint8ClampedArray,
+  { from, to }: Resize
+): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(without);
+  const before = boxSize(from);
+  const after = boxSize(to);
+  for (let y = Math.max(0, to.y1); y <= Math.min(PANEL_HEIGHT - 1, to.y2); y++) {
+    const sourceY = from.y1 + sourceOf(y - to.y1, after.height, before.height);
+    for (let x = Math.max(0, to.x1); x <= Math.min(PANEL_WIDTH - 1, to.x2); x++) {
+      const sourceX = from.x1 + sourceOf(x - to.x1, after.width, before.width);
+      const at = (sourceY * PANEL_WIDTH + sourceX) * PANEL_CHANNELS;
+      if (isOnPanel(sourceX, sourceY) && differsAt(shown, without, at))
+        out.set(shown.subarray(at, at + PANEL_CHANNELS), (y * PANEL_WIDTH + x) * PANEL_CHANNELS);
+    }
+  }
+  return out;
 }
