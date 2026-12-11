@@ -299,8 +299,9 @@ function assembled(
       applyFields(e, widget, bindings, (m) => problems.push(`${at(e)}: ${m}`));
       if (!w) addWidget(style, widget);
       if (element === elements[0] && e.kind === 'image') {
-        const bg = decodeRaster(style.images[widgetImages(widget)[0]!]!);
-        if (bg.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) background = bg;
+        const whole = decodeRaster(style.images[widgetImages(widget)[0]!]!);
+        const [bg] = cutToPanel([whole], e.x, e.y).frames;
+        if (bg?.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) background = bg;
       }
     }
   };
