@@ -11,11 +11,13 @@ import {
   type TriedEntry,
 } from '@/lib/gallery';
 import { fetchStockTimes, timeSources, type StockTime } from '@/lib/stock';
+import { TEXT_COLOURS, WHITE } from '@/lib/text-styles';
 import { layerThumbnail } from '@/lib/thumbnails';
 import { revisionOf } from '@/lib/viewer-store';
 import type { Proof, WidgetKind } from '@/lib/widget-style';
 
 import { ArchiveImage } from './archive-image';
+import { ColourSwatches } from './colour-swatches';
 import { addStyle } from './editing';
 import { LayerThumbnail } from './layer-thumbnail';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './primitives/sheet';
@@ -318,6 +320,12 @@ const STYLE_ORIGIN_LABELS: Readonly<Record<WidgetKind, string>> = {
 
 const NO_LAYERS: readonly number[] = [];
 
+const TEXT_SWATCHES = TEXT_COLOURS.map(({ name, color }) => ({ name, css: color }));
+
+const nameOfColour = (color: string) => TEXT_COLOURS.find((colour) => colour.color === color)?.name;
+
+const colourNamed = (name: string) => TEXT_COLOURS.find((colour) => colour.name === name)?.color;
+
 const NO_STOCK_FACES: readonly StockTime[] = [];
 
 /**
@@ -379,8 +387,13 @@ export function StyleGallery({
   const loaded = useViewer((s) => s.loaded);
   const face = loaded?.face;
   const revision = useMemo(() => revisionOf(loaded), [loaded]);
-  const entries = useMemo(() => (widget && face ? galleryOf(widget, face) : []), [widget, face]);
+  const [color, setColor] = useState(WHITE);
+  const entries = useMemo(
+    () => (widget && face ? galleryOf(widget, face, color) : []),
+    [widget, face, color]
+  );
   const stockTimes = useStockTimes(widget);
+  const isColoured = widget !== undefined && widget !== 'time' && entries.length > 0;
   const title = replacing.length > 0 ? `Change ${widget} style` : `Add ${widget}`;
   return (
     <Sheet
@@ -393,6 +406,17 @@ export function StyleGallery({
         <SheetHeader className="pr-12">
           <SheetTitle className="first-letter:uppercase">{title}</SheetTitle>
           <SheetDescription>{widget ? STYLE_ORIGIN_LABELS[widget] : null}</SheetDescription>
+          {isColoured ? (
+            <div className="flex items-center gap-2 pt-1">
+              <span className="text-[13px] font-medium text-muted-foreground">Colour</span>
+              <ColourSwatches
+                swatches={TEXT_SWATCHES}
+                value={nameOfColour(color)}
+                label="Colour"
+                onPick={(name) => setColor(colourNamed(name) ?? color)}
+              />
+            </div>
+          ) : null}
         </SheetHeader>
         {stockTimes.ok ? null : (
           <p className="px-4 text-[13px] text-muted-foreground">{stockTimes.problem}</p>

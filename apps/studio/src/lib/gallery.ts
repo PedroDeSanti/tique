@@ -53,11 +53,12 @@ export const stockTimeEntry = (face: StockTime, look: StockTimeLook): GalleryEnt
 
 /**
  * The gallery's styles for `widget` on `face` that are ready at once, the most proven on the watch
- * first; the stock faces' times come after these (`stockTimeEntry`).
+ * first, text and progress lines in `color`; the stock faces' times come after these
+ * (`stockTimeEntry`).
  */
-export function galleryOf(widget: WidgetKind, face: Face): GalleryEntry[] {
+export function galleryOf(widget: WidgetKind, face: Face, color?: string): GalleryEntry[] {
   if (widget === 'time') return DOT_LOOKS.map((look) => ready(dotDigitStyle(look)));
-  return [...progressStyles(widget), ...textStyles(face, widget)].map(ready);
+  return [...progressStyles(widget, color), ...textStyles(face, widget, color)].map(ready);
 }
 
 const takenByFace = new WeakMap<Face, Area[]>();

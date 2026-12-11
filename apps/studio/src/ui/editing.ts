@@ -13,6 +13,7 @@ import {
   removed,
   reordered,
   withPicture,
+  withColour,
   withPictures,
   withSource,
   type ElementList,
@@ -120,6 +121,12 @@ export function ungroupSelected(): void {
 export function setSelectedSource(source: number): void {
   const at = soleSelection();
   if (at) viewer.getState().edit((revision) => withSource(revision, at.list, at.index, source));
+}
+
+/** Draws the selected text or rule in `color`, as one edit. */
+export function setSelectedColour(color: string): void {
+  const at = soleSelection();
+  if (at) viewer.getState().edit((revision) => withColour(revision, at.list, at.index, color));
 }
 
 const sizeOf = ({ width, height }: Size) => `${width}×${height}`;

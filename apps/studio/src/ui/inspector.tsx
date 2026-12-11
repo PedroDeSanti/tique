@@ -7,9 +7,11 @@ import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 import { DOT_COLOURS, dotLookOf, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { groupOf, soleIndex } from '@/lib/groups';
 import { blockOf, placeAfter, whyFixed, type LayerMove } from '@/lib/order';
+import { TEXT_COLOURS } from '@/lib/text-styles';
 import { isTimeDigits } from '@/lib/widget-style';
 
 import { BackgroundFill } from './background-fill';
+import { ColourSwatches } from './colour-swatches';
 import {
   canAddOrRemoveIn,
   listShownIn,
@@ -18,6 +20,7 @@ import {
   recolourSelected,
   removeSelected,
   replaceSelectedPictures,
+  setSelectedColour,
   setSelectedSource,
 } from './editing';
 import {
@@ -36,7 +39,6 @@ import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
-import { Toggle } from './primitives/toggle';
 import { ResizeFields } from './resize-fields';
 import { StyleGallery } from './style-gallery';
 import { useViewer, viewer } from './viewer';
@@ -191,6 +193,27 @@ function PicturesField({ pictures }: { readonly pictures: readonly string[] }) {
   );
 }
 
+const TEXT_SWATCHES = TEXT_COLOURS.map(({ name, color }) => ({ name, css: color }));
+
+/** The swatches that draw the selected text or rule in another colour. */
+function ColourField({ color }: { readonly color: string }) {
+  const current = TEXT_COLOURS.find((swatch) => swatch.color === color.toLowerCase());
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
+      <ColourSwatches
+        swatches={TEXT_SWATCHES}
+        value={current?.name}
+        label="Colour"
+        onPick={(name) => {
+          const picked = TEXT_COLOURS.find((swatch) => swatch.name === name);
+          if (picked) setSelectedColour(picked.color);
+        }}
+      />
+    </div>
+  );
+}
+
 function ElementFields({ element }: { readonly element: Element }) {
   const canRemove = useViewer(canAddOrRemoveIn);
   const pictures = picturesOf(element);
@@ -215,6 +238,9 @@ function ElementFields({ element }: { readonly element: Element }) {
         />
       </div>
       {hasSource(element) ? <SourceField element={element} /> : null}
+      {element.kind === 'text' || element.kind === 'rule' ? (
+        <ColourField color={element.color} />
+      ) : null}
       {pictures.length > 0 ? <PicturesField pictures={pictures} /> : null}
       <BackgroundFill />
       {canRemove ? (
@@ -231,6 +257,11 @@ function ElementFields({ element }: { readonly element: Element }) {
   );
 }
 
+const DOT_SWATCHES = DOT_COLOURS.map(({ name, color }) => ({
+  name,
+  css: `rgb(${color.join(' ')})`,
+}));
+
 /** The swatches that draw the selected dot-font time in another colour, in its place. */
 function DotColourField({ size, colour }: { readonly size: DotSize; readonly colour: DotColour }) {
   const recolour = async (to: DotColour) => {
@@ -241,26 +272,15 @@ function DotColourField({ size, colour }: { readonly size: DotSize; readonly col
   return (
     <div className="flex items-center gap-2">
       <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
-      <div className="flex gap-1">
-        {DOT_COLOURS.map((swatch) => (
-          <Toggle
-            key={swatch.name}
-            aria-label={swatch.name}
-            size="sm"
-            variant="outline"
-            className="h-7 min-w-7 px-0 max-md:h-11 max-md:min-w-11"
-            pressed={swatch.name === colour.name}
-            onPressedChange={() => {
-              if (swatch.name !== colour.name) void recolour(swatch);
-            }}
-          >
-            <span
-              className="size-3.5 rounded-full ring-1 ring-white/20"
-              style={{ backgroundColor: `rgb(${swatch.color.join(' ')})` }}
-            />
-          </Toggle>
-        ))}
-      </div>
+      <ColourSwatches
+        swatches={DOT_SWATCHES}
+        value={colour.name}
+        label="Colour"
+        onPick={(name) => {
+          const picked = DOT_COLOURS.find((swatch) => swatch.name === name);
+          if (picked) void recolour(picked);
+        }}
+      />
     </div>
   );
 }

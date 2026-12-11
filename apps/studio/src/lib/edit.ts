@@ -202,6 +202,12 @@ export const withFont = (
     element.kind === 'text' ? { ...element, font } : element
   );
 
+/** `revision` with the text or rule at `index` of `list` drawn in `color`. */
+export const withColour = (revision: Revision, list: ElementList, index: number, color: string) =>
+  changed(revision, list, index, (element) =>
+    element.kind === 'text' || element.kind === 'rule' ? { ...element, color } : element
+  );
+
 /** `revision` with the element at `index` of `list` showing `paths`, as originals of their own. */
 export const withPictures = (
   revision: Revision,

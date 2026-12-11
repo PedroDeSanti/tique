@@ -22,6 +22,7 @@ import { tryStyle } from '@/lib/style-trial';
 import { layerThumbnail } from '@/lib/thumbnails';
 import {
   boundFonts,
+  familyFonts,
   progressStyles,
   textFonts,
   textStyles,
@@ -201,6 +202,9 @@ test.skipIf(!skeleton || !existsSync(ARCHIVE_TIMES))(
   }
 );
 
+const coloursOf = (offered: readonly WidgetStyle[]) =>
+  new Set(offered.flatMap((s) => s.elements.map((e) => ('color' in e ? e.color : undefined))));
+
 describe('text and progress styles', () => {
   test.skipIf(!skeleton)('use the fonts and the weekday names stock 69 binds', () => {
     if (!skeleton) return;
@@ -217,7 +221,7 @@ describe('text and progress styles', () => {
     expect(fonts).toContain('Roboto Bold Italic 24');
     expect(weekdayDictionary(face)).toBe(0);
     const weekday = textStyles(face, 'weekday');
-    expect(weekday).toHaveLength(9);
+    expect(weekday.map((s) => s.name)).toEqual(familyFonts(face).map((f) => f.label));
     expect(weekday[0]?.elements[0]).toMatchObject({
       kind: 'text',
       source: 'Weekday',
@@ -228,6 +232,38 @@ describe('text and progress styles', () => {
     expect(weekday.every((s) => s.proof === 'emulator')).toBe(true);
     expect(textStyles(face, 'time')).toEqual([]);
   });
+
+  test.skipIf(!skeleton)('offer one font of each family, a bound size first', () => {
+    if (!skeleton) return;
+    const labels = familyFonts(parse(skeleton)).map((f) => f.label);
+    expect(labels).toEqual([
+      'MiSans 24',
+      'Roboto 40',
+      'Roboto Black 44',
+      'Roboto Bold 30',
+      'Roboto Bold Italic 24',
+      'Roboto Condensed 24',
+      'Roboto Italic 24',
+      'Roboto Medium 16',
+      'Roboto Thin 40',
+      'Serif Bold 34',
+    ]);
+  });
+
+  test.skipIf(!skeleton)(
+    'draw text and progress lines in the colour asked for, white unasked',
+    () => {
+      if (!skeleton) return;
+      const face = parse(skeleton);
+      expect(coloursOf([...textStyles(face, 'steps'), ...progressStyles('steps')])).toEqual(
+        new Set(['#ffffff'])
+      );
+      expect(
+        coloursOf([...textStyles(face, 'steps', '#ffb000'), ...progressStyles('steps', '#ffb000')])
+      ).toEqual(new Set(['#ffb000']));
+      expect(progressStyles('steps')).toHaveLength(1);
+    }
+  );
 
   test.skipIf(!skeleton)('compile onto a new project', () => {
     if (!skeleton) return;
