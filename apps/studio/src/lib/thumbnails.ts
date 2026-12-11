@@ -66,6 +66,20 @@ function renderAlone(
 }
 
 /**
+ * The layers at `indices` of style 0 drawn alone and cropped to `box`: for layers the renderer
+ * gives no box of their own, such as progress lines.
+ */
+export function thumbnailIn(
+  face: Face,
+  fonts: FontPack | undefined,
+  indices: readonly number[],
+  box: Area
+): Thumbnail | null {
+  const alone = render(face, { ...(fonts ? { fonts } : {}), visible: (i) => indices.includes(i) });
+  return cropToBox(alone.rgba, box);
+}
+
+/**
  * The layers at `indices` of the shown style (one layer, or a group's members) drawn alone at the
  * default preview and the first animation frame, cropped to the box around them; `null` when they
  * have no box on the panel.
