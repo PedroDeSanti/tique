@@ -89,7 +89,7 @@ export function Sidebar({
   return (
     <Panel className={className} aria-label="Face">
       <LayersPanel boxes={boxes} />
-      <Inspector />
+      <Inspector boxes={boxes} />
       <Validation />
     </Panel>
   );

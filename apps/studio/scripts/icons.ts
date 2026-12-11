@@ -46,6 +46,7 @@ export const ICONS: readonly string[] = [
   'Heartbeat',
   'ImageSquare',
   'Info',
+  'LinkSimple',
   'Moon',
   'PaintBucket',
   'Pause',
