@@ -21,7 +21,7 @@ import {
   useShortcuts,
   useWriteBack,
 } from './hooks';
-import { EditNotice, EmptyStage, ProblemNotice } from './notices';
+import { EditNotice, EmptyFaceHint, EmptyStage, ProblemNotice } from './notices';
 import { PhoneChrome } from './phone-chrome';
 import { TooltipProvider } from './primitives/tooltip';
 import { usePhoneLayout } from './use-media-query';
@@ -37,7 +37,7 @@ import { WatchCanvas } from './watch-canvas';
 const DESK_INSETS = { top: 64, right: 320, bottom: 72, left: 320 } as const;
 
 /** The stage's edges the phone's title and bottom dock cover. */
-const PHONE_INSETS = { top: 72, right: 12, bottom: 140, left: 12 } as const;
+const PHONE_INSETS = { top: 124, right: 12, bottom: 140, left: 12 } as const;
 
 function renderSafely(...args: Parameters<typeof render>): RenderResult | string {
   try {
@@ -141,6 +141,7 @@ export function App() {
         )}
         <Chrome result={result} viewport={viewport} clock={previewClock(preview, now)} />
         <ProblemNotice />
+        <EmptyFaceHint />
         <EditNotice />
 
         {dragging ? (

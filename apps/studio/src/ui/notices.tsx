@@ -1,3 +1,5 @@
+import { AddMenu } from './add-menu';
+import { canAddOrRemoveIn } from './editing';
 import { Info, WarningCircle, Watch, X } from './icons';
 import { Island, IslandButton } from './island';
 import { OpenButtons } from './open-actions';
@@ -36,11 +38,11 @@ export function ProblemNotice() {
     return (
       <div
         role="alert"
-        className="absolute top-4 left-1/2 z-20 flex w-max max-w-[min(28rem,calc(100vw-24px))] -translate-x-1/2 items-start gap-2 rounded-[14px] bg-card px-3 py-2.5 text-[13px] shadow-island"
+        className="absolute top-4 left-1/2 z-20 flex w-max max-w-[min(26rem,calc(100vw-24px))] -translate-x-1/2 max-md:top-32 items-start gap-2 rounded-[14px] bg-card px-3 py-2.5 text-[13px] shadow-island"
       >
         <WarningCircle className="mt-0.5 size-4 flex-none text-destructive" />
-        <span>
-          <span className="font-medium">Could not open or rebuild.</span>{' '}
+        <span className="line-clamp-4 first-letter:uppercase">
+          <span className="font-medium">{problems[0]}</span>{' '}
           <span className="text-muted-foreground">Showing the last good face. See Validation.</span>
         </span>
       </div>
@@ -59,12 +61,25 @@ export function ProblemNotice() {
   );
 }
 
+/** Over a face that is only its background: what can be added to it, and the menu that adds it. */
+export function EmptyFaceHint() {
+  const canAdd = useViewer(canAddOrRemoveIn);
+  const bare = useViewer((s) => (s.loaded?.project?.style.length ?? 0) <= 1);
+  if (!canAdd || !bare) return null;
+  return (
+    <Island className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex-col gap-2 px-4 py-3">
+      <p className="text-[13px] text-muted-foreground">Add time, date, battery…</p>
+      <AddMenu labelled />
+    </Island>
+  );
+}
+
 /** What the last edit changed on its own, such as a picture scaled to fit, until it is dismissed. */
 export function EditNotice() {
   const notices = useViewer((s) => s.notices);
   if (notices.length === 0) return null;
   return (
-    <output className="absolute bottom-24 left-1/2 z-20 flex w-max max-w-[min(28rem,calc(100vw-24px))] -translate-x-1/2 items-start gap-2 rounded-[14px] bg-card py-1.5 pr-1.5 pl-3 text-[13px] shadow-island">
+    <output className="absolute bottom-24 left-1/2 max-md:bottom-36 z-20 flex w-max max-w-[min(28rem,calc(100vw-24px))] -translate-x-1/2 items-start gap-2 rounded-[14px] bg-card py-1.5 pr-1.5 pl-3 text-[13px] shadow-island">
       <Info className="mt-1.5 size-4 flex-none text-muted-foreground" />
       <span className="grid gap-0.5 py-1">
         {notices.map((notice) => (

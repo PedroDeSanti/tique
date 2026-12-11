@@ -38,9 +38,15 @@ const WIDGET_ITEMS: Readonly<Record<WidgetKind, { label: string; icon: ReactNode
 
 /**
  * The menu that adds to the face: a picture picked from the disk, or a widget (the time, date,
- * battery…) from the gallery of styles.
+ * battery…) from the gallery of styles. Its button says "Add" when `labelled`.
  */
-export function AddMenu({ className }: { readonly className?: string }) {
+export function AddMenu({
+  className,
+  labelled = false,
+}: {
+  readonly className?: string;
+  readonly labelled?: boolean;
+}) {
   const canAdd = useViewer(canAddOrRemoveIn);
   const [widget, setWidget] = useState<WidgetKind>();
   const pictureInput = useRef<HTMLInputElement>(null);
@@ -48,8 +54,13 @@ export function AddMenu({ className }: { readonly className?: string }) {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild disabled={!canAdd}>
-          <IslandButton aria-label="Add" className={className}>
+          <IslandButton
+            aria-label="Add"
+            variant={labelled ? 'secondary' : 'ghost'}
+            className={className}
+          >
             <Plus />
+            {labelled ? 'Add' : null}
           </IslandButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="rounded-[12px]">

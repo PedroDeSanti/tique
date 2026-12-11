@@ -8,7 +8,8 @@ import { boxSize, layersOf, type Layer } from '@/lib/layers';
 import { layerThumbnail } from '@/lib/thumbnails';
 import { isLayerShown } from '@/lib/viewer-store';
 
-import { listShown } from './editing';
+import { AddMenu } from './add-menu';
+import { canAddOrRemoveIn, listShown } from './editing';
 import { useShownStyle } from './hooks';
 import { CaretDown, CaretRight, Eye, EyeSlash, Stack } from './icons';
 import { Hint, PanelHeading } from './island';
@@ -228,6 +229,7 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
   const aod = useViewer((s) => s.preview.aod);
   const style = useShownStyle();
   const soloHintId = useId();
+  const canAdd = useViewer(canAddOrRemoveIn);
   if (!style || !face) return null;
   const list = aod ? 'aod' : 'style';
   const elements = project?.[list];
@@ -239,7 +241,14 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
   const runs = runsOf(layers, (layer) => elements?.[layer.index]?.group);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PanelHeading aside={<span className="font-mono tabular-nums">{layers.length}</span>}>
+      <PanelHeading
+        aside={
+          <span className="flex items-center gap-2">
+            {canAdd ? <AddMenu labelled className="h-7" /> : null}
+            <span className="font-mono tabular-nums">{layers.length}</span>
+          </span>
+        }
+      >
         <Stack /> {aod ? 'AOD layers' : 'Layers'}
       </PanelHeading>
       <p id={soloHintId} hidden>
