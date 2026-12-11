@@ -38,6 +38,7 @@ import {
   decompile,
   validateProject,
   type Align,
+  type Element,
   type ImageElement,
   type Project,
 } from '../src/index.ts';
@@ -491,6 +492,27 @@ describe('flattening still pictures', () => {
     const p = stacked();
     p.style.push(seeThrough('more-glass', 'glass.png', 0, 0));
     expect(stills(sameFrame(p))).toHaveLength(3);
+  });
+
+  it('flatten the skeleton pictures it keeps byte for byte once the project adds an element', () => {
+    const layered = compile(stacked(), assets, status.skeleton, { uncut: true }).face;
+    const kept = styleOf(serialize(layered)).widgets.map((w, reuse): Element => ({
+      kind: 'keep',
+      id: `kept${reuse}`,
+      reuse,
+      type: WidgetType[w.type] ?? `Type${w.type}`,
+    }));
+    const keptAod = aod(layered)!.widgets.map((w, reuse): Element => ({
+      kind: 'keep',
+      id: `aod${reuse}`,
+      reuse,
+      type: WidgetType[w.type] ?? `Type${w.type}`,
+    }));
+    const p = { ...status.project, style: kept, aod: keptAod };
+    const appended = { ...p, style: [...kept, picture('patch', 'patch.png', 40, 20)] };
+    const compiled = (q: Project) => compile(q, assets, serialize(layered)).bytes;
+    expect(() => compiled(p)).toThrow(/picture_memory/);
+    expect(stills(compiled(appended))).toHaveLength(2);
   });
 });
 

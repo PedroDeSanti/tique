@@ -312,8 +312,7 @@ function assembled(
   build('style', styles(face)[0]!);
   build('aod', aod(face)!);
   if (problems.length) throw new CompileError(problems);
-  if (toPanel)
-    flattenStills(styles(face)[0]!, project.style.filter((e) => e.reuse !== undefined).length);
+  if (toPanel && appendsToTheStyle(project)) flattenStills(styles(face)[0]!);
 
   if (project.preview) {
     const img = assets(project.preview);
@@ -333,6 +332,12 @@ function assembled(
 
   return { face, warnings };
 }
+
+/**
+ * Whether `project` adds an element of its own to the style. A stock face decompiled and compiled
+ * back adds none, so its still pictures are never flattened and it stays byte for byte.
+ */
+const appendsToTheStyle = (project: Project) => project.style.some((e) => e.reuse === undefined);
 
 /**
  * Stricter than validate(): a font index past the style's bindings and picture memory over 800 KiB

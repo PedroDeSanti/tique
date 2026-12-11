@@ -79,21 +79,21 @@ const boxOf = (style: StyleEntry, w: StaticWidget): Box => {
 const rasterBytes = (r: Raster) => r.data.length + r.trailer.length;
 
 /**
- * The runs of still Statics that can become one picture, as widget indices in draw order: each
- * starts at a still Static and takes the appended still Statics drawn right after it. A skeleton
- * widget can only start a run, since a reused widget cannot be dropped, only given new pixels.
+ * The runs of still Statics that can become one picture, as widget indices in draw order: two or
+ * more still Statics drawn one right after another. The first of a run keeps its record and gets
+ * the composite; the others are dropped, as compile drops the skeleton widgets a project does not
+ * reuse (§13.4).
  */
-function stillRuns(style: StyleEntry, firstAppended: number): number[][] {
+function stillRuns(style: StyleEntry): number[][] {
   const runs: number[][] = [];
   let run: number[] = [];
-  style.widgets.forEach((w, i) => {
-    const continues = isStill(w) && i >= firstAppended && run.length > 0;
-    if (continues) run.push(i);
+  for (const [i, w] of style.widgets.entries()) {
+    if (isStill(w)) run.push(i);
     else {
       if (run.length > 1) runs.push(run);
-      run = isStill(w) ? [i] : [];
+      run = [];
     }
-  });
+  }
   if (run.length > 1) runs.push(run);
   return runs;
 }
@@ -218,9 +218,8 @@ function flattenRun(style: StyleEntry, run: readonly number[]): void {
  * Flatten the still pictures of `style` (see `isStill`) that no changing widget comes between: the
  * ones under every changing widget become the background, opaque over the black panel; the ones in
  * a run between changing widgets become one picture over the union of their boxes, cut to the
- * panel. Only runs holding an appended widget (index `firstAppended` on) are touched, so a face
- * decompiled from a stock face compiles back byte for byte, and only when the band then holds less.
+ * panel. A run is flattened only when the band then holds less.
  */
-export function flattenStills(style: StyleEntry, firstAppended: number): void {
-  for (const run of stillRuns(style, firstAppended).toReversed()) flattenRun(style, run);
+export function flattenStills(style: StyleEntry): void {
+  for (const run of stillRuns(style).toReversed()) flattenRun(style, run);
 }
