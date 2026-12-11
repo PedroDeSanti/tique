@@ -78,6 +78,8 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   another; giving all four the same files also works.
 - `group` names a layer group in Tique (stock faces group their time digits as `time`); the band never sees it.
   Keep groups when you edit, and keep a group's members next to each other in their list.
+- A picture element resized in Tique keeps `originals`: the full pictures its pictures were resampled from. Keep it
+  when you move or restyle the element; drop it when you give the element new pictures.
 - Index sources start at 0: the weekday's frame 0 is Monday; the month's frame 0 is January.
 - A `rule` is centred on its line (`y: 370` with `thickness: 4` covers rows 368–371) and stops before `x2`.
 - Text uses the ROM fonts the skeleton binds: MiSans 24 and 40, Roboto Medium 16. For other looks, draw digits as

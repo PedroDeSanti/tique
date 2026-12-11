@@ -1,5 +1,6 @@
 import { DataSource, dataSourceName } from '@fit3/format';
 import { picturesOf, sourceId, type Element } from '@fit3/project';
+import type { Area } from '@fit3/render';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
@@ -21,6 +22,7 @@ import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
+import { ResizeFields } from './resize-fields';
 import { useViewer, viewer } from './viewer';
 
 /** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
@@ -240,9 +242,10 @@ function SelectionBody({
 
 /**
  * The selected element of a project: where it sits, what it draws from and its pictures, to change
- * them; and the buttons that add a picture, undo and redo. Several selected layers are summed up.
+ * them, and its size or its group's, drawn in `boxes`; and the buttons that add a picture, undo and
+ * redo. Several selected layers are summed up.
  */
-export function Inspector() {
+export function Inspector({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
   const list = useViewer(listShownIn);
@@ -255,6 +258,7 @@ export function Inspector() {
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
       <SelectionBody element={element} selected={selected} />
+      <ResizeFields boxes={boxes} />
     </section>
   );
 }

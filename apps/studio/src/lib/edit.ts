@@ -156,7 +156,10 @@ export const withSource = (revision: Revision, list: ElementList, index: number,
     hasSource(element) ? { ...element, source: sourceOf(source) } : element
   );
 
-/** `revision` with the pictures of the element at `index` of `list` replaced by `paths`. */
+/**
+ * `revision` with the pictures of the element at `index` of `list` replaced by `paths`, which are
+ * originals of their own: a resize starts from them.
+ */
 export const withPictures = (
   revision: Revision,
   list: ElementList,
@@ -164,8 +167,8 @@ export const withPictures = (
   paths: readonly [string, ...string[]]
 ) =>
   changed(revision, list, index, (element) => {
-    if (element.kind === 'image') return { ...element, image: paths[0] };
-    return 'images' in element ? { ...element, images: [...paths] } : element;
+    if (element.kind === 'image') return { ...element, image: paths[0], originals: undefined };
+    return 'images' in element ? { ...element, images: [...paths], originals: undefined } : element;
   });
 
 /** Pictures added to a face keep their transparency. */
