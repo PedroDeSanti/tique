@@ -61,9 +61,10 @@ beforeEach(async () => {
   await emptyFolder(BROWSER_FACES);
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  await emptyFolder(BROWSER_FACES);
 });
 
 describe('a new face', () => {

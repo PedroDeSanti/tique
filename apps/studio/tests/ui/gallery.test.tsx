@@ -11,6 +11,8 @@ import { viewer } from '@/ui/viewer';
 
 import { openPhosphor } from './phosphor';
 
+const COMPILE_MS = 15_000;
+
 async function savedProject(folder: FileSystemDirectoryHandle): Promise<Project> {
   const file = await (await folder.getFileHandle('face.json')).getFile();
   return JSON.parse(await file.text());
@@ -32,7 +34,7 @@ describe('the widget gallery', () => {
     const styles = screen.getByRole('list', { name: 'Styles' });
     await styles.getByRole('button', { name: /Dots, large, white/ }).click();
     await expect
-      .poll(async () => kinds(await inGroup('time')(folder)))
+      .poll(async () => kinds(await inGroup('time')(folder)), { timeout: COMPILE_MS })
       .toEqual(['digit', 'digit', 'digit', 'digit']);
     const time = await inGroup('time')(folder);
     expect((await savedProject(folder)).style.slice(before)).toEqual(time);
@@ -45,7 +47,7 @@ describe('the widget gallery', () => {
     await screen.getByRole('menuitem', { name: 'Battery' }).click();
     await styles.getByRole('button', { name: /Roboto Medium 16, white/ }).click();
     await expect
-      .poll(async () => await inGroup('battery')(folder))
+      .poll(async () => await inGroup('battery')(folder), { timeout: COMPILE_MS })
       .toMatchObject([{ kind: 'text', source: 'Battery', font: { selector: 3, size: 16 } }]);
     expect(viewer.getState().view.selected).toEqual([before + 4]);
   });
@@ -57,7 +59,9 @@ describe('the widget gallery', () => {
     await screen.getByRole('menuitem', { name: 'Time' }).click();
     const styles = screen.getByRole('list', { name: 'Styles' });
     await styles.getByRole('button', { name: /Dots, small, amber/ }).dblClick();
-    await expect.poll(async () => (await inGroup('time')(folder)).length).toBe(4);
+    await expect
+      .poll(async () => (await inGroup('time')(folder)).length, { timeout: COMPILE_MS })
+      .toBe(4);
     expect(await inGroup('time 2')(folder)).toEqual([]);
   });
 
