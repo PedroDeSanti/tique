@@ -16,18 +16,18 @@ import { centringOffset, TIME_DIGITS, type Bounds, type WidgetStyle } from './wi
 /**
  * Stock faces whose time is exactly four digit sprites, picked from a scan of the whole catalogue
  * for varied looks with transparent digits (`rgb565a`) small enough to share the 800 KiB picture
- * memory with a background. Only their ids and names live here.
+ * memory with a background. Only their ids live here, with names that describe their digits.
  */
 export const STOCK_DIGIT_FACES = [
-  { id: 120, name: 'Classic digital' },
-  { id: 13, name: 'Wish' },
-  { id: 39, name: 'Sand dune' },
-  { id: 43, name: 'Activity arc' },
-  { id: 47, name: 'Mirrored curves' },
-  { id: 66, name: 'Angled info' },
-  { id: 105, name: 'Fitness pro 2' },
-  { id: 111, name: 'Multiplex digital' },
-  { id: 114, name: 'Hanging ribbons' },
+  { id: 120, name: 'Segment display' },
+  { id: 13, name: 'Heavy rounded, blue' },
+  { id: 39, name: 'Heavy stacked, red edge' },
+  { id: 43, name: 'Thin stacked, green' },
+  { id: 47, name: 'Rounded, pink' },
+  { id: 66, name: 'Italic heavy, stacked' },
+  { id: 105, name: 'Diagonal, lime' },
+  { id: 111, name: 'Italic outline' },
+  { id: 114, name: 'Condensed bold' },
 ] as const;
 
 const isDigitOf = (source: number) => (element: Element) =>
