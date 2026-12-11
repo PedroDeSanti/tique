@@ -4,40 +4,49 @@
 //   differently, as [{ id, name, styles: [{ style, colour }] }]
 // - stock/time/<id>-<style>.png: that time at 10:08, cropped to the digits, on black; dark digits,
 //   which black would hide, on the face's own background
+// Pictures an earlier run wrote for faces or looks no longer offered are deleted.
 // Usage: bun scripts/stock-thumbnails.ts [archive dir]   (default ../fit3-archive; needs corpus/stock)
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
-  DataSource,
   decodeRaster,
   parse,
   preview,
   styles,
+  TIME_DIGIT_SOURCES,
   WidgetType,
-  type Face,
   type RgbaImage,
   type StyleEntry,
 } from '../packages/format/src/index.ts';
 import { CORPUS, encodePng, stockPath } from '../packages/project/node/index.ts';
 import { parseCatalogue } from '../packages/project/node/stock.ts';
-import { render, type Area } from '../packages/render/src/index.ts';
+import { render, type Area, type RenderResult } from '../packages/render/src/index.ts';
 
 const archive = resolve(process.argv[2] ?? join(import.meta.dirname, '../../fit3-archive'));
 const stock = join(archive, 'stock');
-mkdirSync(join(stock, 'previews'), { recursive: true });
-mkdirSync(join(stock, 'time'), { recursive: true });
+const PICTURE_FOLDERS = ['previews', 'time'];
+for (const folder of PICTURE_FOLDERS) mkdirSync(join(stock, folder), { recursive: true });
 
-const TIME_SOURCES: readonly number[] = [
-  DataSource.HourTens,
-  DataSource.HourUnits,
-  DataSource.MinuteTens,
-  DataSource.MinuteUnits,
-];
+const written = new Set<string>();
+
+/** Writes picture `path` of the stock folder, and remembers it is still offered. */
+function writePicture(path: string, picture: RgbaImage) {
+  writeFileSync(join(stock, path), encodePng(picture));
+  written.add(path);
+}
+
+/** Deletes the pictures a run before this one wrote for faces or looks no longer offered. */
+function deleteStalePictures() {
+  for (const folder of PICTURE_FOLDERS)
+    for (const file of readdirSync(join(stock, folder)))
+      if (file.endsWith('.png') && !written.has(`${folder}/${file}`))
+        rmSync(join(stock, folder, file));
+}
 
 /** The indices of `style`'s four time digit Sprites, or `undefined` unless there is one of each. */
 function timeDigits(style: StyleEntry): number[] | undefined {
-  const found = TIME_SOURCES.map((source) =>
+  const found = TIME_DIGIT_SOURCES.map((source: number) =>
     style.widgets.flatMap((w, i) =>
       w.type === WidgetType.Sprite && w.source === source ? [i] : []
     )
@@ -56,24 +65,16 @@ function cropped(width: number, rgba: Uint8ClampedArray, area: Area): RgbaImage 
   return { width: w, height: h, data };
 }
 
-/** The time of style `index` cropped to its digits, drawn alone or with all the face. */
-function timePicture(
-  face: Face,
-  index: number,
-  digits: readonly number[],
-  alone: boolean
-): RgbaImage | undefined {
-  const shown = new Set(digits);
-  const frame = render(face, { style: index, visible: (i) => !alone || shown.has(i) });
+/** Where `digits` are drawn in `frame`, kept on the panel; `undefined` when they draw nothing. */
+function digitsArea(frame: RenderResult, digits: readonly number[]): Area | undefined {
   const boxes = digits.flatMap((i) => frame.boxes[i] ?? []);
   if (boxes.length === 0) return undefined;
-  const area = {
+  return {
     x1: Math.max(0, Math.min(...boxes.map((b) => b.x1))),
     y1: Math.max(0, Math.min(...boxes.map((b) => b.y1))),
     x2: Math.min(frame.width - 1, Math.max(...boxes.map((b) => b.x2))),
     y2: Math.min(frame.height - 1, Math.max(...boxes.map((b) => b.y2))),
   };
-  return cropped(frame.width, frame.rgba, area);
 }
 
 /** The swatch of digits too dark to show on black. */
@@ -81,13 +82,16 @@ const DARK = '#202020';
 
 const hex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
 
+/** The brightest channel a pixel needs to count as part of the digits rather than the dark around them. */
+const LIT = 64;
+
 /** The average colour of the picture's lit pixels, as `#rrggbb`; `undefined` when it is all dark. */
 function litColour({ data }: RgbaImage): string | undefined {
   const sum = [0, 0, 0];
   let weight = 0;
   for (let i = 0; i < data.length; i += 4) {
     const lit = Math.max(data[i]!, data[i + 1]!, data[i + 2]!);
-    if (lit < 64) continue;
+    if (lit < LIT) continue;
     for (const c of [0, 1, 2]) sum[c]! += data[i + c]! * lit;
     weight += lit;
   }
@@ -106,24 +110,30 @@ for (const { id: padded, name } of catalogue) {
   }
   const face = parse(new Uint8Array(readFileSync(stockPath(id))));
   const thumb = preview(face)?.frames[0];
-  if (thumb) writeFileSync(join(stock, 'previews', `${id}.png`), encodePng(decodeRaster(thumb)));
+  if (thumb) writePicture(`previews/${id}.png`, decodeRaster(thumb));
   const seen = new Set<string>();
   const kept = [];
   for (const [index, style] of styles(face).entries()) {
     const digits = timeDigits(style);
-    const alone = digits && timePicture(face, index, digits, true);
-    if (!digits || !alone) continue;
+    if (!digits) continue;
+    const shown = new Set(digits);
+    const digitsOnly = render(face, { style: index, visible: (i) => shown.has(i) });
+    const area = digitsArea(digitsOnly, digits);
+    if (!area) continue;
+    const alone = cropped(digitsOnly.width, digitsOnly.rgba, area);
     const colour = litColour(alone);
-    const picture = colour ? alone : timePicture(face, index, digits, false);
-    if (!picture) continue;
+    const picture = colour
+      ? alone
+      : cropped(digitsOnly.width, render(face, { style: index }).rgba, area);
     const hash = createHash('sha256').update(picture.data).digest('hex');
     if (seen.has(hash)) continue;
     seen.add(hash);
-    writeFileSync(join(stock, 'time', `${id}-${index}.png`), encodePng(picture));
+    writePicture(`time/${id}-${index}.png`, picture);
     kept.push({ style: index, colour: colour ?? DARK });
   }
   if (kept.length > 0) times.push({ id, name, styles: kept });
 }
+deleteStalePictures();
 writeFileSync(join(stock, 'time.json'), `${JSON.stringify(times, null, 2)}\n`);
 console.log(
   `${times.length} faces with a digit time, ${times.reduce((n, t) => n + t.styles.length, 0)} looks`
