@@ -83,15 +83,16 @@
       "source": "Steps",
       "x": 22,
       "y": 360,
-      "width": 60,
-      "height": 21,
+      "width": 70,
+      "height": 28,
       "font": {
-        "selector": 3,
-        "size": 16
+        "selector": 0,
+        "size": 20
       },
       "color": "#46ff7a",
       "align": "left",
-      "numberFormat": 0
+      "numberFormat": 0,
+      "notes": "MiSans 20: a font binding stock 69 lacks, added by the compiler."
     },
     {
       "kind": "text",
@@ -100,15 +101,16 @@
       "source": "HeartRate",
       "x": 108,
       "y": 360,
-      "width": 60,
-      "height": 21,
+      "width": 70,
+      "height": 40,
       "font": {
-        "selector": 3,
-        "size": 16
+        "selector": 0,
+        "size": 32
       },
       "color": "#46ff7a",
       "align": "left",
-      "numberFormat": 0
+      "numberFormat": 0,
+      "notes": "MiSans 32: a font binding stock 69 lacks, added by the compiler."
     },
     {
       "kind": "text",
@@ -117,15 +119,16 @@
       "source": "Battery",
       "x": 192,
       "y": 360,
-      "width": 60,
-      "height": 21,
+      "width": 70,
+      "height": 28,
       "font": {
-        "selector": 3,
-        "size": 16
+        "selector": 0,
+        "size": 20
       },
       "color": "#46ff7a",
       "align": "left",
-      "numberFormat": 0
+      "numberFormat": 0,
+      "notes": "MiSans 20: a font binding stock 69 lacks, added by the compiler."
     },
     {
       "kind": "digit",
