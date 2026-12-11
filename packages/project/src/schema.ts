@@ -70,7 +70,7 @@ interface Pictures {
   matte?: boolean;
   /**
    * The pictures these were resampled from, frame for frame, kept so the next resize starts from
-   * them again and losing nothing: a smart object. The editor writes it; the compiler ignores it.
+   * them again and loses nothing. The editor writes it; the compiler ignores it.
    */
   originals?: string[];
 }
@@ -211,6 +211,25 @@ export const sourceOf = (id: number): Source => sourceName(id) ?? id;
 export function picturesOf(element: Element): readonly string[] {
   if (element.kind === 'image') return [element.image];
   return 'images' in element ? element.images : [];
+}
+
+/** The pictures `element`'s pictures were resampled from, or its pictures when they are originals. */
+export const originalsOf = (element: Element): readonly string[] =>
+  ('originals' in element ? element.originals : undefined) ?? picturesOf(element);
+
+/**
+ * `element` showing `paths`, frame for frame, resampled from `originals`; it keeps them only while
+ * they differ from `paths`, so pictures given without originals are originals of their own.
+ */
+export function withPicturesOf(
+  element: Element,
+  paths: readonly string[],
+  originals: readonly string[] = paths
+): Element {
+  const resampled = originals.some((path, i) => path !== paths[i]) ? [...originals] : undefined;
+  if (element.kind === 'image')
+    return { ...element, image: paths[0] ?? element.image, originals: resampled };
+  return 'images' in element ? { ...element, images: [...paths], originals: resampled } : element;
 }
 
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
