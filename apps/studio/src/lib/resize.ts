@@ -173,7 +173,8 @@ const OTHER_FAMILY_PENALTY = 8;
 export function nearestFont(fonts: readonly BoundFont[], font: TextFont, size: number): TextFont {
   const family = fontFamily(font.selector);
   const distance = (other: TextFont) =>
-    Math.abs(other.size - size) + (fontFamily(other.selector) === family ? 0 : OTHER_FAMILY_PENALTY);
+    Math.abs(other.size - size) +
+    (fontFamily(other.selector) === family ? 0 : OTHER_FAMILY_PENALTY);
   return fonts
     .map((bound) => bound.font)
     .reduce((best, other) => (distance(other) < distance(best) ? other : best), font);
