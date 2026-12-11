@@ -115,6 +115,13 @@ function numberFlag(name: 'hr' | 'steps' | 'battery' | 'anim-frame', key: string
   return { [key]: value };
 }
 
+/**
+ * A scene flag as emu-render takes it. Its `--anim-frame` counts timer rounds, and the first round
+ * only starts the animation, so frame K is K + 1 rounds.
+ */
+const emuFlag = (name: (typeof SCENE_FLAGS)[number], value: string) =>
+  name === 'anim-frame' ? String(Number(value) + 1) : value;
+
 const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
 
 const summary = (face: Face, bytes: Uint8Array) => {
@@ -340,7 +347,7 @@ function run(): number {
       try {
         const bin = target.endsWith('.bin') ? target : join(tmp, 'face.bin');
         if (bin !== target) writeFileSync(bin, binOf(target));
-        const flags = SCENE_FLAGS.flatMap((k) => (opt[k] ? [`--${k}`, opt[k]] : []));
+        const flags = SCENE_FLAGS.flatMap((k) => (opt[k] ? [`--${k}`, emuFlag(k, opt[k])] : []));
         const r = spawnSync(EMU, [bin, ...flags, ...(opt.aod ? ['--aod'] : []), '-o', out], {
           encoding: 'utf8',
         });
