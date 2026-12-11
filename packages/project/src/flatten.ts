@@ -24,7 +24,7 @@ const WIDGET_OVERHEAD = 64;
 const TRAILER_BYTES = 4;
 
 /** Inclusive panel rectangle. */
-interface Box {
+export interface Box {
   readonly x1: number;
   readonly y1: number;
   readonly x2: number;
@@ -38,14 +38,14 @@ const PANEL: Box = { x1: 0, y1: 0, x2: PANEL_WIDTH - 1, y2: PANEL_HEIGHT - 1 };
  * registering no source. Every other widget (digits, sprites, animations, text, rules, arcs, hands,
  * kept skeleton types) changes with time or data, or is left alone because it might.
  */
-const isStill = (w: Widget): w is StaticWidget =>
+export const isStill = (w: Widget): w is StaticWidget =>
   w.type === WidgetType.Static &&
   w.interaction === 0 &&
   w.source === 0 &&
   w.alignCode !== CENTRED &&
   w.alignCode !== RIGHT;
 
-const intersection = (a: Box, b: Box): Box | undefined => {
+export const intersection = (a: Box, b: Box): Box | undefined => {
   const box = {
     x1: Math.max(a.x1, b.x1),
     y1: Math.max(a.y1, b.y1),
@@ -55,7 +55,7 @@ const intersection = (a: Box, b: Box): Box | undefined => {
   return box.x1 <= box.x2 && box.y1 <= box.y2 ? box : undefined;
 };
 
-const union = (boxes: readonly Box[]): Box | undefined =>
+export const union = (boxes: readonly Box[]): Box | undefined =>
   boxes.length === 0
     ? undefined
     : {
@@ -71,7 +71,7 @@ const pictureOf = (style: StyleEntry, w: StaticWidget): Raster => {
   return raster;
 };
 
-const boxOf = (style: StyleEntry, w: StaticWidget): Box => {
+export const boxOf = (style: StyleEntry, w: StaticWidget): Box => {
   const { width, height } = pictureOf(style, w);
   return { x1: w.x, y1: w.y, x2: w.x + width - 1, y2: w.y + height - 1 };
 };
@@ -166,7 +166,7 @@ function rasterOf({ box, color, alpha }: Composite): Raster {
 }
 
 /** Whether a widget other than `self` aligns against (`alignTarget`) any of `targets`. */
-const alignedAgainst = (style: StyleEntry, targets: readonly Widget[], self?: Widget) =>
+export const alignedAgainst = (style: StyleEntry, targets: readonly Widget[], self?: Widget) =>
   style.widgets.some(
     (w) =>
       w !== self &&

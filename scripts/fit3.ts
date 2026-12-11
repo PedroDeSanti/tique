@@ -51,9 +51,10 @@ const HELP = `fit3 <command> [options]   (add --json for machine-readable output
                        --blank keeps only a black background and the AOD
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
-  build <dir> [-o out.bin] [--allow-big-memory]
+  build <dir> [-o out.bin] [--allow-big-memory] [--no-optimize]
                        compile; default <dir>/dist/<faceId>.bin. Picture memory over 800 KiB
-                       per style/AOD is refused unless --allow-big-memory (also for validate/export/emu)
+                       per style/AOD is refused unless --allow-big-memory (also for validate/export/emu).
+                       --no-optimize skips the lossless picture squeeze, as the PHOSPHOR builds shipped
   validate <dir|bin>             schema + compile checks for a project, §10–§12 checks for a .bin
   export <dir> --zip|--bin [-o path]   FitFace import ZIP or the bare .bin
   render <dir|bin> -o out.png [--time HH:MM --date YYYY-MM-DD --hr N --steps N --battery N --aod --anim-frame N]
@@ -66,6 +67,7 @@ Exit status: 0 ok, 1 the face or project has errors, 2 bad usage.`;
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
+  allowNegative: true,
   options: {
     json: { type: 'boolean' },
     out: { type: 'string', short: 'o' },
@@ -83,6 +85,7 @@ const { values: opt, positionals } = parseArgs({
     aod: { type: 'boolean' },
     'anim-frame': { type: 'string' },
     'allow-big-memory': { type: 'boolean' },
+    optimize: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -169,6 +172,7 @@ function build(dir: string) {
     ...compile(p.project, p.assets, p.skeleton, {
       renderPreview: fallbackThumbnail,
       allowBigMemory: opt['allow-big-memory'] === true,
+      optimize: opt.optimize !== false,
     }),
   };
 }

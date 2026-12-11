@@ -179,7 +179,7 @@ describe('compile', () => {
     ['phosphor-status', status],
     ['phosphor-linhas', linhas],
   ] as const)('%s compiles to the shipped bytes, validates and parses back', (name, p) => {
-    const { bytes, warnings } = compile(p.project, p.assets, p.skeleton);
+    const { bytes, warnings } = compile(p.project, p.assets, p.skeleton, { optimize: false });
     expect(sha(bytes)).toBe(SHIPPED[name]);
     expect(warnings).toEqual([]);
     expect(validate(bytes).filter((i) => i.severity === 'error')).toEqual([]);
@@ -192,7 +192,7 @@ describe('compile', () => {
 
   it.each(Object.entries(PORTED))('%s compiles to its reference bytes', (name, hash) => {
     const p = loadProject(join(PROJECTS, name));
-    expect(sha(compile(p.project, p.assets, p.skeleton).bytes)).toBe(hash);
+    expect(sha(compile(p.project, p.assets, p.skeleton, { optimize: false }).bytes)).toBe(hash);
   });
 
   const refuses: [string, (p: Project) => void, RegExp][] = [
@@ -374,7 +374,7 @@ describe('pictures past the panel', () => {
     const p = clone(status.project);
     const weekday = p.style.find((e) => e.id === 'weekday')!;
     Object.assign(weekday, { x: -5, y: 400 });
-    const { bytes } = compile(p, status.assets, status.skeleton);
+    const { bytes } = compile(p, status.assets, status.skeleton, { optimize: false });
     const style = styles(parse(bytes))[0]!;
     const sprite = style.widgets[p.style.indexOf(weekday)]!;
     if (sprite.type !== WidgetType.Sprite) throw new Error('not a Sprite');
@@ -450,7 +450,7 @@ describe('flattening still pictures', () => {
   };
   const assets = (path: string) => pictures[path] ?? status.assets(path);
   const memoryOf = (p: Project) =>
-    pictureMemory(styleOf(compile(p, assets, status.skeleton).bytes));
+    pictureMemory(styleOf(compile(p, assets, status.skeleton, { optimize: false }).bytes));
   /** `p` compiled for the band, after checking it draws what its layers draw, at two times. */
   const sameFrame = (p: Project) => {
     const band = compile(p, assets, status.skeleton);
@@ -520,8 +520,9 @@ describe('safety', () => {
   it('refuses picture memory over 800 KiB unless allowBigMemory', () => {
     const p = clone(status.project);
     fullPanel(p, 3); // 3 × 205,888 B on top of PHOSPHOR's 332,860
-    expect(() => compile(p, status.assets, status.skeleton)).toThrow(/picture_memory/);
-    const r = compile(p, status.assets, status.skeleton, { allowBigMemory: true });
+    const unoptimized = { optimize: false };
+    expect(() => compile(p, status.assets, status.skeleton, unoptimized)).toThrow(/picture_memory/);
+    const r = compile(p, status.assets, status.skeleton, { ...unoptimized, allowBigMemory: true });
     expect(r.warnings.join()).toMatch(/picture_memory/);
   });
 
@@ -617,7 +618,14 @@ const fit3 = (...args: string[]) => {
 describe('CLI (bun fit3)', () => {
   it('builds a project to the shipped bytes', () => {
     const out = join(tmp, 'status.bin');
-    const r = fit3('build', join(PROJECTS, 'phosphor-status'), '-o', out, '--json');
+    const r = fit3(
+      'build',
+      join(PROJECTS, 'phosphor-status'),
+      '-o',
+      out,
+      '--json',
+      '--no-optimize'
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.out)).toMatchObject({ ok: true, faceId: 201, warnings: [] });
     expect(sha(readFileSync(out))).toBe(SHIPPED['phosphor-status']);
