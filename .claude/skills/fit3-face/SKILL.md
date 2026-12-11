@@ -82,12 +82,13 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   pictures next to them, and two see-through pictures over one another above a changing widget stay apart.
 - Then every picture is squeezed without changing a pixel the band draws (`bun fit3 build --no-optimize` skips it):
   each raster takes the smallest of `rgb565`, `rgb565a` and `indexed8` that draws it exactly (`indexed8` for up to
-  256 colours with hard edges: dot or pixel digits, flat backgrounds); see-through margins are trimmed, all frames of
+  256 colours, soft edges and glow included: dot or pixel digits, flat backgrounds, a glow in one colour); see-through margins are trimmed, all frames of
   a digit, sprite or animation by the same box, moving the element; and what every frame of an animation or a
   time/date digit shares moves into the background, so a full-panel GIF where little moves costs the moving part.
   Not squeezed: the AOD, hands and other rotated or tiled pictures, centred or right-aligned pictures, anything
-  another element aligns against, and photos or glowing art (too many colours, soft edges everywhere). So design
-  for it: hard-edged art in few colours, and moving parts of a GIF kept small, cost far less than their size.
+  another element aligns against, and photos or art with more than 256 colour and coverage pairs. So design for it:
+  art in few colours (a glow at a few levels of one colour counts few), and moving parts of a GIF kept small, cost
+  far less than their size.
 - Frames of one element may differ in size (a 1×1 see-through frame for "no leading zero"): the compiler grows them all to the largest, because the band sizes the widget by the first frame it shows.
 - A `digit` needs one picture per value of its source: hour tens 3 (0–2), minute tens 6 (0–5), units 10.
 - A reused element keeps its picture count; to change the count, drop `reuse` (the element is appended instead).

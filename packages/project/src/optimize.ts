@@ -5,7 +5,6 @@
 // face.json and the editor's uncut face keep every picture whole.
 import {
   DataSource,
-  ImageFormat,
   WidgetType,
   widgetImages,
   type AnimationWidget,
@@ -126,13 +125,9 @@ function trimmed(pictures: Pictures): Trimmed | undefined {
   };
 }
 
-/** The raster `pictures`' raster `r` becomes: Indexed8 with partial alpha only where it was so. */
-const encoded = (style: StyleEntry, r: number, p: Pixels) =>
-  cheapest(p, style.images[r]!.format === ImageFormat.Indexed8);
-
 /** Picture memory `group` holds with `pictures` as its rasters, each at its cheapest (`pictureMemory`). */
 function memoryOf(style: StyleEntry, group: Group, pictures: Pictures): number {
-  const bytes = new Map([...pictures].map(([r, p]) => [r, rasterBytes(encoded(style, r, p))]));
+  const bytes = new Map([...pictures].map(([r, p]) => [r, rasterBytes(cheapest(p))]));
   return group.members.reduce(
     (sum, i) => sum + Math.max(...widgetImages(style.widgets[i]!).map((r) => bytes.get(r)!)),
     0
@@ -207,9 +202,6 @@ function bakedIntoBackground(
   return { raster: base.image, background, pictures: uncovered };
 }
 
-const backgroundBytes = (style: StyleEntry, { raster, background }: Baked) =>
-  rasterBytes(encoded(style, raster, background));
-
 /**
  * Reshape the pictures of `group` when every widget of it is movable and nothing aligns against
  * one: move the pixels its frames share into the background when that holds less, then trim every
@@ -228,9 +220,9 @@ function reshape(style: StyleEntry, group: Group): void {
   const bakes =
     baked !== undefined &&
     bakedTrim !== undefined &&
-    memoryOf(style, group, bakedTrim.pictures) + backgroundBytes(style, baked) <
+    memoryOf(style, group, bakedTrim.pictures) + rasterBytes(cheapest(baked.background)) <
       memoryOf(style, group, plain.pictures) +
-        backgroundBytes(style, { ...baked, background: pixelsOf(style.images[baked.raster]!) });
+        rasterBytes(cheapest(pixelsOf(style.images[baked.raster]!)));
   const chosen = bakes ? bakedTrim : plain;
   const resized = group.rasters.some((r) => {
     const before = pictures.get(r)!;
@@ -238,8 +230,8 @@ function reshape(style: StyleEntry, group: Group): void {
     return before.width !== after.width || before.height !== after.height;
   });
   if (!bakes && !resized && chosen.dx === 0 && chosen.dy === 0) return;
-  if (bakes) style.images[baked.raster] = encoded(style, baked.raster, baked.background);
-  for (const [r, p] of chosen.pictures) style.images[r] = encoded(style, r, p);
+  if (bakes) style.images[baked.raster] = cheapest(baked.background);
+  for (const [r, p] of chosen.pictures) style.images[r] = cheapest(p);
   for (const w of movables) {
     w.x += chosen.dx;
     w.y += chosen.dy;
@@ -251,7 +243,7 @@ function cheapestFormats(style: StyleEntry): void {
   style.images.forEach((raster, r) => {
     const users = style.widgets.filter((w) => widgetImages(w).includes(r));
     if (users.length === 0 || !users.every(blits)) return;
-    const best = encoded(style, r, pixelsOf(raster));
+    const best = cheapest(pixelsOf(raster));
     if (rasterBytes(best) < rasterBytes(raster)) style.images[r] = best;
   });
 }

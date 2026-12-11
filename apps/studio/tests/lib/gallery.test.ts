@@ -40,11 +40,13 @@ function newProject(bytes: Uint8Array) {
   return { project: withoutPreview, face: parse(bytes) };
 }
 
-const fullPanel = (shade: number): RgbaImage => ({
-  width: PANEL_WIDTH,
-  height: PANEL_HEIGHT,
-  data: new Uint8ClampedArray(PANEL_WIDTH * PANEL_HEIGHT * 4).fill(shade),
-});
+/** A half see-through full-panel picture in too many colours for a palette, tinted by `shade`. */
+const fullPanel = (shade: number): RgbaImage => {
+  const data = new Uint8ClampedArray(PANEL_WIDTH * PANEL_HEIGHT * 4);
+  for (let i = 0; i < PANEL_WIDTH * PANEL_HEIGHT; i++)
+    data.set([i % PANEL_WIDTH, Math.floor(i / PANEL_WIDTH) % 256, shade * 40, 128], i * 4);
+  return { width: PANEL_WIDTH, height: PANEL_HEIGHT, data };
+};
 
 function expectOnPanel(elements: readonly Element[], pictures: ReadonlyMap<string, RgbaImage>) {
   for (const element of elements) {

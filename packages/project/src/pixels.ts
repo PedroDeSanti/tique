@@ -85,19 +85,14 @@ function trueColor(p: Pixels, withAlpha: boolean): Raster {
 
 /**
  * The smallest raster that draws `p` exactly: Indexed8 when it has at most 256 distinct pixels and
- * that is smaller, else RGB565 when every pixel is opaque, else RGB565 + alpha. Indexed8 is only
- * picked with coverage 0 or 255 unless `partialPaletteAlpha`: the band is proven to honour palette
- * alpha 0 (PHOSPHOR's patches), partial palette alpha is untested (§7.1).
+ * that is smaller, else RGB565 when every pixel is opaque, else RGB565 + alpha. The band honours
+ * palette alpha at every level, partial included (face 231's coverage swatches, §7.1).
  */
-export function cheapest(p: Pixels, partialPaletteAlpha: boolean): Raster {
+export function cheapest(p: Pixels): Raster {
   const count = p.alpha.length;
   const opaque = p.alpha.every((a) => a === OPAQUE);
   const trueColorBytes = (opaque ? 2 : 3) * count;
-  const solid = p.alpha.every((a) => a === 0 || a === OPAQUE);
-  const palette =
-    (solid || partialPaletteAlpha) && PALETTE_BYTES + count < trueColorBytes
-      ? paletteOf(p)
-      : undefined;
+  const palette = PALETTE_BYTES + count < trueColorBytes ? paletteOf(p) : undefined;
   return palette ? indexed(p, palette) : trueColor(p, !opaque);
 }
 

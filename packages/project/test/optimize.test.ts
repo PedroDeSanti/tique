@@ -243,6 +243,11 @@ describe('optimizing pictures', () => {
     );
   });
 
+  it('store few-colour art with partial alpha as Indexed8', () => {
+    const { on } = compiledBothWays(faceWith(weekday('Battery')));
+    expect(new Set(framesOf(on, 1).map((r) => r.format))).toEqual(new Set([ImageFormat.Indexed8]));
+  });
+
   it('give every frame of a widget one size, even an empty one', () => {
     const hourTens: Element = {
       kind: 'digit',
