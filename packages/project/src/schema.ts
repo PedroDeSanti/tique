@@ -68,6 +68,11 @@ interface Pictures {
    * opaque-patch recipe proven on the watch for PHOSPHOR's donut and battery.
    */
   matte?: boolean;
+  /**
+   * The pictures these were resampled from, frame for frame, kept so the next resize starts from
+   * them again and losing nothing: a smart object. The editor writes it; the compiler ignores it.
+   */
+  originals?: string[];
 }
 
 /** A still picture (Static, type 1): a background or a label. */
@@ -310,6 +315,15 @@ export function validateProject(json: unknown): ProjectIssue[] {
           `must be one of ${FORMAT_NAMES.join(', ')}`
         );
       if (e.matte !== undefined) need('matte', typeof e.matte === 'boolean', 'must be a boolean');
+      if (e.originals !== undefined)
+        need(
+          'originals',
+          Array.isArray(e.originals) &&
+            e.originals.length ===
+              (e.kind === 'image' ? 1 : Array.isArray(e.images) ? e.images.length : 0) &&
+            e.originals.every((s) => typeof s === 'string' && !!s),
+          'must be one asset path per picture'
+        );
       if (e.kind !== 'animation' && (e.kind !== 'image' || e.source !== undefined)) {
         const s =
           typeof e.source === 'number' || typeof e.source === 'string'

@@ -98,6 +98,11 @@ describe('face.json schema', () => {
       },
       '$.style[3].group',
     ],
+    [
+      'originals that are not one per picture',
+      (p) => Object.assign(p.style[1]!, { originals: ['time/0.png'] }),
+      '$.style[1].originals',
+    ],
     ['an AOD element that does not reuse', (p) => delete p.aod[0]!.reuse, '$.aod[0].reuse'],
     ['a bad colour', (p) => Object.assign(p.style[5]!, { color: 'green' }), '$.style[5].color'],
     [
@@ -214,6 +219,14 @@ describe('compile', () => {
     expect(validateProject(grouped)).toEqual([]);
     const plain = compile(status.project, status.assets, status.skeleton).bytes;
     expect(same(compile(grouped, status.assets, status.skeleton).bytes, plain)).toBe(true);
+  });
+
+  it('ignores the originals of resized pictures', () => {
+    const resized = clone(status.project);
+    Object.assign(resized.style[0]!, { originals: ['originals/bg.png'] });
+    expect(validateProject(resized)).toEqual([]);
+    const plain = compile(status.project, status.assets, status.skeleton).bytes;
+    expect(same(compile(resized, status.assets, status.skeleton).bytes, plain)).toBe(true);
   });
 
   it('refuses a thumbnail when the skeleton has no preview.bin', () => {
