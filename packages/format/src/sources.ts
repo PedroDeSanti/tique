@@ -58,6 +58,14 @@ export enum DataSource {
   Zone2AmPm = 125,
 }
 
+/** The four digits of a digital time, in reading order: hour tens and units, minute tens and units. */
+export const TIME_DIGIT_SOURCES = [
+  DataSource.HourTens,
+  DataSource.HourUnits,
+  DataSource.MinuteTens,
+  DataSource.MinuteUnits,
+] as const;
+
 /** "Steps", or undefined for an id without a name. */
 export const sourceName = (id: number): string | undefined => DataSource[id];
 

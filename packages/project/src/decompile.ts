@@ -3,7 +3,6 @@
 // semantically is listed in ../README.md ("Decompile").
 import {
   aod,
-  DataSource,
   FormatError,
   dataSourceName,
   decodeRaster,
@@ -12,6 +11,7 @@ import {
   preview,
   setting,
   styles,
+  TIME_DIGIT_SOURCES,
   WidgetType,
   widgetImages,
   type RgbaImage,
@@ -63,17 +63,12 @@ const align = (code: number, target: number): Align =>
     ? (['left', 'center', 'right'] as const)[code - 1]!
     : { code, target };
 
-const TIME_DIGIT_SOURCES = new Set<number>([
-  DataSource.HourTens,
-  DataSource.HourUnits,
-  DataSource.MinuteTens,
-  DataSource.MinuteUnits,
-]);
+const TIME_DIGITS = new Set<number>(TIME_DIGIT_SOURCES);
 
 function isTimeDigit(element: Element): boolean {
   if (element.kind !== 'digit') return false;
   const id = sourceId(element.source);
-  return id !== undefined && TIME_DIGIT_SOURCES.has(id);
+  return id !== undefined && TIME_DIGITS.has(id);
 }
 
 /** `elements` with their hour and minute digits in the layer group `time`, when they sit together. */
