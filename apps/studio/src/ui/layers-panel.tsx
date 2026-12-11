@@ -192,7 +192,9 @@ function LayerGroup({
             <LayerThumbnail thumbnail={layerThumbnail(face, showsAod, fonts, indices)} />
             <span className="grid min-w-0 flex-1 leading-snug">
               <span className="truncate font-medium">{name}</span>
-              <span className="text-[12px] text-muted-foreground">{layers.length} layers</span>
+              <span className="text-[12px] text-muted-foreground">
+                {layers.length} {layers.length === 1 ? 'layer' : 'layers'}
+              </span>
             </span>
           </button>
           <LayerEye indices={indices} name={name} soloHintId={soloHintId} />
