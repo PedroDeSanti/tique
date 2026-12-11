@@ -4,14 +4,14 @@
  * @module
  */
 
-import { aod, errorMessage } from '@fit3/format';
+import { errorMessage } from '@fit3/format';
 import { MAX_PNG, picturesOf, type Project } from '@fit3/project';
 
 import {
   isPlaced,
   moved,
   removed,
-  shownList,
+  reordered,
   withPicture,
   withPictures,
   withSource,
@@ -28,7 +28,8 @@ import { fittedPicture, type FittedPicture } from '@/lib/png';
 import { assetPaths, tryRevision } from '@/lib/project';
 import { fetchStock } from '@/lib/stock';
 import type { AddableTrial } from '@/lib/style-trial';
-import type { ViewerState } from '@/lib/viewer-store';
+import { blockOf, placeAfter, type LayerMove } from '@/lib/order';
+import { listShownIn, type ViewerState } from '@/lib/viewer-store';
 import type { Size } from '@/lib/viewport';
 import {
   freeGroupName,
@@ -40,9 +41,7 @@ import {
 
 import { viewer } from './viewer';
 
-/** The element list the preview of `state` shows, for `useViewer` to follow. */
-export const listShownIn = ({ loaded, preview }: ViewerState) =>
-  shownList(preview.aod && loaded !== undefined && aod(loaded.face) !== undefined);
+export { listShownIn };
 
 /** The element list the preview shows now. */
 export const listShown = () => listShownIn(viewer.getState());
@@ -86,6 +85,24 @@ export function removeSelected(): void {
   const { indices } = selection();
   if (canAddOrRemoveIn(viewer.getState()))
     viewer.getState().edit((revision) => removed(revision, indices));
+}
+
+/**
+ * Moves the layers at `block` of the list shown to index `place` among the others in the draw
+ * order, as one edit; the selection and hidden layers follow them.
+ */
+export function moveLayersTo(block: readonly number[], place: number): void {
+  const list = listShown();
+  viewer.getState().edit((revision) => reordered(revision, list, block, place));
+}
+
+/** Moves the selected layers, with their groups, `move`'s way in the draw order, as one edit, when they can go. */
+export function moveSelectedLayers(move: LayerMove): void {
+  const { list, indices } = selection();
+  const elements = viewer.getState().loaded?.project?.[list] ?? [];
+  const block = blockOf(elements, indices);
+  const place = block && placeAfter(elements, block, move);
+  if (block && place !== undefined) moveLayersTo(block, place);
 }
 
 /** Groups the selected elements, as one edit, when they are two or more in a row of no group. */

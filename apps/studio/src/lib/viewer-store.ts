@@ -19,7 +19,7 @@ import type { Project } from '@fit3/project';
 import type { Area, FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import { sameProject, type Offset, type Revision } from './edit.ts';
+import { sameProject, shownList, type ElementList, type Offset, type Revision } from './edit.ts';
 import { addAssets } from './folder.ts';
 import { pngFile } from './png.ts';
 import type { Resampling } from './resample.ts';
@@ -203,14 +203,34 @@ const sameLayers = (a: Revision, b: Revision) =>
   a.project.style.length === b.project.style.length &&
   a.project.aod.length === b.project.aod.length;
 
+/** The element list the preview of `state` shows: the AOD's while it shows the always-on display. */
+export const listShownIn = ({ loaded, preview }: ViewerState): ElementList =>
+  shownList(preview.aod && loaded !== undefined && aod(loaded.face) !== undefined);
+
+/** Where the layer at `index` of `list` in `from` is in `to`, found by its id; still `index` when it has none there. */
+function layerIndexAcross(from: Revision, to: Revision, list: ElementList, index: number): number {
+  const id = from.project[list][index]?.id;
+  const at = to.project[list].findIndex((element) => element.id === id);
+  return at < 0 ? index : at;
+}
+
 /**
- * `view` once the project goes from `from` to `to`: what it holds by layer index starts over when
- * the layers were added or removed, since the indices no longer name the same layers.
+ * `view` of `list` once the project goes from `from` to `to`: what it holds by layer index follows
+ * its layers when they were reordered, and starts over when layers were added or removed, since
+ * the indices no longer name the same layers.
  */
-const viewAcross = (view: View, from: Revision, to: Revision): View =>
-  sameLayers(from, to)
-    ? view
-    : { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED };
+function viewAcross(view: View, from: Revision, to: Revision, list: ElementList): View {
+  if (!sameLayers(from, to))
+    return { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED };
+  const across = (index: number) => layerIndexAcross(from, to, list, index);
+  return {
+    ...view,
+    hoverLayer: undefined,
+    selected: view.selected.map(across),
+    hiddenLayers: new Set([...view.hiddenLayers].map(across)),
+    soloLayer: view.soloLayer === undefined ? undefined : across(view.soloLayer),
+  };
+}
 
 /** The state once `next` replaces the revision on screen, `current`, as one edit. */
 function edited(
@@ -219,12 +239,13 @@ function edited(
   next: Revision
 ): Pick<ViewerState, 'loaded' | 'history' | 'unsaved' | 'notices' | 'view'> {
   const { loaded, history, view } = state;
+  const across = viewAcross(view, current, next, listShownIn(state));
   return {
     loaded: loaded && { ...loaded, ...next },
     history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
     unsaved: true,
     notices: [],
-    view: { ...viewAcross(view, current, next), drag: undefined, transform: undefined },
+    view: { ...across, drag: undefined, transform: undefined },
   };
 }
 
@@ -382,7 +403,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       if (!loaded || !current || !previous) return;
       set({
         loaded: { ...loaded, ...previous },
-        view: viewAcross(get().view, current, previous),
+        view: viewAcross(get().view, current, previous, listShownIn(get())),
         history: { past: history.past.slice(0, -1), future: [current, ...history.future] },
         unsaved: true,
         notices: [],
@@ -395,7 +416,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       if (!loaded || !current || !next) return;
       set({
         loaded: { ...loaded, ...next },
-        view: viewAcross(get().view, current, next),
+        view: viewAcross(get().view, current, next, listShownIn(get())),
         history: { past: [...history.past, current], future },
         unsaved: true,
         notices: [],

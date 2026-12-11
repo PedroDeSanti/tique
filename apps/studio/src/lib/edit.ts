@@ -120,6 +120,33 @@ export function moved(
   };
 }
 
+/** `items` with the ones at `block`, in their order, taken out and put back from index `place` of the rest. */
+export function withBlockAt<T>(items: readonly T[], block: readonly number[], place: number): T[] {
+  const moving = items.filter((_, index) => block.includes(index));
+  const rest = items.filter((_, index) => !block.includes(index));
+  return [...rest.slice(0, place), ...moving, ...rest.slice(place)];
+}
+
+/**
+ * `revision` with the elements at `block` of `list` drawn from index `place` of the others, in the
+ * project and in the face, as one revision; a face still catching up keeps its order until it does.
+ */
+export function reordered(
+  revision: Revision,
+  list: ElementList,
+  block: readonly number[],
+  place: number
+): Revision {
+  if (block[0] === place) return revision;
+  const project = {
+    ...revision.project,
+    [list]: withBlockAt(revision.project[list], block, place),
+  };
+  if (revision.faceBehind) return { ...revision, project };
+  const face = rewidgeted(revision.face, list, (widgets) => withBlockAt(widgets, block, place));
+  return { project, face };
+}
+
 /** The same project, compared by content: a recompile of the one on screen parses equal. */
 export const sameProject = (a: Project | undefined, b: Project | undefined) =>
   JSON.stringify(a) === JSON.stringify(b);

@@ -1,11 +1,12 @@
 import { DataSource, dataSourceName } from '@fit3/format';
 import { picturesOf, sourceId, type Element } from '@fit3/project';
 import type { Area } from '@fit3/render';
-import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 import { DOT_COLOURS, dotLookOf, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { groupOf, soleIndex } from '@/lib/groups';
+import { blockOf, placeAfter, whyFixed, type LayerMove } from '@/lib/order';
 import { isTimeDigits } from '@/lib/widget-style';
 
 import { BackgroundFill } from './background-fill';
@@ -13,13 +14,24 @@ import {
   canAddOrRemoveIn,
   listShownIn,
   moveSelected,
+  moveSelectedLayers,
   recolourSelected,
   removeSelected,
   replaceSelectedPictures,
   setSelectedSource,
 } from './editing';
-import { ArrowClockwise, ArrowCounterClockwise, Clock, ImageSquare, Trash } from './icons';
-import { IslandButton, PanelHeading } from './island';
+import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
+  ArrowDown,
+  ArrowLineDown,
+  ArrowLineUp,
+  ArrowUp,
+  Clock,
+  ImageSquare,
+  Trash,
+} from './icons';
+import { Hint, IslandButton, PanelHeading } from './island';
 import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
@@ -298,6 +310,51 @@ function SelectionSummary({ indices }: { readonly indices: readonly number[] }) 
   );
 }
 
+const LAYER_MOVES: readonly {
+  readonly move: LayerMove;
+  readonly label: string;
+  readonly shortcut: string;
+  readonly icon: ReactNode;
+}[] = [
+  { move: 'back', label: 'Send to back', shortcut: 'Ctrl Shift [', icon: <ArrowLineDown /> },
+  { move: 'backward', label: 'Send backward', shortcut: 'Ctrl [', icon: <ArrowDown /> },
+  { move: 'forward', label: 'Bring forward', shortcut: 'Ctrl ]', icon: <ArrowUp /> },
+  { move: 'front', label: 'Bring to front', shortcut: 'Ctrl Shift ]', icon: <ArrowLineUp /> },
+];
+
+/** The buttons that move the selection, with its groups, up and down the draw order, or why it cannot move. */
+function LayerOrderField() {
+  const list = useViewer(listShownIn);
+  const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
+  const selected = useViewer((s) => s.view.selected);
+  if (selected.length === 0) return null;
+  const block = blockOf(elements, selected);
+  const reason = whyFixed(list, elements, selected);
+  return (
+    <div className="grid gap-1.5 px-3 pb-3">
+      <div className="flex items-center gap-2">
+        <span className="w-12 text-[13px] font-medium text-muted-foreground">Order</span>
+        <div className="flex gap-1">
+          {LAYER_MOVES.map(({ move, label, shortcut, icon }) => (
+            <Hint key={move} label={label} shortcut={shortcut}>
+              <IslandButton
+                variant="outline"
+                aria-label={label}
+                className="h-8 min-w-8 px-0 max-md:h-11 max-md:min-w-11"
+                disabled={!block || placeAfter(elements, block, move) === undefined}
+                onClick={() => moveSelectedLayers(move)}
+              >
+                {icon}
+              </IslandButton>
+            </Hint>
+          ))}
+        </div>
+      </div>
+      {reason ? <p className="text-[12px] text-muted-foreground">{reason}</p> : null}
+    </div>
+  );
+}
+
 function SelectionBody({
   element,
   selected,
@@ -328,6 +385,7 @@ export function Inspector({ boxes }: { readonly boxes: readonly (Area | null)[] 
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
       <SelectionBody element={element} selected={selected} />
+      <LayerOrderField />
       <ResizeFields boxes={boxes} />
     </section>
   );

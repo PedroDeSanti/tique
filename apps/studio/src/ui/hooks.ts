@@ -17,7 +17,16 @@ import { playingAnimations } from '@/lib/layers';
 import { reloadFolder } from '@/lib/open';
 import { shownStyle } from '@/lib/viewer-store';
 
-import { canMove, groupSelected, moveSelected, removeSelected, ungroupSelected } from './editing';
+import type { LayerMove } from '@/lib/order';
+
+import {
+  canMove,
+  groupSelected,
+  moveSelected,
+  moveSelectedLayers,
+  removeSelected,
+  ungroupSelected,
+} from './editing';
 import { openDropped } from './open-files';
 import { cancelTransform, canResizeIn, commitTransform } from './resizing';
 import type { ViewportControls } from './use-viewport';
@@ -178,10 +187,19 @@ const toggleSize = () => {
   setView({ sizeShown: !view.sizeShown });
 };
 
+/** The layer move of a bracket key: a step up or down, or with Shift all the way (`}` and `{` on most layouts). */
+function layerMoveFor(key: string, shift: boolean): LayerMove | undefined {
+  if (key === ']' || key === '}') return shift ? 'front' : 'forward';
+  if (key === '[' || key === '{') return shift ? 'back' : 'backward';
+  return undefined;
+}
+
 function commandAction(event: KeyboardEvent): (() => void) | undefined {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || isTyping(event)) return undefined;
   const key = event.key.toLowerCase();
   const s = viewer.getState();
+  const layerMove = layerMoveFor(key, event.shiftKey);
+  if (layerMove) return () => moveSelectedLayers(layerMove);
   if (key === 'z') return event.shiftKey ? s.redo : s.undo;
   if (key === 'g') return event.shiftKey ? ungroupSelected : groupSelected;
   if (key === 't') return canResizeIn(s) ? toggleSize : undefined;
@@ -253,7 +271,8 @@ export function useNoPageZoom(): void {
  * Space plays (unless it was held to drag the view), arrows move the selected elements (ten pixels
  * with Shift) or else step the animation, Esc drops the selection and Delete or Backspace removes
  * the selected elements, Ctrl or Cmd with Z undoes, with Shift-Z or Y redoes, with G groups the
- * selection and with Shift-G ungroups it, with T shows the selection's size or hides it, the zoom
+ * selection and with Shift-G ungroups it, with ] and [ brings it forward and sends it backward (to
+ * the front and the back with Shift), with T shows the selection's size or hides it, the zoom
  * menu's keys zoom, and A, M, G and O toggle the AOD, mask, grid and active area. While a handle
  * is dragged, Enter commits the resize at once and Esc cancels it.
  */

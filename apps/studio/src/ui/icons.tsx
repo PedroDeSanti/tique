@@ -56,6 +56,42 @@ export function ArrowCounterClockwise(props: IconProps) {
   );
 }
 
+export function ArrowDown(props: IconProps) {
+  return (
+    <Glyph
+      d="M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z"
+      {...props}
+    />
+  );
+}
+
+export function ArrowLineDown(props: IconProps) {
+  return (
+    <Glyph
+      d="M50.34,117.66a8,8,0,0,1,11.32-11.32L120,164.69V32a8,8,0,0,1,16,0V164.69l58.34-58.35a8,8,0,0,1,11.32,11.32l-72,72a8,8,0,0,1-11.32,0ZM216,208H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"
+      {...props}
+    />
+  );
+}
+
+export function ArrowLineUp(props: IconProps) {
+  return (
+    <Glyph
+      d="M205.66,138.34a8,8,0,0,1-11.32,11.32L136,91.31V224a8,8,0,0,1-16,0V91.31L61.66,149.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0ZM216,32H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"
+      {...props}
+    />
+  );
+}
+
+export function ArrowUp(props: IconProps) {
+  return (
+    <Glyph
+      d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"
+      {...props}
+    />
+  );
+}
+
 export function BatteryHigh(props: IconProps) {
   return (
     <Glyph
