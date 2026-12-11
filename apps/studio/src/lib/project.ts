@@ -99,7 +99,10 @@ async function compiledProject(
         return img;
       },
       skeleton,
-      { renderPreview: (face) => ({ width: 256, height: 402, data: render(face).rgba }) }
+      {
+        renderPreview: (face) => ({ width: 256, height: 402, data: render(face).rgba }),
+        uncut: true,
+      }
     );
     return {
       project,

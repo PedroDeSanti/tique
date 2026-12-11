@@ -336,7 +336,7 @@ function scaledPaths(
 }
 
 const tooBigProblem = ([path, picture]: readonly [string, RgbaImage]) =>
-  `${path} would be ${picture.width}×${picture.height}, larger than the ${MAX_PNG.width}×${MAX_PNG.height} panel`;
+  `${path} would be ${picture.width}×${picture.height}, larger than the ${MAX_PNG.width}×${MAX_PNG.height} a picture can be`;
 
 /** An element resized with the selection: where it is in its list, and where it is drawn. */
 interface Member {

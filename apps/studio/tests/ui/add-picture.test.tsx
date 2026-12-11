@@ -62,15 +62,29 @@ beforeEach(() => {
 });
 
 describe('adding pictures to a new face', () => {
-  test('scales a picture bigger than the panel down to fit, and the next picture adds too', async () => {
+  test('keeps a picture bigger than the panel whole, and draws all of it to drag around', async () => {
     const screen = await newFace();
 
     await addPicture('maze.png', 758, 758);
     await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(2);
+    expect(await assetSize('maze.png')).toBe('758×758');
+    expect(viewer.getState().problems).toEqual([]);
+    expect(viewer.getState().notices).toEqual([]);
+    const maze = screen.getByRole('button', { name: /^1 maze/ });
+    await expect.element(maze).toHaveTextContent('758×758');
+  });
+
+  test('scales a picture bigger than four panels down, and the next picture adds too', async () => {
+    const screen = await newFace();
+
+    await addPicture('maze.png', 2048, 2048);
+    await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(2);
     await expect
       .element(screen.getByRole('status'))
-      .toHaveTextContent('maze.png was 758×758; scaled to 256×256 to fit the band');
-    expect(await assetSize('maze.png')).toBe('256×256');
+      .toHaveTextContent(
+        'maze.png was 2048×2048; scaled to 1024×1024, the largest a picture can be'
+      );
+    expect(await assetSize('maze.png')).toBe('1024×1024');
     await screen.getByRole('button', { name: 'Dismiss' }).click();
     await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
 

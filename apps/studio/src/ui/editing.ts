@@ -109,14 +109,16 @@ const sizeOf = ({ width, height }: Size) => `${width}×${height}`;
 
 const scalingNotice = ({ name, scaled }: FittedPicture) =>
   scaled
-    ? [`${name} was ${sizeOf(scaled.from)}; scaled to ${sizeOf(scaled.to)} to fit the band`]
+    ? [
+        `${name} was ${sizeOf(scaled.from)}; scaled to ${sizeOf(scaled.to)}, the largest a picture can be`,
+      ]
     : [];
 
 const byFileName = (a: File, b: File) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 /**
  * Makes what `change` makes of the project on screen, with `files` as new pictures, one edit once
- * it compiles, each picture shrunk to fit the panel when it is bigger and named so it shadows no
+ * it compiles, each picture shrunk to fit four panels when it is bigger and named so it shadows no
  * picture the project has. It is refused with the compiler's reasons otherwise, and nothing is
  * written, so no edit can leave the face unable to build.
  */

@@ -49,7 +49,7 @@ export async function pngFile(name: string, image: RgbaImage): Promise<File> {
   return new File([await encodePng(image)], name, { type: 'image/png' });
 }
 
-/** A picture to add to a face, named after its file: shrunk to fit, and from what size, when it was bigger. */
+/** A picture to add to a face, named after its file: shrunk to fit, and from what size, when it was bigger than allowed. */
 export interface FittedPicture {
   readonly name: string;
   readonly picture: RgbaImage;
@@ -66,7 +66,7 @@ function pixelsOf(bitmap: ImageBitmap): RgbaImage {
 
 /**
  * Picture `file` as it can go on the band: as is when it fits inside `limit`, else shrunk to fit,
- * keeping its aspect ratio. A picture bigger than the panel is more than {@link decodePng} reads, so
+ * keeping its aspect ratio. A picture bigger than `MAX_PNG` is more than {@link decodePng} reads, so
  * the browser decodes it.
  */
 export async function fittedPicture(file: File, limit: Size): Promise<FittedPicture> {

@@ -74,7 +74,8 @@ export function tryStyle(revision: Revision, style: WidgetStyle): Trial {
     const out = compile(
       faceProjectWith(project, face, style.elements),
       (path) => pictureOf(style, path),
-      serialize(face)
+      serialize(face),
+      { uncut: true }
     );
     const added = style.elements.map((_, i) => kept + i);
     return { ok: true, base: revision, face: out.face, added };
