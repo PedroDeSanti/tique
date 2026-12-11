@@ -159,6 +159,7 @@ const PICTURES = new Map<string, RgbaImage>([
     weekdayFrame(n),
   ]),
   ['badge.png', badgePicture],
+  ['empty.png', painted(1, 1, () => CLEAR)],
 ]);
 
 const assets = (path: string) => PICTURES.get(path) ?? blank.assets.get(path)!;
@@ -240,6 +241,21 @@ describe('optimizing pictures', () => {
     expect(framesOf(on, 1).map((r) => [r.width, r.height])).toEqual(
       Array.from({ length: 7 }, () => [60, 26])
     );
+  });
+
+  it('give every frame of a widget one size, even an empty one', () => {
+    const hourTens: Element = {
+      kind: 'digit',
+      id: 'hour-tens',
+      source: 'HourTens',
+      x: 20,
+      y: 40,
+      images: ['empty.png', 'dot/1.png', 'dot/2.png'],
+      format: 'rgb565a',
+    };
+    const { on, off } = compiledBothWays(faceWith(hourTens));
+    for (const style of [on, off])
+      expect(new Set(framesOf(style, 1).map((r) => `${r.width}x${r.height}`)).size).toBe(1);
   });
 
   it('trim the see-through margins of a still picture over a changing one', () => {

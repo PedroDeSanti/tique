@@ -15,16 +15,8 @@ import {
   type Widget,
 } from '../../format/src/index.ts';
 import { mix } from '../../render/src/index.ts';
-import { alignedAgainst, boxOf, intersection, isStill, union, type Box } from './flatten.ts';
-import {
-  cheapest,
-  coveredBox,
-  cropped,
-  nothing,
-  pixelsOf,
-  rasterBytes,
-  type Pixels,
-} from './pixels.ts';
+import { alignedAgainst, boxOf, isStill, union, type Box } from './flatten.ts';
+import { cheapest, coveredBox, cropped, pixelsOf, rasterBytes, type Pixels } from './pixels.ts';
 
 const OPAQUE = 255;
 
@@ -127,17 +119,10 @@ interface Trimmed {
 function trimmed(pictures: Pictures): Trimmed | undefined {
   const box = union([...pictures.values()].flatMap((p) => coveredBox(p) ?? []));
   if (!box) return undefined;
-  const part = (p: Pixels) =>
-    intersection(box, { x1: 0, y1: 0, x2: p.width - 1, y2: p.height - 1 });
   return {
     dx: box.x1,
     dy: box.y1,
-    pictures: new Map(
-      [...pictures].map(([r, p]) => {
-        const kept = part(p);
-        return [r, kept ? cropped(p, kept) : nothing()];
-      })
-    ),
+    pictures: new Map([...pictures].map(([r, p]) => [r, cropped(p, box)])),
   };
 }
 

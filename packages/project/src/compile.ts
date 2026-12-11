@@ -221,10 +221,10 @@ function assembled(
     const cutFor = (e: Placed, w: Widget | undefined, whole: readonly RgbaImage[]): Cut => {
       const uncut = { dx: 0, dy: 0, frames: whole, offPanel: false };
       if (!toPanel || whole.length === 0) return uncut;
-      const part = cutToPanel(whole, e.x, e.y);
+      if (w && (sharesSlots(w) || showsSkeletonPictures(w, whole))) return uncut;
+      const part = cutToPanel(sameSized(whole), e.x, e.y);
       const changes = part.frames.some((frame, i) => frame !== whole[i]);
-      if (!changes || (w && (sharesSlots(w) || showsSkeletonPictures(w, whole)))) return uncut;
-      if (placedAgainstAnchor(e, w))
+      if (changes && placedAgainstAnchor(e, w))
         throw new Error(
           'a centred or right-aligned picture must fit inside the panel; drop its align to cut it'
         );
@@ -387,6 +387,27 @@ function cropped(
     data.set(image.data.subarray(from, from + width * 4), row * width * 4);
   }
   return { width, height, data };
+}
+
+/**
+ * `frames` grown with see-through pixels at the right and bottom to the largest width and height
+ * among them, each drawn the same. The band sizes a picture widget once, by the frame it shows
+ * first: a larger frame later is clipped to that size and a smaller one leaves the old frame's
+ * pixels behind (emulator, face 231), so every frame of a widget must be one size.
+ */
+function sameSized(frames: readonly RgbaImage[]): readonly RgbaImage[] {
+  const width = Math.max(...frames.map((f) => f.width));
+  const height = Math.max(...frames.map((f) => f.height));
+  return frames.map((frame) => {
+    if (frame.width === width && frame.height === height) return frame;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let row = 0; row < frame.height; row++)
+      data.set(
+        frame.data.subarray(row * frame.width * 4, (row + 1) * frame.width * 4),
+        row * width * 4
+      );
+    return { width, height, data };
+  });
 }
 
 /**

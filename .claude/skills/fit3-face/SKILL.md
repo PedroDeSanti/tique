@@ -88,6 +88,7 @@ Chrome or Edge, "Open folder", and pick `projects/<name>`.
   Not squeezed: the AOD, hands and other rotated or tiled pictures, centred or right-aligned pictures, anything
   another element aligns against, and photos or glowing art (too many colours, soft edges everywhere). So design
   for it: hard-edged art in few colours, and moving parts of a GIF kept small, cost far less than their size.
+- Frames of one element may differ in size (a 1×1 see-through frame for "no leading zero"): the compiler grows them all to the largest, because the band sizes the widget by the first frame it shows.
 - A `digit` needs one picture per value of its source: hour tens 3 (0–2), minute tens 6 (0–5), units 10.
 - A reused element keeps its picture count; to change the count, drop `reuse` (the element is appended instead).
 - Stock 69's four time digits share one set of pictures: give `w01`–`w04` the same files (`time/0.png` …), or drop

@@ -120,24 +120,23 @@ export function coveredBox(p: Pixels): Box | undefined {
   return box;
 }
 
-/** The pixels of `p` inside `box` (inclusive, in `p`'s coordinates, inside `p`). */
+/**
+ * The pixels of `p` inside `box` (inclusive, in `p`'s coordinates), uncovered where `box` reaches
+ * past `p`: every frame of a widget trimmed to one box keeps one size, which the band needs.
+ */
 export function cropped(p: Pixels, box: Box): Pixels {
   const width = box.x2 - box.x1 + 1;
   const height = box.y2 - box.y1 + 1;
   const color = new Uint16Array(width * height);
   const alpha = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) {
-    const from = (box.y1 + y) * p.width + box.x1;
-    color.set(p.color.subarray(from, from + width), y * width);
-    alpha.set(p.alpha.subarray(from, from + width), y * width);
+  const left = Math.max(0, box.x1);
+  const right = Math.min(p.width - 1, box.x2);
+  for (let y = Math.max(0, box.y1); y <= Math.min(p.height - 1, box.y2); y++) {
+    if (left > right) break;
+    const from = y * p.width + left;
+    const to = (y - box.y1) * width + (left - box.x1);
+    color.set(p.color.subarray(from, from + right - left + 1), to);
+    alpha.set(p.alpha.subarray(from, from + right - left + 1), to);
   }
   return { width, height, color, alpha };
 }
-
-/** One uncovered pixel: what a picture that draws nothing becomes. */
-export const nothing = (): Pixels => ({
-  width: 1,
-  height: 1,
-  color: new Uint16Array(1),
-  alpha: new Uint8Array(1),
-});
