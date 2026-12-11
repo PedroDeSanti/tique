@@ -9,24 +9,36 @@ import {
 import type { Project } from './schema.ts';
 
 /**
- * The ROM fonts the firmware draws from a font of that very size without the band's NAND fonts, by
- * selector: the family and its sizes. Any other size falls back to another size of the family, or,
+ * The ROM fonts the firmware draws from a font of that very size without the band's NAND fonts: by
+ * selector, the family and its sizes. Any other size falls back to another size of the family, or,
  * for some Roboto sizes, to no font at all (docs/research/fonts-per-language.md).
  */
-const EXACT_SIZES: Readonly<Record<number, readonly [family: string, sizes: readonly number[]]>> = {
-  0: ['MiSans', [10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48]],
-  1: ['Roboto', [12, 14, 16]],
-  2: ['Roboto Bold', [20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 42, 44, 48]],
-  3: ['Roboto Medium', [16]],
-  4: ['Roboto', [40]],
-  5: ['Roboto Condensed', [24, 38]],
-  7: ['Roboto Thin', [40]],
-  8: ['Roboto Black', [44]],
-  9: ['Roboto Bold Italic', [20, 24]],
-  10: ['Roboto Italic', [24]],
-  11: ['Roboto Medium', [30]],
-  12: ['Serif Bold', [34]],
-};
+const EXACT_SIZES: readonly {
+  readonly selector: number;
+  readonly family: string;
+  readonly sizes: readonly number[];
+}[] = [
+  {
+    selector: 0,
+    family: 'MiSans',
+    sizes: [10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48],
+  },
+  { selector: 1, family: 'Roboto', sizes: [12, 14, 16] },
+  {
+    selector: 2,
+    family: 'Roboto Bold',
+    sizes: [20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 42, 44, 48],
+  },
+  { selector: 3, family: 'Roboto Medium', sizes: [16] },
+  { selector: 4, family: 'Roboto', sizes: [40] },
+  { selector: 5, family: 'Roboto Condensed', sizes: [24, 38] },
+  { selector: 7, family: 'Roboto Thin', sizes: [40] },
+  { selector: 8, family: 'Roboto Black', sizes: [44] },
+  { selector: 9, family: 'Roboto Bold Italic', sizes: [20, 24] },
+  { selector: 10, family: 'Roboto Italic', sizes: [24] },
+  { selector: 11, family: 'Roboto Medium', sizes: [30] },
+  { selector: 12, family: 'Serif Bold', sizes: [34] },
+];
 
 /** A ROM font text may ask for, whether or not the skeleton binds it. */
 export interface RomFont {
@@ -36,11 +48,9 @@ export interface RomFont {
 }
 
 /** Every ROM font text may ask for, by family and then size. */
-export const ROM_FONTS: readonly RomFont[] = Object.entries(EXACT_SIZES)
-  .flatMap(([selector, [family, sizes]]) =>
-    sizes.map((size) => ({ family, selector: Number(selector), size }))
-  )
-  .toSorted((a, b) => a.family.localeCompare(b.family) || a.size - b.size);
+export const ROM_FONTS: readonly RomFont[] = EXACT_SIZES.flatMap(({ selector, family, sizes }) =>
+  sizes.map((size) => ({ family, selector, size }))
+).toSorted((a, b) => a.family.localeCompare(b.family) || a.size - b.size);
 
 /** The most bindings a stock face carries, so the most a compiled face may. */
 const MAX_FONT_BINDINGS = 5;
@@ -48,7 +58,11 @@ const MAX_FONT_BINDINGS = 5;
 const ROLE = 'WF_TEXT';
 
 /** A ROM font's family by its selector: "MiSans", "Roboto Medium", "Font 15". */
-export const fontFamily = (selector: number) => EXACT_SIZES[selector]?.[0] ?? `Font ${selector}`;
+export const fontFamily = (selector: number) =>
+  EXACT_SIZES.find((font) => font.selector === selector)?.family ?? `Font ${selector}`;
+
+/** The families of `ROM_FONTS`, each once: "MiSans", "Roboto", "Roboto Bold"… */
+export const ROM_FAMILIES: readonly string[] = [...new Set(EXACT_SIZES.map((font) => font.family))];
 
 /** A ROM font by its name for people: "MiSans 24", "Roboto Medium 16", "Font 15 32". */
 export const fontName = (selector: number, size: number) => `${fontFamily(selector)} ${size}`;

@@ -249,9 +249,10 @@ describe('compile', () => {
 
   it.skipIf(!existsSync(FONT_PACK))('offers only ROM fonts with a font of their own', () => {
     const { map } = asFontPack(JSON.parse(readFileSync(FONT_PACK, 'utf8')));
-    const fonts = ROM_FONTS.map(({ selector, size }) => map[`${selector}/${size}`]!);
-    expect(fonts.filter((font) => font < 0)).toEqual([]);
-    expect(new Set(fonts).size).toBe(fonts.length);
+    const keys = ROM_FONTS.map(({ selector, size }) => `${selector}/${size}`);
+    const fontless = keys.filter((key) => (map[key] ?? -1) < 0);
+    expect(fontless).toEqual([]);
+    expect(new Set(keys.map((key) => map[key])).size).toBe(keys.length);
   });
 
   it('refuses text in more fonts than a stock face binds', () => {
