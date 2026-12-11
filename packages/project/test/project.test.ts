@@ -89,6 +89,15 @@ describe('face.json schema', () => {
       (p) => p.style.push({ ...p.style[0]!, id: 'late' }),
       '$.style[23].reuse',
     ],
+    ['an empty group name', (p) => Object.assign(p.style[1]!, { group: '' }), '$.style[1].group'],
+    [
+      'a group split by another element',
+      (p) => {
+        Object.assign(p.style[1]!, { group: 'time' });
+        Object.assign(p.style[3]!, { group: 'time' });
+      },
+      '$.style[3].group',
+    ],
     ['an AOD element that does not reuse', (p) => delete p.aod[0]!.reuse, '$.aod[0].reuse'],
     ['a bad colour', (p) => Object.assign(p.style[5]!, { color: 'green' }), '$.style[5].color'],
     [
@@ -197,6 +206,14 @@ describe('compile', () => {
     const p = clone(status.project);
     edit(p);
     expect(() => compile(p, status.assets, status.skeleton)).toThrow(message);
+  });
+
+  it('ignores layer groups: a grouped project compiles to the same bytes', () => {
+    const grouped = clone(status.project);
+    for (const element of grouped.style.slice(1, 5)) element.group = 'time';
+    expect(validateProject(grouped)).toEqual([]);
+    const plain = compile(status.project, status.assets, status.skeleton).bytes;
+    expect(same(compile(grouped, status.assets, status.skeleton).bytes, plain)).toBe(true);
   });
 
   it('refuses a thumbnail when the skeleton has no preview.bin', () => {

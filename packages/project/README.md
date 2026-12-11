@@ -55,6 +55,7 @@ Every element has `kind`, a unique `id`, optional `notes`, and optional **`reuse
   - A reused element keeps its image count; the watch ignored Sprites resized by appending frames (§13.2).
   - Reused elements come first, in skeleton order. Elements without `reuse` are appended on top (§13.3). Skeleton widgets nobody reuses are removed (§13.4).
   - Reused Sprites that share rasters in the skeleton (00069's time digits share one pool) must give them the same images.
+- **`group`** names a layer group in the editor (Tique): elements that share it move and fold together, and must sit next to each other in their list. The compiler ignores it, so the band never sees groups. Keep an element's `group` when you edit it.
 - **Value-indexed Sprites.** For index sources the frame is the value: weekday 0 = Monday, month zero-based (frame = month − 1), AM/PM, weather icon. For progress sources (steps 29, battery 37, HR 41, kcal 48, …) the firmware shows frame `floor(v·(N−1)/100)` of the percentage v (emulator). With N = 101, the frame is the battery %.
 - **`format`**: `rgb565` (opaque), `rgb565a` (alpha), `indexed8` (palette) (§7.1). If omitted, a reused slot keeps the skeleton's format; a new image is `rgb565a` (`rgb565` for an `image`). Pixels identical to the skeleton raster keep its bytes.
 - **`matte: true`** pre-blends each image onto the background beneath it (the list's first element, a full-panel image), makes pixels with alpha < 24 transparent, and encodes `indexed8`. This is the opaque-patch recipe proven for PHOSPHOR's donut and battery.
