@@ -136,6 +136,7 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
 
     expect(sourced.project.style[BATTERY]).toMatchObject({ source: 'Steps' });
     expect(sourced.face).toBe(before.face);
+    expect([sourced.faceBehind, pictured.faceBehind]).toEqual([true, true]);
     expect(pictured.project.style[0]).toMatchObject({ image: 'new-bg.png' });
     expect(withSource(before, 'style', 0, 29).project.style[0]).not.toHaveProperty('source');
   });
@@ -151,6 +152,7 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
       image: 'BG.png',
       format: 'rgb565a',
     });
+    expect(after.faceBehind).toBe(true);
   });
 });
 

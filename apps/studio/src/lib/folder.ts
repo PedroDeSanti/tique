@@ -93,14 +93,20 @@ export async function namesIn(dir: FileSystemDirectoryHandle): Promise<Set<strin
   return names;
 }
 
+/** A file copied into a project's `assets/`, and the name it was given there. */
+export interface AddedAsset {
+  readonly file: File;
+  readonly name: string;
+}
+
 /**
  * Copies `files` into the folder's `assets/` under names no file there has yet, so no picture an
- * element or an undo step points at is overwritten, and gives their `assets/`-relative paths.
+ * element or an undo step points at is overwritten, and gives each with its `assets/`-relative path.
  */
 export async function addAssets(
   folder: FileSystemDirectoryHandle,
   files: readonly File[]
-): Promise<string[]> {
+): Promise<AddedAsset[]> {
   await allowWriting(folder);
   const assets = await folder.getDirectoryHandle('assets', { create: true });
   const taken = await namesIn(assets);
@@ -108,7 +114,7 @@ export async function addAssets(
   await Promise.all(
     named.map(async ({ file, name }) => writeFile(assets, name, await file.arrayBuffer()))
   );
-  return named.map(({ name }) => name);
+  return named;
 }
 
 /** Writes `data` to `path` (`/`-separated) under `root`, making the folders on the way. */

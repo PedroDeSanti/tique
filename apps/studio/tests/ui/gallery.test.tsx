@@ -2,7 +2,11 @@ import type { Element, Project } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 
+import { moved } from '@/lib/edit';
+import { tryStyle } from '@/lib/style-trial';
+import { progressStyles } from '@/lib/text-styles';
 import { App } from '@/ui/app';
+import { addStyle } from '@/ui/editing';
 import { viewer } from '@/ui/viewer';
 
 import { openPhosphor } from './phosphor';
@@ -44,5 +48,32 @@ describe('the widget gallery', () => {
       .poll(async () => await inGroup('battery')(folder))
       .toMatchObject([{ kind: 'text', source: 'Battery', font: { selector: 3, size: 16 } }]);
     expect(viewer.getState().view.selected).toEqual([before + 4]);
+  });
+
+  test('adds a style once however fast it is clicked', async () => {
+    const screen = await render(<App />);
+    const folder = await openPhosphor('phosphor-gallery-twice');
+    await screen.getByRole('button', { name: 'Add', exact: true }).click();
+    await screen.getByRole('menuitem', { name: 'Time' }).click();
+    const styles = screen.getByRole('list', { name: 'Styles' });
+    await styles.getByRole('button', { name: /Dots, small, amber/ }).dblClick();
+    await expect.poll(async () => (await inGroup('time')(folder)).length).toBe(4);
+    expect(await inGroup('time 2')(folder)).toEqual([]);
+  });
+
+  test('refuses a trial made on a face that has changed since', async () => {
+    await render(<App />);
+    await openPhosphor('phosphor-gallery-stale');
+    const { loaded } = viewer.getState();
+    const [line] = progressStyles('battery');
+    if (!loaded?.project || !line)
+      throw new Error('PHOSPHOR STATUS or the battery line is missing');
+    const trial = tryStyle({ project: loaded.project, face: loaded.face }, line);
+    if (!trial.ok) throw new Error(trial.problems.join('\n'));
+    viewer.getState().edit((revision) => moved(revision, 'style', [1], { dx: 1, dy: 0 }));
+    const changed = viewer.getState().loaded?.project;
+
+    expect(await addStyle('battery', line, trial)).toEqual(['the face changed, try again']);
+    expect(viewer.getState().loaded?.project).toBe(changed);
   });
 });

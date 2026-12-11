@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Thumbnail } from '@/lib/thumbnails';
 
 /** The side of the square a thumbnail is fitted in by default, in CSS pixels. */
-const THUMBNAIL_SIDE = 40;
+const THUMBNAIL_SIDE_PX = 40;
 
 /** The largest whole scale that fits `thumbnail` in the square, or a fraction when it is larger. */
 function fittedScale(thumbnail: Thumbnail, side: number): number {
@@ -14,7 +14,7 @@ function fittedScale(thumbnail: Thumbnail, side: number): number {
 /** A layer drawn alone on black, pixel for pixel, scaled to fit a square of `side` CSS pixels. */
 export function LayerThumbnail({
   thumbnail,
-  side = THUMBNAIL_SIDE,
+  side = THUMBNAIL_SIDE_PX,
 }: {
   readonly thumbnail: Thumbnail | null;
   readonly side?: number;

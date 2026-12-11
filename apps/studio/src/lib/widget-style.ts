@@ -6,10 +6,10 @@
  * @module
  */
 
-import { PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
+import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
 import type { Element } from '@fit3/project';
 
-import type { Revision } from './edit.ts';
+import { movedElement, type Offset, type Revision } from './edit.ts';
 import { claimName } from './names.ts';
 
 /** What the gallery can add to a face. */
@@ -36,7 +36,6 @@ export interface WidgetStyle {
   readonly pictures: ReadonlyMap<string, RgbaImage>;
 }
 
-/** A box on the panel: its left, top, width and height. */
 export interface Bounds {
   readonly x: number;
   readonly y: number;
@@ -44,10 +43,23 @@ export interface Bounds {
   readonly height: number;
 }
 
-/** How far to move `bounds` so it sits in the middle of the panel. */
 export const centringOffset = ({ x, y, width, height }: Bounds) => ({
   dx: Math.round((PANEL_WIDTH - width) / 2) - x,
   dy: Math.round((PANEL_HEIGHT - height) / 2) - y,
+});
+
+/** The four digits of the time, each with as many pictures as it has values: 0–2, 0–9, 0–5, 0–9. */
+export const TIME_DIGITS = [
+  { source: DataSource.HourTens, id: 'hour tens', frames: 3 },
+  { source: DataSource.HourUnits, id: 'hour units', frames: 10 },
+  { source: DataSource.MinuteTens, id: 'minute tens', frames: 6 },
+  { source: DataSource.MinuteUnits, id: 'minute units', frames: 10 },
+] as const;
+
+/** `style` with every element moved by `offset`. */
+export const movedStyle = (style: WidgetStyle, offset: Offset): WidgetStyle => ({
+  ...style,
+  elements: style.elements.map((element) => movedElement(element, offset)),
 });
 
 /** `widget`, or `widget 2`, `widget 3`… whichever no element of `elements` has as its group. */

@@ -18,12 +18,24 @@ import {
 } from '@fit3/format';
 import { compile, CompileError, type Element, type Project } from '@fit3/project';
 
+import type { Revision } from './edit.ts';
 import type { WidgetStyle } from './widget-style.ts';
 
-/** A style compiled onto a face: the face it makes and where its elements landed, or why it cannot. */
+/**
+ * A style compiled onto the face of revision `base`: the face it makes and where its elements
+ * landed, or why it cannot.
+ */
 export type Trial =
-  | { readonly ok: true; readonly face: Face; readonly added: readonly number[] }
+  | {
+      readonly ok: true;
+      readonly base: Revision;
+      readonly face: Face;
+      readonly added: readonly number[];
+    }
   | { readonly ok: false; readonly problems: readonly string[] };
+
+/** A trial that went through. */
+export type AddableTrial = Extract<Trial, { ok: true }>;
 
 const keptWidgets = (widgets: readonly Widget[]): Element[] =>
   widgets.map((widget, reuse) => ({
@@ -33,8 +45,7 @@ const keptWidgets = (widgets: readonly Widget[]): Element[] =>
     type: WidgetType[widget.type] ?? `Type${widget.type}`,
   }));
 
-/** `project` drawing exactly what `face` draws, by keeping every widget of `face`, then `added`. */
-function keptWith(project: Project, face: Face, added: readonly Element[]): Project {
+function faceProjectWith(project: Project, face: Face, added: readonly Element[]): Project {
   const { preview: _drawnByTheCompiler, ...rest } = project;
   return {
     ...rest,
@@ -49,17 +60,24 @@ function pictureOf(style: WidgetStyle, path: string) {
   return picture;
 }
 
-/** `style` compiled on top of `face`, the face on screen of `project`. */
-export function tryStyle(project: Project, face: Face, style: WidgetStyle): Trial {
+const FACE_BEHIND = 'the face is catching up with the last edit, try again';
+
+/**
+ * `style` compiled on top of the face of `revision`; refused while the face has not caught up with
+ * the project, since its widgets would then not match the project's elements.
+ */
+export function tryStyle(revision: Revision, style: WidgetStyle): Trial {
+  if (revision.faceBehind) return { ok: false, problems: [FACE_BEHIND] };
+  const { project, face } = revision;
   const kept = styles(face)[0]?.widgets.length ?? 0;
   try {
     const out = compile(
-      keptWith(project, face, style.elements),
+      faceProjectWith(project, face, style.elements),
       (path) => pictureOf(style, path),
       serialize(face)
     );
     const added = style.elements.map((_, i) => kept + i);
-    return { ok: true, face: out.face, added };
+    return { ok: true, base: revision, face: out.face, added };
   } catch (e) {
     return { ok: false, problems: e instanceof CompileError ? e.problems : [errorMessage(e)] };
   }

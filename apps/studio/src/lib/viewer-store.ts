@@ -18,7 +18,7 @@ export type FaceSource =
       readonly kind: 'project';
       readonly name: string;
       readonly handle: FileSystemDirectoryHandle;
-      /** Made in this browser, with no folder on disk; see `new-face.ts`. */
+      /** Made in this browser, with no folder on disk. */
       readonly inBrowser: boolean;
     }
   | { readonly kind: 'bin'; readonly name: string }
@@ -32,6 +32,8 @@ export interface Loaded {
   readonly issues: readonly Issue[];
   /** The compiler's warnings (projects only). */
   readonly warnings: readonly string[];
+  /** The project has edits the face shows only once the folder recompiles. */
+  readonly faceBehind?: boolean;
 }
 
 export interface PreviewValues {
@@ -140,7 +142,9 @@ const NO_HISTORY: History = { past: [], future: [] };
 const MAX_UNDO = 200;
 
 const revisionOf = (loaded: Loaded | undefined): Revision | undefined =>
-  loaded?.project ? { project: loaded.project, face: loaded.face } : undefined;
+  loaded?.project
+    ? { project: loaded.project, face: loaded.face, faceBehind: loaded.faceBehind }
+    : undefined;
 
 const sameLayers = (a: Revision, b: Revision) =>
   a.project.style.length === b.project.style.length &&

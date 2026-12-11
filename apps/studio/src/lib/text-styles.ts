@@ -31,7 +31,10 @@ const FAMILIES: Readonly<Record<number, string>> = {
   3: 'Roboto Medium',
 };
 
-/** The ROM fonts `face` binds, by selector and size; `binding` tells apart bindings that match. */
+/**
+ * The ROM fonts `face` binds, by selector and size; `binding` tells apart bindings that match, in
+ * the font and in its label.
+ */
 export function boundFonts(face: Face): BoundFont[] {
   const bindings = [...fontBindings(face)];
   return bindings.map(([binding, { selector, pixelSize }]) => {
@@ -39,9 +42,10 @@ export function boundFonts(face: Face): BoundFont[] {
       ([, other]) => other.selector === selector && other.pixelSize === pixelSize
     );
     const family = FAMILIES[selector] ?? `Font ${selector}`;
+    const hasTwin = twins.length > 1;
     return {
-      font: { selector, size: pixelSize, ...(twins.length > 1 ? { binding } : {}) },
-      label: `${family} ${pixelSize}`,
+      font: { selector, size: pixelSize, ...(hasTwin ? { binding } : {}) },
+      label: `${family} ${pixelSize}${hasTwin ? ` (font_${binding})` : ''}`,
     };
   });
 }
@@ -56,7 +60,6 @@ export function weekdayDictionary(face: Face): number | undefined {
   return monday >= 0 ? monday : undefined;
 }
 
-/** What a text widget shows: its source, its widest value in characters, and its number format. */
 interface Reading {
   readonly source: DataSource;
   readonly characters: number;

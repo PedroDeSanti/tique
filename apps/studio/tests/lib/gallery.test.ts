@@ -5,9 +5,9 @@ import { compile } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
 import { DOT_LOOKS, dotDigitStyle } from '@/lib/dot-digits';
-import { previewOf } from '@/lib/gallery';
 import { STOCK_DIGIT_FACES, stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
+import { layerThumbnail } from '@/lib/thumbnails';
 import { boundFonts, progressStyles, textStyles, weekdayDictionary } from '@/lib/text-styles';
 import { freeGroupName, styleAsGroup, WIDGETS, type WidgetStyle } from '@/lib/widget-style';
 
@@ -34,7 +34,6 @@ const placeAndFrames = (e: Element) => ({
   format: 'format' in e ? e.format : undefined,
 });
 
-/** Stock face 69 as `bun fit3 new` starts a project from it, and its face. */
 function newProject(bytes: Uint8Array) {
   const { project } = decompile(bytes, { skeleton: 69, faceId: 230, name: 'test' });
   const { preview: _rendered, ...withoutPreview } = project;
@@ -112,7 +111,6 @@ describe('stock digits', () => {
     const { bytes } = compile(withDotTime, picture, skeleton);
 
     const style = stockDigitStyle(bytes, 'Synthetic face');
-    if (!style) throw new Error('the synthetic face has four time digits');
     expect(style.elements.map(placeAndFrames)).toEqual(dots.elements.map(placeAndFrames));
     expect([...style.pictures.values()]).toEqual([...dots.pictures.values()]);
     expect(style.proof).toBe('watch');
@@ -121,7 +119,9 @@ describe('stock digits', () => {
   test.skipIf(!skeleton)('refuses a face whose time is not one set of four digits', () => {
     const cli = loadNode(PHOSPHOR);
     const twoClocks = compile(cli.project, cli.assets, cli.skeleton).bytes;
-    expect(stockDigitStyle(twoClocks, 'PHOSPHOR')).toBeUndefined();
+    expect(() => stockDigitStyle(twoClocks, 'PHOSPHOR')).toThrow(
+      'PHOSPHOR has no four time digits to take'
+    );
   });
 
   for (const { id, name } of STOCK_DIGIT_FACES)
@@ -129,10 +129,8 @@ describe('stock digits', () => {
       const bytes = corpusFace(id);
       if (!bytes || !skeleton) return;
       const style = stockDigitStyle(bytes, name);
-      if (!style) throw new Error(`${name} has no four time digits`);
       expectOnPanel(style.elements, style.pictures);
-      const { project, face } = newProject(skeleton);
-      const trial = tryStyle(project, face, style);
+      const trial = tryStyle(newProject(skeleton), style);
       expect(trial.ok ? [] : trial.problems).toEqual([]);
     });
 });
@@ -162,14 +160,15 @@ describe('text and progress styles', () => {
 
   test.skipIf(!skeleton)('compile onto a new project', () => {
     if (!skeleton) return;
-    const { project, face } = newProject(skeleton);
+    const revision = newProject(skeleton);
+    const { face } = revision;
     const kept = styles(face)[0]?.widgets.length ?? 0;
     for (const widget of WIDGETS)
       for (const style of [...progressStyles(widget), ...textStyles(face, widget)]) {
-        const trial = tryStyle(project, face, style);
+        const trial = tryStyle(revision, style);
         const drawn = trial.ok ? styles(trial.face)[0]?.widgets.length : trial.problems;
         expect([trial.ok && trial.added, drawn]).toEqual([[kept], kept + 1]);
-        const preview = trial.ok ? previewOf(trial, style, undefined) : null;
+        const preview = trial.ok ? layerThumbnail(trial.face, false, undefined, trial.added) : null;
         expect(preview?.width).toBeGreaterThan(0);
       }
   });
@@ -187,7 +186,6 @@ describe('text and progress styles', () => {
 describe('tryStyle', () => {
   test.skipIf(!skeleton)('says why a style would break the picture memory limit', () => {
     if (!skeleton) return;
-    const { project, face } = newProject(skeleton);
     const files = ['a.png', 'b.png', 'c.png'];
     const heavy: WidgetStyle = {
       name: 'heavy',
@@ -202,9 +200,25 @@ describe('tryStyle', () => {
       })),
       pictures: new Map(files.map((file, i) => [file, fullPanel(i + 1)])),
     };
-    const trial = tryStyle(project, face, heavy);
+    const trial = tryStyle(newProject(skeleton), heavy);
     expect(trial.ok).toBe(false);
     expect(trial.ok ? '' : trial.problems.join('\n')).toMatch(/memory/i);
+  });
+
+  test.skipIf(!skeleton)('records the revision it was made on', () => {
+    if (!skeleton) return;
+    const revision = newProject(skeleton);
+    const [style] = progressStyles('battery');
+    if (!style) throw new Error('no battery line');
+    expect(tryStyle(revision, style)).toMatchObject({ ok: true, base: revision });
+  });
+
+  test.skipIf(!skeleton)('waits for a face that has not caught up with the project', () => {
+    if (!skeleton) return;
+    const [style] = progressStyles('battery');
+    if (!style) throw new Error('no battery line');
+    const trial = tryStyle({ ...newProject(skeleton), faceBehind: true }, style);
+    expect(trial).toEqual({ ok: false, problems: [expect.stringMatching(/catching up/)] });
   });
 });
 

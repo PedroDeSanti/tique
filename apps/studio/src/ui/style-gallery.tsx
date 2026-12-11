@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { galleryOf, previewOf, tryEntry, type GalleryEntry, type TriedEntry } from '@/lib/gallery';
-import type { Thumbnail } from '@/lib/thumbnails';
+import { galleryOf, tryEntry, type GalleryEntry, type TriedEntry } from '@/lib/gallery';
+import { layerThumbnail, type Thumbnail } from '@/lib/thumbnails';
 import type { WidgetKind } from '@/lib/widget-style';
 
 import { addStyle } from './editing';
@@ -15,28 +15,28 @@ const PREVIEW_SIDE = 120;
 
 const PROOF_LABELS = { watch: 'On the watch', emulator: 'Emulator only' } as const;
 
-/** `entry` loaded and tried on the face on screen, again whenever that face changes. */
-function useTriedEntry(entry: GalleryEntry): TriedEntry | undefined {
-  const project = useViewer((s) => s.loaded?.project);
-  const face = useViewer((s) => s.loaded?.face);
+function useTriedEntry(entry: GalleryEntry, widget: WidgetKind): TriedEntry | undefined {
+  const loaded = useViewer((s) => s.loaded);
   const [tried, setTried] = useState<TriedEntry>();
   useEffect(() => {
     let current = true;
-    if (project && face)
-      void tryEntry(entry, project, face).then((result) => {
+    if (loaded?.project) {
+      const revision = {
+        project: loaded.project,
+        face: loaded.face,
+        faceBehind: loaded.faceBehind,
+      };
+      void tryEntry(entry, widget, revision).then((result) => {
         if (current) setTried(result);
       });
+    }
     return () => {
       current = false;
     };
-  }, [entry, project, face]);
+  }, [entry, widget, loaded]);
   return tried;
 }
 
-/**
- * A style of the gallery: its preview drawn on the face's own renderer, its name and how far it is
- * proven; a click adds it, unless the face would break the band's limits with it, which it says.
- */
 function StyleTile({
   entry,
   widget,
@@ -47,14 +47,18 @@ function StyleTile({
   readonly onAdded: () => void;
 }) {
   const fonts = useViewer((s) => s.fonts);
-  const tried = useTriedEntry(entry);
+  const tried = useTriedEntry(entry, widget);
   const [refusal, setRefusal] = useState<readonly string[]>([]);
+  const [adding, setAdding] = useState(false);
   const trial = tried?.trial;
-  const thumbnail = trial?.ok && tried?.style ? previewOf(trial, tried.style, fonts) : null;
+  const thumbnail = trial?.ok ? layerThumbnail(trial.face, false, fonts, trial.added) : null;
   const problems = trial && !trial.ok ? trial.problems : refusal;
   const add = async () => {
-    if (!tried?.style) return;
-    const refused = await addStyle(widget, tried.style);
+    if (!tried?.style || !trial?.ok) return;
+    setAdding(true);
+    setRefusal([]);
+    const refused = await addStyle(widget, tried.style, trial);
+    setAdding(false);
     if (refused.length > 0) setRefusal(refused);
     else onAdded();
   };
@@ -62,7 +66,7 @@ function StyleTile({
     <li>
       <button
         type="button"
-        disabled={!trial?.ok}
+        disabled={!trial?.ok || adding}
         onClick={() => void add()}
         className={cn(
           'flex w-full flex-col items-center gap-1.5 rounded-[12px] p-2 text-center outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed',
@@ -100,8 +104,7 @@ function LayerThumbnailOrStatus({
   );
 }
 
-/** What the gallery says of where `widget`'s styles come from. */
-const ORIGINS: Readonly<Record<WidgetKind, string>> = {
+const STYLE_ORIGIN_LABELS: Readonly<Record<WidgetKind, string>> = {
   time: 'Digit sets from stock faces, fetched from the archive, and digits drawn from a dot font.',
   date: 'The day of the month in the ROM fonts this face binds.',
   weekday: 'The weekday name in the ROM fonts this face binds.',
@@ -134,7 +137,7 @@ export function StyleGallery({
       <SheetContent className="w-full sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="capitalize">Add {widget}</SheetTitle>
-          <SheetDescription>{widget ? ORIGINS[widget] : null}</SheetDescription>
+          <SheetDescription>{widget ? STYLE_ORIGIN_LABELS[widget] : null}</SheetDescription>
         </SheetHeader>
         {widget && entries.length === 0 ? (
           <p className="px-4 text-[13px] text-muted-foreground">

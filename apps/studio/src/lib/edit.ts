@@ -24,6 +24,8 @@ export interface Offset {
 export interface Revision {
   readonly project: Project;
   readonly face: Face;
+  /** The project has edits the face shows only once the folder recompiles. */
+  readonly faceBehind?: boolean;
 }
 
 /** The list the preview shows: the AOD's while it shows the always-on display. */
@@ -33,7 +35,8 @@ export const shownList = (aodShown: boolean): ElementList => (aodShown ? 'aod' :
 export const isPlaced = (element: Element): element is Exclude<Element, { kind: 'keep' }> =>
   element.kind !== 'keep';
 
-function movedElement(element: Element, { dx, dy }: Offset): Element {
+/** `element` moved by `dx` and `dy`, when it has a place to move. */
+export function movedElement(element: Element, { dx, dy }: Offset): Element {
   if (!isPlaced(element)) return element;
   const placed = { ...element, x: element.x + dx, y: element.y + dy };
   return placed.kind === 'rule' ? { ...placed, x2: placed.x2 + dx, y2: placed.y2 + dy } : placed;
@@ -138,7 +141,7 @@ function changed(
   const element = revision.project[list][index];
   if (!element) return revision;
   const elements = revision.project[list].with(index, change(element));
-  return { ...revision, project: { ...revision.project, [list]: elements } };
+  return { ...revision, project: { ...revision.project, [list]: elements }, faceBehind: true };
 }
 
 /** The elements that draw what a data source says: digits, sprites, text and rules. */
@@ -183,5 +186,9 @@ export function withPicture(revision: Revision, path: string): Revision {
     image: path,
     format: ADDED_PICTURE_FORMAT,
   };
-  return { ...revision, project: { ...revision.project, style: [...style, element] } };
+  return {
+    ...revision,
+    project: { ...revision.project, style: [...style, element] },
+    faceBehind: true,
+  };
 }
