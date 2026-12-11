@@ -14,7 +14,7 @@
  */
 
 import { DataSource, fontBindings, PANEL_HEIGHT, PANEL_WIDTH, type Face } from '@fit3/format';
-import { fontName, MISANS_SIZES, type RuleElement, type TextElement } from '@fit3/project';
+import { fontName, ROM_FONTS, type RuleElement, type TextElement } from '@fit3/project';
 
 import type { WidgetKind, WidgetStyle } from './widget-style.ts';
 
@@ -43,18 +43,21 @@ export function boundFonts(face: Face): BoundFont[] {
 }
 
 /**
- * The fonts a text on `face` can use: the ones it binds, then every MiSans size it does not, which
- * the compiler binds when text asks for one (at most five bindings in all).
+ * The fonts a text on `face` can use: the ones it binds, then every ROM font it does not, which the
+ * compiler binds when text asks for one (at most five bindings in all).
  */
 export function textFonts(face: Face): BoundFont[] {
   const bound = boundFonts(face);
-  const unbound = MISANS_SIZES.filter(
-    (size) => !bound.some(({ font }) => font.selector === 0 && font.size === size)
+  const unbound = ROM_FONTS.filter(
+    (rom) => !bound.some(({ font }) => font.selector === rom.selector && font.size === rom.size)
   );
   return [
     ...bound,
-    ...unbound.map((size) => ({ font: { selector: 0, size }, label: fontName(0, size) })),
-  ].toSorted((a, b) => a.font.selector - b.font.selector || a.font.size - b.font.size);
+    ...unbound.map(({ selector, size }) => ({
+      font: { selector, size },
+      label: fontName(selector, size),
+    })),
+  ].toSorted((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
 }
 
 const ENGLISH_TABLE = 'font_en.bin';

@@ -29,7 +29,7 @@ import {
   WidgetType,
   type RgbaImage,
 } from '../../format/src/index.ts';
-import { render } from '../../render/src/index.ts';
+import { asFontPack, render } from '../../render/src/index.ts';
 import { decodePng, encodePng, loadProject, stockPath } from '../node/index.ts';
 import { isStoreUrl, storeHash } from '../node/stock.ts';
 import {
@@ -42,10 +42,12 @@ import {
   type Element,
   type ImageElement,
   type Project,
+  ROM_FONTS,
 } from '../src/index.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const PROJECTS = join(ROOT, 'projects');
+const FONT_PACK = join(ROOT, 'packages/render/data/fontpack.json');
 /** sha256 of the files shipped to the watch (design/dl/PHOSPHOR-{bitmap,linhas}.bin, 2026-12-09). */
 const SHIPPED = {
   'phosphor-status': 'ae868bab5c248aec4b435bbb5991436ed9b159a814535d8c37fae7ddda9a466d',
@@ -224,9 +226,10 @@ describe('compile', () => {
     expect(() => compile(p, status.assets, status.skeleton)).toThrow(message);
   });
 
-  it('binds a MiSans size the skeleton lacks, loaded by every style, and round-trips', () => {
+  it('binds ROM fonts the skeleton lacks, loaded by every style, and round-trips', () => {
     const p = clone(status.project);
     Object.assign(p.style[5]!, { font: { selector: 0, size: 32 } });
+    Object.assign(p.style[6]!, { font: { selector: 9, size: 24 } });
     const { bytes } = compile(p, status.assets, status.skeleton);
     const face = parse(bytes);
     expect([...fontBindings(face).values()].map((b) => `${b.selector}/${b.pixelSize}`)).toEqual([
@@ -234,12 +237,21 @@ describe('compile', () => {
       '0/40',
       '3/16',
       '0/32',
+      '9/24',
     ]);
-    expect([styles(face)[0]!.fontCount, aod(face)!.fontCount]).toEqual([4, 4]);
+    expect([styles(face)[0]!.fontCount, aod(face)!.fontCount]).toEqual([5, 5]);
     expect(validate(bytes).filter((i) => i.severity === 'error')).toEqual([]);
     const back = roundTrip(bytes);
     expect(back.same).toBe(true);
     expect(back.project.style[5]).toMatchObject({ font: { selector: 0, size: 32 } });
+    expect(back.project.style[6]).toMatchObject({ font: { selector: 9, size: 24 } });
+  });
+
+  it.skipIf(!existsSync(FONT_PACK))('offers only ROM fonts with a font of their own', () => {
+    const { map } = asFontPack(JSON.parse(readFileSync(FONT_PACK, 'utf8')));
+    const fonts = ROM_FONTS.map(({ selector, size }) => map[`${selector}/${size}`]!);
+    expect(fonts.filter((font) => font < 0)).toEqual([]);
+    expect(new Set(fonts).size).toBe(fonts.length);
   });
 
   it('refuses text in more fonts than a stock face binds', () => {

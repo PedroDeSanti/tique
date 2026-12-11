@@ -1,7 +1,7 @@
 import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, parse, styles, type RgbaImage } from '@fit3/format';
 import { decompile, sourceId, type Element } from '@fit3/project';
 import { loadProject as loadNode } from '@fit3/project/node';
-import { compile } from '@fit3/project';
+import { compile, ROM_FONTS } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
 import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
@@ -152,10 +152,11 @@ describe('text and progress styles', () => {
       'MiSans 40',
       'Roboto Medium 16',
     ]);
-    expect(textFonts(face).map((f) => f.label)).toEqual([
-      ...[10, 12, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48].map((n) => `MiSans ${n}`),
-      'Roboto Medium 16',
-    ]);
+    const fonts = textFonts(face).map((f) => f.label);
+    expect(fonts).toHaveLength(ROM_FONTS.length);
+    expect(fonts.slice(0, 3)).toEqual(['MiSans 10', 'MiSans 12', 'MiSans 16']);
+    expect(fonts).toContain('Roboto Medium 16');
+    expect(fonts).toContain('Roboto Bold Italic 24');
     expect(weekdayDictionary(face)).toBe(0);
     const weekday = textStyles(face, 'weekday');
     expect(weekday).toHaveLength(9);

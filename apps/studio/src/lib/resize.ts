@@ -11,6 +11,7 @@
 
 import { aod, errorMessage, styles, type Face, type RgbaImage, type Widget } from '@fit3/format';
 import {
+  fontFamily,
   MAX_PNG,
   originalsOf,
   picturesOf,
@@ -165,12 +166,14 @@ function alignShift(alignCode: number, width: number): number {
   return alignCode === RIGHT ? width : 0;
 }
 
-const OTHER_FAMILY_PENALTY = 0.5;
+/** How many pixels off a font of `font`'s own family may be before another family wins. */
+const OTHER_FAMILY_PENALTY = 8;
 
 /** The bound font nearest `size` pixels, favouring `font`'s family. */
 export function nearestFont(fonts: readonly BoundFont[], font: TextFont, size: number): TextFont {
+  const family = fontFamily(font.selector);
   const distance = (other: TextFont) =>
-    Math.abs(other.size - size) + (other.selector === font.selector ? 0 : OTHER_FAMILY_PENALTY);
+    Math.abs(other.size - size) + (fontFamily(other.selector) === family ? 0 : OTHER_FAMILY_PENALTY);
   return fonts
     .map((bound) => bound.font)
     .reduce((best, other) => (distance(other) < distance(best) ? other : best), font);

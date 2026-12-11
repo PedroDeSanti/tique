@@ -118,9 +118,8 @@ export interface TextElement extends Base, Placed {
   width: number;
   height: number;
   /**
-   * A font binding of the skeleton (font_N.bin, §4.2), by ROM selector and pixel size: 0 MiSans,
-   * 1/2/3 Roboto Regular/Bold/Medium. `binding` picks font_N.bin when several match. Bindings are
-   * fixed by the skeleton; a size it does not bind cannot be used.
+   * A ROM font by selector and pixel size: one the skeleton binds (font_N.bin, §4.2), or one of
+   * `ROM_FONTS`, which the compiler binds. `binding` picks font_N.bin when several match.
    */
   font: { selector: number; size: number; binding?: number };
   /** `#RRGGBB` or `#AARRGGBB`. */
