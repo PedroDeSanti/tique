@@ -102,6 +102,8 @@ export interface ViewerState {
   readonly setView: (patch: Partial<View>) => void;
   /** Hide the layer at `index` from the preview, or show it again. */
   readonly toggleHidden: (index: number) => void;
+  /** Hide the layers at `indices` from the preview, or show them again. */
+  readonly setHidden: (indices: readonly number[], hidden: boolean) => void;
   /** Show only the layer at `index`, or everything again when it is the soloed one. */
   readonly toggleSolo: (index: number) => void;
   /** Move the animations by `deltaMs` and pause them. */
@@ -237,9 +239,13 @@ export function createViewerStore(): StoreApi<ViewerState> {
     setValues: (patch) =>
       set({ preview: { ...get().preview, values: { ...get().preview.values, ...patch } } }),
     setView: (patch) => set({ view: { ...get().view, ...patch } }),
-    toggleHidden: (index) => {
+    toggleHidden: (index) => get().setHidden([index], !get().view.hiddenLayers.has(index)),
+    setHidden: (indices, hidden) => {
       const hiddenLayers = new Set(get().view.hiddenLayers);
-      if (!hiddenLayers.delete(index)) hiddenLayers.add(index);
+      for (const index of indices) {
+        if (hidden) hiddenLayers.add(index);
+        else hiddenLayers.delete(index);
+      }
       get().setView({ hiddenLayers });
     },
     toggleSolo: (index) =>
