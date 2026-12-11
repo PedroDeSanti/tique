@@ -62,11 +62,16 @@ export interface CompileOptions {
    * with LVGL, so more is unproven). Default false: compile refuses.
    */
   allowBigMemory?: boolean;
+  /**
+   * Give back `face` with every picture whole at its own place, as an editor draws and drags it,
+   * instead of cut to the panel; `bytes`, the checks and the memory count stay the band's. Default false.
+   */
+  uncut?: boolean;
 }
 
 export interface CompileResult {
   bytes: Uint8Array<ArrayBuffer>;
-  /** The compiled model (parsed back from `bytes`). */
+  /** The compiled model (parsed back from `bytes`), or the uncut face with `uncut`. */
   face: Face;
   /** Non-blocking findings: validation warnings, corner mask, preview fallback. */
   warnings: string[];
@@ -87,6 +92,9 @@ const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
   rule: WidgetType.Rule,
   animation: WidgetType.Animation,
 };
+/** Align codes that place a box against another one's width (§8.2). */
+const CENTRED = 2;
+const RIGHT = 3;
 /** Matte: pixels fainter than this stay see-through (palette entry 0). */
 const CLEAR = 24;
 
@@ -107,7 +115,8 @@ const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x
  * Compile a project onto its skeleton's bytes. Throws `CompileError` when the project is invalid,
  * an asset does not fit its slot, or the result fails a safety check: `validate` errors, a round
  * trip that is not byte-identical, or a structural change against the skeleton (header, directory,
- * font bindings, locale tables, setting.bin, AOD shape).
+ * font bindings, locale tables, setting.bin, AOD shape). Pictures that hang past the panel are cut
+ * to the part it shows (see `cutToPanel`).
  */
 export function compile(
   project: Project,
@@ -117,9 +126,35 @@ export function compile(
 ): CompileResult {
   const schema = validateProject(project);
   if (schema.length) throw new CompileError(schema.map((i) => `${i.path}: ${i.message}`));
+  const { face, warnings } = assembled(project, assets, skeleton, options, true);
+  const problems: string[] = [];
+  const bytes = serialize(face);
+  const issues = validate(bytes);
+  for (const i of issues)
+    (refuses(i, options.allowBigMemory === true) ? problems : warnings).push(
+      `validate ${i.code}: ${i.message}`
+    );
+  const back = parse(bytes);
+  if (!eq(serialize(back), bytes)) problems.push('round trip is not byte-identical');
+  problems.push(...structureDiff(back, parse(skeleton)));
+  if (problems.length) throw new CompileError(problems);
+  const shown = options.uncut ? assembled(project, assets, skeleton, options, false).face : back;
+  return { bytes, face: shown, warnings };
+}
+
+/**
+ * The face `project` makes on its skeleton, its pictures cut to the panel when `toPanel`, with the
+ * warnings found on the way. Throws `CompileError` when the project does not fit the skeleton.
+ */
+function assembled(
+  project: Project,
+  assets: Assets,
+  skeleton: Uint8Array,
+  options: CompileOptions,
+  toPanel: boolean
+): { face: Face; warnings: string[] } {
   const problems: string[] = [];
   const warnings: string[] = [];
-  const base = parse(skeleton);
   const face = parse(skeleton);
   keepStyles(face, 1);
   setFaceId(face, project.faceId);
@@ -158,24 +193,64 @@ export function compile(
       }
     }
 
+    const skeletonImages = style.images.slice();
+    const slotUses = style.widgets.flatMap(widgetImages);
+    const sharesSlots = (w: Widget) =>
+      widgetImages(w).some((slot) => slotUses.indexOf(slot) !== slotUses.lastIndexOf(slot));
+    const showsSkeletonPictures = (w: Widget, frames: readonly RgbaImage[]) =>
+      widgetImages(w).every((slot, i) => {
+        const frame = frames[i];
+        return frame !== undefined && sameRgba(decodeRaster(skeletonImages[slot]!), frame);
+      });
+    /**
+     * A reused widget keeps its pictures whole when they are the skeleton's own (stock faces hang
+     * some past the panel) or shared with another widget, which draws them at its own place.
+     */
+    const cutFor = (e: Placed, w: Widget | undefined, whole: readonly RgbaImage[]): Cut => {
+      const uncut = { dx: 0, dy: 0, frames: whole, offPanel: false };
+      if (!toPanel || whole.length === 0) return uncut;
+      const part = cutToPanel(whole, e.x, e.y);
+      const changes = part.frames.some((frame, i) => frame !== whole[i]);
+      if (!changes || (w && (sharesSlots(w) || showsSkeletonPictures(w, whole)))) return uncut;
+      if (placedAgainstAnchor(e, w))
+        throw new Error(
+          'a centred or right-aligned picture must fit inside the panel; drop its align to cut it'
+        );
+      return part;
+    };
+
     const writerOfSlot = new Map<number, string>();
     const appendedIndexOf = new Map<string, number>();
     let background: RgbaImage | undefined;
     let reusedSoFar = 0;
-    for (const e of elements) {
-      const w = e.reuse === undefined ? undefined : style.widgets[reusedSoFar++]!;
-      if (e.kind === 'keep') continue;
+    for (const element of elements) {
+      const w = element.reuse === undefined ? undefined : style.widgets[reusedSoFar++]!;
+      if (element.kind === 'keep') continue;
+      let e = element;
       const pics = picturesOf(e);
       const fmt = 'format' in e ? e.format : undefined;
       const matte = 'matte' in e && e.matte === true;
-      const picture = (path: string): RgbaImage => {
-        const img = assets(path);
-        if (!matte) return img;
-        if (!background) throw new Error('matte needs a full-panel image as the first element');
-        return matteOnto(background, img, e.x, e.y);
-      };
       let refs: number[] = [];
       try {
+        const cut = cutFor(
+          e,
+          w,
+          pics.map((path) => assets(path))
+        );
+        if (cut.offPanel)
+          warnings.push(`${at(e)}: lies wholly off the panel; the band never shows it`);
+        e = { ...e, x: e.x + cut.dx, y: e.y + cut.dy };
+        const { x, y } = e;
+        const picture = (i: number): RgbaImage => {
+          const img = cut.frames[i]!;
+          if (!matte) return img;
+          if (!background) throw new Error('matte needs a full-panel image as the first element');
+          return matteOnto(background, img, x, y);
+        };
+        const keyOf = (i: number, format: ImageFormat) => {
+          const { width, height } = cut.frames[i]!;
+          return `${pics[i]}|${format}|${matte ? `${x},${y}` : ''}|${cut.dx},${cut.dy},${width}x${height}`;
+        };
         if (w) {
           const slots = widgetImages(w);
           if (slots.length !== pics.length)
@@ -185,13 +260,13 @@ export function compile(
           slots.forEach((slot, i) => {
             const cur = style.images[slot]!;
             const format = matte ? ImageFormat.Indexed8 : fmt ? FORMAT[fmt] : cur.format;
-            const key = `${pics[i]}|${format}|${matte ? `${e.x},${e.y}` : ''}`;
+            const key = keyOf(i, format);
             const prev = writerOfSlot.get(slot);
             if (prev !== undefined && prev !== key)
               throw new Error(`shares raster ${slot} with another element but gives it ${pics[i]}`);
             if (prev !== undefined) return;
             writerOfSlot.set(slot, key);
-            const img = picture(pics[i]!);
+            const img = picture(i);
             const unchanged = format === cur.format && sameRgba(decodeRaster(cur), img);
             if (!unchanged) style.images[slot] = encodeRaster(img, format);
           });
@@ -199,11 +274,11 @@ export function compile(
           const format = matte
             ? ImageFormat.Indexed8
             : FORMAT[fmt ?? (e.kind === 'image' ? 'rgb565' : 'rgb565a')];
-          refs = pics.map((p) => {
-            const key = `${p}|${format}|${matte ? `${e.x},${e.y}` : ''}`;
+          refs = pics.map((_, i) => {
+            const key = keyOf(i, format);
             let ref = appendedIndexOf.get(key);
             if (ref === undefined) {
-              ref = appendImages(style, [encodeRaster(picture(p), format)]);
+              ref = appendImages(style, [encodeRaster(picture(i), format)]);
               appendedIndexOf.set(key, ref);
             }
             return ref;
@@ -223,7 +298,7 @@ export function compile(
         problems.push(`${at(e)}: a Rule stroke must stay inside rows 0–401 (boot loop, §8.3)`);
       applyFields(e, widget, bindings, (m) => problems.push(`${at(e)}: ${m}`));
       if (!w) addWidget(style, widget);
-      if (e === elements[0] && e.kind === 'image') {
+      if (element === elements[0] && e.kind === 'image') {
         const bg = decodeRaster(style.images[widgetImages(widget)[0]!]!);
         if (bg.width === PANEL_WIDTH && bg.height === PANEL_HEIGHT) background = bg;
       }
@@ -250,17 +325,7 @@ export function compile(
   } else if (options.renderPreview) setPreview(face, 0, options.renderPreview(face));
   else warnings.push("preview: no preview asset or renderer; kept the skeleton's thumbnail");
 
-  const bytes = serialize(face);
-  const issues = validate(bytes);
-  for (const i of issues)
-    (refuses(i, options.allowBigMemory === true) ? problems : warnings).push(
-      `validate ${i.code}: ${i.message}`
-    );
-  const back = parse(bytes);
-  if (!eq(serialize(back), bytes)) problems.push('round trip is not byte-identical');
-  problems.push(...structureDiff(back, base));
-  if (problems.length) throw new CompileError(problems);
-  return { bytes, face: back, warnings };
+  return { face, warnings };
 }
 
 /**
@@ -271,6 +336,73 @@ const refuses = (i: Issue, allowBigMemory: boolean): boolean =>
   i.severity === 'error' ||
   i.code === 'font_index' ||
   (i.code === 'picture_memory' && !allowBigMemory);
+
+/** An element with a place on the panel: all but the skeleton widgets kept byte for byte. */
+type Placed = Exclude<Element, { kind: 'keep' }>;
+
+/** A picture element's frames as the band gets them, and how far cutting them moved their corner. */
+interface Cut {
+  readonly dx: number;
+  readonly dy: number;
+  readonly frames: readonly RgbaImage[];
+  /** Every frame lies wholly off the panel. */
+  readonly offPanel: boolean;
+}
+
+/** `image`'s `width` × `height` pixels from (`left`, `top`); `image` itself when that is all of it. */
+function cropped(
+  image: RgbaImage,
+  left: number,
+  top: number,
+  width: number,
+  height: number
+): RgbaImage {
+  if (left === 0 && top === 0 && width === image.width && height === image.height) return image;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let row = 0; row < height; row++) {
+    const from = ((top + row) * image.width + left) * 4;
+    data.set(image.data.subarray(from, from + width * 4), row * width * 4);
+  }
+  return { width, height, data };
+}
+
+/**
+ * `frames`, drawn from their top-left corner at (`x`, `y`), cut to the part the panel shows. Every
+ * frame loses the same rows and columns at the top and left, so the frames keep the one corner the
+ * firmware draws each of them from, moved by `dx`, `dy`. Frames wholly off the panel keep one pixel
+ * each, where they are, which the band never shows; a frame off the panel while others show is refused.
+ */
+function cutToPanel(frames: readonly RgbaImage[], x: number, y: number): Cut {
+  const dx = Math.max(0, -x);
+  const dy = Math.max(0, -y);
+  const parts = frames.map((frame) => ({
+    frame,
+    width: Math.min(frame.width, PANEL_WIDTH - x) - dx,
+    height: Math.min(frame.height, PANEL_HEIGHT - y) - dy,
+  }));
+  const shows = parts.map(({ width, height }) => width > 0 && height > 0);
+  if (!shows.includes(true))
+    return { dx: 0, dy: 0, frames: frames.map((f) => cropped(f, 0, 0, 1, 1)), offPanel: true };
+  const hidden = shows.indexOf(false);
+  if (hidden >= 0)
+    throw new Error(
+      `frame ${hidden} lies wholly off the panel while others show; move the element so every frame shows`
+    );
+  return {
+    dx,
+    dy,
+    frames: parts.map(({ frame, width, height }) => cropped(frame, dx, dy, width, height)),
+    offPanel: false,
+  };
+}
+
+/** Whether a picture is placed against another box (centred or right-aligned, §8.2), not at its x. */
+function placedAgainstAnchor(e: Placed, w: Widget | undefined): boolean {
+  if (e.kind !== 'image') return false;
+  const widgetCode = w?.type === WidgetType.Static ? w.alignCode : 0;
+  const [code] = e.align === undefined ? [widgetCode] : alignWords(e.align);
+  return code === CENTRED || code === RIGHT;
+}
 
 /** A new widget for an appended element, before its fields are applied. */
 function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {

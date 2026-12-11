@@ -15,12 +15,16 @@ import { deflateSync, crc32 as zlibCrc32 } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   aod,
+  decodeRaster,
+  encodeRaster,
+  ImageFormat,
   keepStyles,
   parse,
   serialize,
   setFaceId,
   styles,
   validate,
+  WidgetType,
 } from '../../format/src/index.ts';
 import { decodePng, encodePng, loadProject, stockPath } from '../node/index.ts';
 import { isStoreUrl, storeHash } from '../node/stock.ts';
@@ -30,6 +34,7 @@ import {
   crc32,
   decompile,
   validateProject,
+  type Align,
   type Project,
 } from '../src/index.ts';
 
@@ -309,6 +314,85 @@ const fullPanel = (p: Project, n: number) => {
     p.style.splice(-1, 0, { kind: 'image', id: `big${i}`, x: 0, y: 0, image: 'bg.png' });
 };
 
+/** A `width` × `height` picture from (`left`, `top`) of one whose every pixel tells its place. */
+const gradient = (width: number, height: number, left = 0, top = 0) => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      data.set(
+        [(left + x) % 256, (top + y) % 256, (left + x + top + y) % 256, 255],
+        (y * width + x) * 4
+      );
+  return { width, height, data };
+};
+
+/** PHOSPHOR status with `photo.png` appended on top at (`x`, `y`). */
+const withPhoto = (x: number, y: number, align?: Align) => {
+  const p = clone(status.project);
+  p.style.push({ kind: 'image', id: 'photo', x, y, image: 'photo.png', format: 'rgb565', align });
+  return p;
+};
+
+/** The top widget of the style in `bytes`, a Static, and its picture. */
+const lastWidget = (bytes: Uint8Array) => {
+  const style = styles(parse(bytes))[0]!;
+  const widget = style.widgets.at(-1)!;
+  if (widget.type !== WidgetType.Static) throw new Error('not a Static');
+  return { widget, raster: decodeRaster(style.images[widget.image]!) };
+};
+
+describe('pictures past the panel', () => {
+  const photo = gradient(1000, 1500);
+  const assets = (path: string) => (path === 'photo.png' ? photo : status.assets(path));
+
+  it('compile a picture bigger than the panel, cut to the part it shows, at its corner', () => {
+    const { bytes } = compile(withPhoto(-300, -500), assets, status.skeleton);
+    const { widget, raster } = lastWidget(bytes);
+    expect([widget.x, widget.y, raster.width, raster.height]).toEqual([0, 0, 256, 402]);
+    const shown = decodeRaster(encodeRaster(gradient(256, 402, 300, 500), ImageFormat.RGB565));
+    expect(raster.data).toEqual(shown.data);
+  });
+
+  it('count the cut picture in the memory budget, so a zoomed photo fits', () => {
+    const r = compile(withPhoto(-300, -500), assets, status.skeleton);
+    expect(r.warnings.join()).not.toMatch(/picture_memory/);
+  });
+
+  it('keep the whole picture in the uncut face an editor draws', () => {
+    const { face } = compile(withPhoto(-300, -500), assets, status.skeleton, { uncut: true });
+    const widget = styles(face)[0]!.widgets.at(-1)!;
+    expect('x' in widget && [widget.x, widget.y]).toEqual([-300, -500]);
+  });
+
+  it('cut every frame of a Sprite by the same rows and columns', () => {
+    const p = clone(status.project);
+    const weekday = p.style.find((e) => e.id === 'weekday')!;
+    Object.assign(weekday, { x: -5, y: 400 });
+    const { bytes } = compile(p, status.assets, status.skeleton);
+    const style = styles(parse(bytes))[0]!;
+    const sprite = style.widgets[p.style.indexOf(weekday)]!;
+    if (sprite.type !== WidgetType.Sprite) throw new Error('not a Sprite');
+    expect([sprite.x, sprite.y]).toEqual([0, 400]);
+    const original = status.assets('weekday/0.png');
+    expect(sprite.frames.map((f) => [style.images[f]!.width, style.images[f]!.height])).toEqual(
+      sprite.frames.map(() => [original.width - 5, 2])
+    );
+  });
+
+  it('warn about a picture wholly off the panel and keep one pixel of it there', () => {
+    const r = compile(withPhoto(300, 0), assets, status.skeleton);
+    expect(r.warnings.join()).toMatch(/style\.photo: lies wholly off the panel/);
+    const { widget, raster } = lastWidget(r.bytes);
+    expect([widget.x, widget.y, raster.width, raster.height]).toEqual([300, 0, 1, 1]);
+  });
+
+  it('refuse to cut a centred picture, whose place hangs on its width', () => {
+    expect(() => compile(withPhoto(-300, 0, 'center'), assets, status.skeleton)).toThrow(
+      /centred or right-aligned picture must fit inside the panel/
+    );
+  });
+});
+
 describe('safety', () => {
   it('refuses picture memory over 800 KiB unless allowBigMemory', () => {
     const p = clone(status.project);
@@ -378,8 +462,8 @@ describe('PNG decoder', () => {
   it('rejects truncated pixel data', () => {
     expect(() => decodePng(png(4, 4, new Uint8Array(10)))).toThrow(/needs 68/);
   });
-  it('rejects images larger than the panel', () => {
-    expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 256×402/);
+  it('rejects images larger than four panels', () => {
+    expect(() => decodePng(png(5000, 5000, new Uint8Array(1)))).toThrow(/at most 1024×1608/);
   });
   it('rejects a truncated chunk and a non-PNG', () => {
     expect(() => decodePng(ok.subarray(0, ok.length - 20))).toThrow(/truncated PNG/);
