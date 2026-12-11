@@ -6,7 +6,13 @@
  * @module
  */
 
-import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
+import {
+  DataSource,
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  TIME_DIGIT_SOURCES,
+  type RgbaImage,
+} from '@fit3/format';
 import { picturesOf, sourceId, withPicturesOf, type Element } from '@fit3/project';
 
 import { hasSource, movedElement, type Offset, type Revision } from './edit.ts';
@@ -48,13 +54,20 @@ export const centringOffset = ({ x, y, width, height }: Bounds) => ({
   dy: Math.round((PANEL_HEIGHT - height) / 2) - y,
 });
 
+type TimeDigitSource = (typeof TIME_DIGIT_SOURCES)[number];
+
+const TIME_DIGIT_OF: Readonly<Record<TimeDigitSource, { id: string; frames: number }>> = {
+  [DataSource.HourTens]: { id: 'hour tens', frames: 3 },
+  [DataSource.HourUnits]: { id: 'hour units', frames: 10 },
+  [DataSource.MinuteTens]: { id: 'minute tens', frames: 6 },
+  [DataSource.MinuteUnits]: { id: 'minute units', frames: 10 },
+};
+
 /** The four digits of the time, each with as many pictures as it has values: 0–2, 0–9, 0–5, 0–9. */
-export const TIME_DIGITS = [
-  { source: DataSource.HourTens, id: 'hour tens', frames: 3 },
-  { source: DataSource.HourUnits, id: 'hour units', frames: 10 },
-  { source: DataSource.MinuteTens, id: 'minute tens', frames: 6 },
-  { source: DataSource.MinuteUnits, id: 'minute units', frames: 10 },
-] as const;
+export const TIME_DIGITS = TIME_DIGIT_SOURCES.map((source) => {
+  const { id, frames } = TIME_DIGIT_OF[source];
+  return { source, id, frames };
+});
 
 /** Whether `elements` are the four digits of the time, as the gallery's time styles draw it. */
 export const isTimeDigits = (elements: readonly Element[]) =>

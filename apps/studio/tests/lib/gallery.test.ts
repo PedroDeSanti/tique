@@ -1,10 +1,22 @@
-import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, parse, styles, type RgbaImage } from '@fit3/format';
+import {
+  DataSource,
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  parse,
+  styles,
+  TIME_DIGIT_SOURCES,
+  type RgbaImage,
+} from '@fit3/format';
 import { decompile, sourceId, type Element } from '@fit3/project';
 import { loadProject as loadNode } from '@fit3/project/node';
 import { compile, ROM_FONTS } from '@fit3/project';
-import { describe, expect, test } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, test, vi } from 'vitest';
 
 import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
+import { fetchStockTimes } from '@/lib/stock';
 import { stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
 import { layerThumbnail } from '@/lib/thumbnails';
@@ -21,6 +33,9 @@ import { corpusFace, PHOSPHOR } from '../support';
 
 const skeleton = corpusFace(69);
 
+/** The fit3-archive's index of the stock faces' times, beside this repository. */
+const ARCHIVE_TIMES = join(import.meta.dirname, '../../../../../fit3-archive/stock/time.json');
+
 /** Stock faces whose time is four digit sprites, in the looks the gallery offers them in. */
 const STOCK_TIMES = [
   { id: 120, name: 'Classic digital', style: 0 },
@@ -35,12 +50,7 @@ const STOCK_TIMES = [
   { id: 114, name: 'Hanging ribbons', style: 0 },
 ];
 
-const TIME_SOURCES = new Set<number>([
-  DataSource.HourTens,
-  DataSource.HourUnits,
-  DataSource.MinuteTens,
-  DataSource.MinuteUnits,
-]);
+const TIME_SOURCES = new Set<number>(TIME_DIGIT_SOURCES);
 
 const isTimeDigit = (e: Element) =>
   e.kind === 'digit' && TIME_SOURCES.has(sourceId(e.source) ?? -1);
@@ -171,6 +181,25 @@ describe('stock digits', () => {
       }
     );
 });
+
+test.skipIf(!skeleton || !existsSync(ARCHIVE_TIMES))(
+  "every look of the archive's stock time index fits a new project",
+  async () => {
+    if (!skeleton) return;
+    vi.stubGlobal('fetch', async () => new Response(readFileSync(ARCHIVE_TIMES)));
+    const times = await fetchStockTimes();
+    vi.unstubAllGlobals();
+    const misfits = times.flatMap(({ id, name, looks }) => {
+      const bytes = corpusFace(id);
+      if (!bytes) return [`${id}: not in the corpus`];
+      return looks.flatMap(({ style: look }) => {
+        const trial = tryStyle(newProject(skeleton), stockDigitStyle(bytes, name, look));
+        return trial.ok ? [] : [`${id}-${look}: ${trial.problems.join('; ')}`];
+      });
+    });
+    expect(misfits).toEqual([]);
+  }
+);
 
 describe('text and progress styles', () => {
   test.skipIf(!skeleton)('use the fonts and the weekday names stock 69 binds', () => {

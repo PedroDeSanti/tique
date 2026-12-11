@@ -6,8 +6,8 @@
  * - `GET /api/stock`: the catalogue, `[{ id, appId, name }]`.
  * - `GET /api/stock/:id`: stock face `id`'s `.bin`, from `corpus/stock`, the cache or Samsung.
  * - `GET /api/stock/time.json`, `/api/stock/previews/:id.png`, `/api/stock/time/:id-:style.png`:
- *   the stock faces' derived pictures and time index, from a local fit3-archive checkout, as the
- *   archive will serve them once published (`scripts/stock-thumbnails.ts` writes them).
+ *   the stock faces' derived pictures and time index, from a local fit3-archive checkout
+ *   (`scripts/stock-thumbnails.ts` writes them).
  *
  * @module
  */
@@ -30,6 +30,9 @@ export interface DevApiOptions {
 /** The derived files the API serves, matched whole so no other path can be read. */
 const DERIVED = /^\/stock\/(time\.json|previews\/\d{1,5}\.png|time\/\d{1,5}-\d{1,2}\.png)$/;
 
+/** The derived file API path `path` asks for, relative to the archive's `stock` folder; `undefined` for any other path. */
+export const derivedFile = (path: string): string | undefined => DERIVED.exec(path)?.[1];
+
 function send(res: ServerResponse, status: number, type: string, body: string | Uint8Array) {
   res.statusCode = status;
   res.setHeader('Content-Type', type);
@@ -51,7 +54,7 @@ export function devApi(options: DevApiOptions): Plugin {
           if (!existsSync(options.fontPack)) return send(res, 404, 'text/plain', 'no font pack');
           return send(res, 200, 'application/json', readFileSync(options.fontPack));
         }
-        const derived = DERIVED.exec(path)?.[1];
+        const derived = derivedFile(path);
         if (derived) {
           const file = join(options.derived, derived);
           if (!existsSync(file)) return send(res, 404, 'text/plain', `no ${derived}`);

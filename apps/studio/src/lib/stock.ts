@@ -66,7 +66,7 @@ export interface StockTimeLook {
 export interface StockTime {
   readonly id: number;
   readonly name: string;
-  readonly looks: readonly StockTimeLook[];
+  readonly looks: readonly [StockTimeLook, ...StockTimeLook[]];
 }
 
 /** Where the picture of stock face `id`'s time in style `style` is, in the order to try. */
@@ -84,14 +84,29 @@ function lookOf(value: unknown): StockTimeLook[] {
 
 function stockTimeOf(value: unknown): StockTime[] {
   if (!isRecord(value) || typeof value.id !== 'number' || typeof value.name !== 'string') return [];
-  const looks = Array.isArray(value.styles) ? value.styles.flatMap(lookOf) : [];
-  return looks.length > 0 ? [{ id: value.id, name: value.name, looks }] : [];
+  const [first, ...rest] = Array.isArray(value.styles) ? value.styles.flatMap(lookOf) : [];
+  return first ? [{ id: value.id, name: value.name, looks: [first, ...rest] }] : [];
 }
 
-/** The stock faces whose time the gallery can take, from the archive's `stock/time.json`. */
-export async function fetchStockTimes(): Promise<StockTime[]> {
+async function downloadStockTimes(): Promise<StockTime[]> {
   const res = await fetchFirst(sourcesOf('stock/time.json', 'stock/time.json'));
   const json: unknown = await res.json();
   if (!Array.isArray(json)) throw new Error('the stock time index is not a list');
   return json.flatMap(stockTimeOf);
+}
+
+let stockTimes: Promise<StockTime[]> | undefined;
+
+/**
+ * The stock faces whose time the gallery can take, from the archive's `stock/time.json`, fetched
+ * once; a failed fetch is tried again next time.
+ */
+export function fetchStockTimes(): Promise<StockTime[]> {
+  if (stockTimes) return stockTimes;
+  const times = downloadStockTimes();
+  stockTimes = times;
+  times.catch(() => {
+    stockTimes = undefined;
+  });
+  return times;
 }

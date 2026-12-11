@@ -37,6 +37,9 @@ export type Trial =
 /** A trial that went through. */
 export type AddableTrial = Extract<Trial, { ok: true }>;
 
+/** A trial that did not, and why. */
+export type RefusedTrial = Extract<Trial, { ok: false }>;
+
 const keptWidgets = (widgets: readonly Widget[]): Element[] =>
   widgets.map((widget, reuse) => ({
     kind: 'keep',

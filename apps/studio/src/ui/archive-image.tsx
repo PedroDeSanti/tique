@@ -2,8 +2,7 @@ import { useState } from 'react';
 
 /**
  * A picture from the first of `sources` that loads, fetched only once it nears the screen; nothing
- * when none does, so a picture the archive does not have yet leaves no broken image.
- * It is decorative: the name beside it says what it is.
+ * when none does, so no broken image shows. It is decorative: the name beside it says what it is.
  */
 export function ArchiveImage({
   sources,
@@ -14,8 +13,8 @@ export function ArchiveImage({
   readonly className?: string;
   readonly style?: React.CSSProperties;
 }) {
-  const [failed, setFailed] = useState(0);
-  const source = sources[failed];
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const source = sources.find((candidate) => !failed.has(candidate));
   if (source === undefined) return null;
   return (
     <img
@@ -26,7 +25,7 @@ export function ArchiveImage({
       draggable={false}
       className={className}
       style={style}
-      onError={() => setFailed(failed + 1)}
+      onError={() => setFailed(new Set([...failed, source]))}
     />
   );
 }
