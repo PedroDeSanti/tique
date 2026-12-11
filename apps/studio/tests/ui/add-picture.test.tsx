@@ -19,7 +19,7 @@ const PANEL_RGB565_BYTES = 256 * 402 * 2 + 4 + 64;
 function picture(width: number, height: number, alpha = OPAQUE): RgbaImage {
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < width * height; i++)
-    data.set([(i * 7) % 256, (i * 13) % 256, 90, alpha], i * 4);
+    data.set([(i * 7) % 256, (i >> 5) % 256, 90, alpha], i * 4);
   return { width, height, data };
 }
 
@@ -146,26 +146,31 @@ describe('adding pictures to a new face', () => {
     await addPicture('one.png', 256, 402, SEE_THROUGH);
     await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(6);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
-
     await addPicture('two.png', 256, 402, SEE_THROUGH);
+    await expect.poll(widgetCount, { timeout: COMPILE_MS }).toBe(7);
+    await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
+
+    await addPicture('three.png', 256, 402, SEE_THROUGH);
     await expect
       .poll(() => viewer.getState().notices.join('\n'), { timeout: COMPILE_MS })
       .toMatch(/pictures need \d+ KiB/);
     expect(viewer.getState().problems).toEqual([]);
-    expect(elementIds()).toEqual([...withTime, 'one']);
-    expect(await assetNames()).not.toContain('two.png');
+    expect(elementIds()).toEqual([...withTime, 'one', 'two']);
+    expect(await assetNames()).not.toContain('three.png');
 
-    await addPicture('small.png', 251, 242);
-    await expect.poll(elementIds, { timeout: COMPILE_MS }).toEqual([...withTime, 'one', 'small']);
+    await addPicture('small.png', 100, 100);
+    await expect
+      .poll(elementIds, { timeout: COMPILE_MS })
+      .toEqual([...withTime, 'one', 'two', 'small']);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
-    expect(widgetCount()).toBe(7);
+    expect(widgetCount()).toBe(8);
     await expect.poll(() => viewer.getState().problems, { timeout: COMPILE_MS }).toEqual([]);
 
     await expect
       .element(screen.getByRole('region', { name: 'Element' }))
       .toHaveTextContent('small');
     await screen.getByRole('button', { name: 'Remove' }).click();
-    await expect.poll(elementIds).toEqual([...withTime, 'one']);
+    await expect.poll(elementIds).toEqual([...withTime, 'one', 'two']);
     await expect.poll(isSettled, { timeout: COMPILE_MS }).toBe(true);
     expect(viewer.getState().problems).toEqual([]);
   });

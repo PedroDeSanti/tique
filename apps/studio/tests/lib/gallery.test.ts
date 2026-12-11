@@ -108,7 +108,7 @@ describe('stock digits', () => {
       if (!found) throw new Error(`no picture ${path}`);
       return found;
     };
-    const { bytes } = compile(withDotTime, picture, skeleton);
+    const { bytes } = compile(withDotTime, picture, skeleton, { optimize: false });
 
     const style = stockDigitStyle(bytes, 'Synthetic face');
     expect(style.elements.map(placeAndFrames)).toEqual(dots.elements.map(placeAndFrames));
