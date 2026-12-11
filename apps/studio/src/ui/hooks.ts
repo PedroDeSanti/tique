@@ -308,11 +308,15 @@ export function useShortcuts(viewport: ViewportControls): void {
   }, [viewport]);
 }
 
+/** Whether a drag carries files or folders from outside the page, not a layer row dragged in it. */
+const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
+
 /** Open a folder or `.bin` dropped anywhere on the page; `true` while something is dragged over it. */
 export function useDropOpen(): boolean {
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
     const over = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
       event.preventDefault();
       setDragging(true);
     };
@@ -320,6 +324,7 @@ export function useDropOpen(): boolean {
       if (event.relatedTarget === null) setDragging(false);
     };
     const drop = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
       event.preventDefault();
       setDragging(false);
       if (event.dataTransfer) void openDropped(event.dataTransfer.items);
