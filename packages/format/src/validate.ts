@@ -32,6 +32,7 @@ export interface Issue {
 const PATH_RE = /^\.\/SM-R390_(\d{5})_256x402\/[^/]+$/;
 /** The heap pictures live in; exceeding it asserts and boot-loops the watch. */
 const PICTURE_HEAP_BYTES = 3 * 1024 * 1024;
+const KIB = 1024;
 
 /** Σ over widgets of (largest referenced raster data_size + 64): what the watch holds while a style is shown. */
 export function pictureMemory(style: StyleEntry): number {
@@ -379,7 +380,7 @@ function checkFace(face: Face, size: number | undefined, issues: Issue[]): void 
     else if (mem > PICTURE_MEMORY_WARN_BYTES) {
       warn(
         'picture_memory',
-        `pictures need ${mem} bytes > 800 KiB (vendor max 725,188); risk of boot loop`,
+        `pictures need ${Math.round(mem / KIB)} KiB (${mem} bytes), more than the ${PICTURE_MEMORY_WARN_BYTES / KIB} KiB the band holds safely (vendor max 725,188 bytes); risk of boot loop`,
         p
       );
     }
