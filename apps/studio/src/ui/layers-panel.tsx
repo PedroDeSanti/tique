@@ -1,15 +1,16 @@
 import { aod as aodStyle, type Face } from '@fit3/format';
-import { runsOf } from '@fit3/project';
+import { runsOf, type Element } from '@fit3/project';
 import type { Area } from '@fit3/render';
-import { useId, useState, type MouseEvent } from 'react';
+import { useId, useState, type DragEvent, type HTMLAttributes, type MouseEvent } from 'react';
 
 import { extendedTo, sameLayers, soleIndex } from '@/lib/groups';
 import { boxSize, layersOf, type Layer } from '@/lib/layers';
+import { blockOf, placesFor } from '@/lib/order';
 import { layerThumbnail } from '@/lib/thumbnails';
 import { isLayerShown } from '@/lib/viewer-store';
 
 import { AddMenu } from './add-menu';
-import { canAddOrRemoveIn, listShown } from './editing';
+import { canAddOrRemoveIn, listShown, moveLayersTo } from './editing';
 import { useShownStyle } from './hooks';
 import { CaretDown, CaretRight, Eye, EyeSlash, Stack } from './icons';
 import { Hint, PanelHeading } from './island';
@@ -18,7 +19,82 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './primitive
 import { Toggle } from './primitives/toggle';
 import { cn } from './primitives/utils';
 import { useLongPress } from './use-long-press';
+import { useCoarsePointer } from './use-media-query';
 import { viewer, useViewer } from './viewer';
+
+/** A row's handlers and marks for dragging it, and for dropping a dragged row above or below it. */
+type RowDrag = (indices: readonly number[]) => HTMLAttributes<HTMLElement>;
+
+const DROP_MARK =
+  'data-[drop=above]:shadow-[inset_0_2px_0_0_var(--color-primary)] data-[drop=below]:shadow-[inset_0_-2px_0_0_var(--color-primary)]';
+
+type Edge = 'above' | 'below';
+
+const edgeUnder = (event: DragEvent<HTMLElement>): Edge => {
+  const row = event.currentTarget.getBoundingClientRect();
+  return event.clientY < row.top + row.height / 2 ? 'above' : 'below';
+};
+
+/**
+ * Dragging layer rows up and down the list with a mouse, top first as the list shows them: a row
+ * carries its layer with the rest of its group, and marks where it would land, above or below the
+ * row under the pointer, only where the compiler allows that order. Dropping it there is one edit.
+ * A phone moves layers with the inspector's buttons instead, so its rows do not drag.
+ */
+function useRowDrag(elements: readonly Element[]): RowDrag | undefined {
+  const coarse = useCoarsePointer();
+  const [block, setBlock] = useState<readonly number[]>();
+  const [mark, setMark] = useState<{ row: string; edge: Edge; place: number }>();
+  if (coarse) return undefined;
+  const end = () => {
+    setBlock(undefined);
+    setMark(undefined);
+  };
+  const placeBeside = (indices: readonly number[], edge: Edge) => {
+    if (!block) return undefined;
+    const landsBelow =
+      edge === 'above'
+        ? (index: number) => index <= Math.max(...indices)
+        : (index: number) => index < Math.min(...indices);
+    const place = [...elements.keys()].filter(
+      (index) => !block.includes(index) && landsBelow(index)
+    ).length;
+    return placesFor(elements, block).includes(place) ? place : undefined;
+  };
+  return (indices) => {
+    const row = indices.join();
+    return {
+      draggable: true,
+      'data-drop': mark?.row === row ? mark.edge : undefined,
+      onDragStart: (event) => {
+        const dragged = blockOf(elements, indices);
+        if (!dragged || placesFor(elements, dragged).length < 2) {
+          event.preventDefault();
+          return;
+        }
+        event.dataTransfer.effectAllowed = 'move';
+        setBlock(dragged);
+      },
+      onDragOver: (event) => {
+        const edge = edgeUnder(event);
+        const place = placeBeside(indices, edge);
+        if (place === undefined) {
+          setMark(undefined);
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (mark?.row !== row || mark.edge !== edge) setMark({ row, edge, place });
+      },
+      onDrop: (event) => {
+        event.preventDefault();
+        if (block && mark) moveLayersTo(block, mark.place);
+        end();
+      },
+      onDragEnd: end,
+    };
+  };
+}
 
 const LAYER_TOGGLE =
   'size-8 min-w-8 flex-none rounded-[8px] px-0 text-muted-foreground data-[state=on]:bg-accent data-[state=on]:text-foreground max-md:size-11';
@@ -99,11 +175,13 @@ function LayerRow({
   face,
   layer,
   soloHintId,
+  drag,
   nested = false,
 }: {
   readonly face: Face;
   readonly layer: Layer;
   readonly soloHintId: string;
+  readonly drag: RowDrag | undefined;
   readonly nested?: boolean;
 }) {
   const hovered = useViewer((s) => s.view.hoverLayer === layer.index);
@@ -114,10 +192,12 @@ function LayerRow({
   const name = layer.id ?? layer.type;
   return (
     <li
+      {...drag?.([layer.index])}
       onPointerEnter={() => viewer.getState().setView({ hoverLayer: layer.index })}
       onPointerLeave={() => viewer.getState().setView({ hoverLayer: undefined })}
       className={cn(
         'flex items-center gap-2.5 rounded-[10px] py-1.5 pr-1 pl-2 text-[13px]',
+        DROP_MARK,
         nested && 'pl-8',
         hovered && 'bg-accent',
         selected && 'bg-primary/15'
@@ -158,11 +238,13 @@ function LayerGroup({
   name,
   layers,
   soloHintId,
+  drag,
 }: {
   readonly face: Face;
   readonly name: string;
   readonly layers: readonly Layer[];
   readonly soloHintId: string;
+  readonly drag: RowDrag | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const indices = layers.map((layer) => layer.index);
@@ -173,8 +255,10 @@ function LayerGroup({
     <li>
       <Collapsible open={open} onOpenChange={setOpen}>
         <div
+          {...drag?.(indices)}
           className={cn(
             'flex items-center gap-1 rounded-[10px] py-1.5 pr-1 pl-0.5 text-[13px]',
+            DROP_MARK,
             selected && 'bg-primary/15'
           )}
         >
@@ -208,6 +292,7 @@ function LayerGroup({
                 face={face}
                 layer={layer}
                 soloHintId={soloHintId}
+                drag={drag}
                 nested
               />
             ))}
@@ -230,9 +315,10 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
   const style = useShownStyle();
   const soloHintId = useId();
   const canAdd = useViewer(canAddOrRemoveIn);
-  if (!style || !face) return null;
   const list = aod ? 'aod' : 'style';
   const elements = project?.[list];
+  const drag = useRowDrag(elements ?? []);
+  if (!style || !face) return null;
   const layers = layersOf(
     style,
     boxes,
@@ -260,7 +346,13 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
           .flatMap(({ group, items }) =>
             group === undefined
               ? items.map((layer) => (
-                  <LayerRow key={layer.index} face={face} layer={layer} soloHintId={soloHintId} />
+                  <LayerRow
+                    key={layer.index}
+                    face={face}
+                    layer={layer}
+                    soloHintId={soloHintId}
+                    drag={elements && drag}
+                  />
                 ))
               : [
                   <LayerGroup
@@ -269,6 +361,7 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
                     name={group}
                     layers={items}
                     soloHintId={soloHintId}
+                    drag={elements && drag}
                   />,
                 ]
           )}
