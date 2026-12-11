@@ -68,7 +68,7 @@ function freeFaceId(faces: readonly BrowserFace[]): number {
   for (let id = CUSTOM_FACE_IDS.first; id <= CUSTOM_FACE_IDS.last; id++)
     if (!taken.has(id)) return id;
   throw new Error(
-    `every custom face id (${CUSTOM_FACE_IDS.first}–${CUSTOM_FACE_IDS.last}) is taken by a face in this browser; delete one first`
+    `every custom face id (${CUSTOM_FACE_IDS.first}–${CUSTOM_FACE_IDS.last}) is taken by a face kept in this browser; delete one under “In this browser” in the stock faces menu, then try again`
   );
 }
 

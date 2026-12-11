@@ -185,6 +185,7 @@ describe('a new face', () => {
     await expect
       .poll(() => viewer.getState().problems.join('\n'))
       .toMatch(/every custom face id \(201–250\) is taken/);
+    await expect.element(screen.getByRole('alert')).toHaveTextContent(/under “In this browser”/);
     expect(await browserFaces()).toHaveLength(50);
   });
 });

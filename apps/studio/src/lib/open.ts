@@ -93,6 +93,6 @@ export async function openNewFace(store: StoreApi<ViewerState>) {
   try {
     await reloadFolder(store, await createNewFace(), request);
   } catch (e) {
-    store.getState().fail(request, [`a new face: ${errorMessage(e)}`]);
+    store.getState().fail(request, [`no new face: ${errorMessage(e)}`]);
   }
 }
