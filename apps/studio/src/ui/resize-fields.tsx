@@ -1,9 +1,10 @@
-import { picturesOf } from '@fit3/project';
+import { MAX_PNG, picturesOf } from '@fit3/project';
 import type { Area } from '@fit3/render';
 import { useState, type KeyboardEvent } from 'react';
 
 import { boxSize } from '@/lib/layers';
 import { scaledLength, selectionBox, sizedBox, type TextFont } from '@/lib/resize';
+import type { Resampling } from '@/lib/resample';
 import { boundFonts } from '@/lib/text-styles';
 
 import { listShownIn } from './editing';
@@ -17,24 +18,27 @@ import { useViewer } from './viewer';
 
 type Boxes = readonly (Area | null)[];
 
-const MAX_SIDE = 4096;
+const RESAMPLINGS: readonly Resampling[] = ['auto', 'sharp', 'smooth'];
 
-const isSide = (n: number) => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE;
+const isResampling = (value: string): value is Resampling => RESAMPLINGS.some((r) => r === value);
 
 /** A width or height typed in: committed on Enter or on leaving the field, reset on Escape. */
 function SideField({
   label,
   value,
+  max,
   onCommit,
 }: {
   readonly label: 'W' | 'H';
   readonly value: number;
+  readonly max: number;
   readonly onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
   const commit = () => {
     const typed = Number(draft);
-    if (isSide(typed) && typed !== value) onCommit(typed);
+    const isSide = Number.isInteger(typed) && typed >= 1 && typed <= max;
+    if (isSide && typed !== value) onCommit(typed);
     else setDraft(String(value));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -93,7 +97,6 @@ function FontField({ font }: { readonly font: TextFont }) {
   );
 }
 
-/** How resized pictures are resampled. */
 function ResamplingField() {
   const resampling = useViewer((s) => s.view.resampling);
   return (
@@ -103,12 +106,15 @@ function ResamplingField() {
       </Label>
       <Select
         value={resampling}
-        onValueChange={(value) => setResampling(value === 'sharp' ? 'sharp' : 'smooth')}
+        onValueChange={(value) => {
+          if (isResampling(value)) setResampling(value);
+        }}
       >
         <SelectTrigger id="element-resampling" className="h-8 flex-1 max-md:h-10">
-          <SelectValue placeholder="Auto: sharp for pixel art" />
+          <SelectValue />
         </SelectTrigger>
         <SelectContent>
+          <SelectItem value="auto">Auto: sharp for pixel art</SelectItem>
           <SelectItem value="sharp">Sharp pixels</SelectItem>
           <SelectItem value="smooth">Smooth</SelectItem>
         </SelectContent>
@@ -144,6 +150,7 @@ export function ResizeFields({ boxes }: { readonly boxes: Boxes }) {
           key={`w ${shown.width}`}
           label="W"
           value={shown.width}
+          max={MAX_PNG.width}
           onCommit={(width) =>
             resizeTo(
               width,
@@ -163,6 +170,7 @@ export function ResizeFields({ boxes }: { readonly boxes: Boxes }) {
           key={`h ${shown.height}`}
           label="H"
           value={shown.height}
+          max={MAX_PNG.height}
           onCommit={(height) =>
             resizeTo(
               locked ? scaledLength(before.width, height / before.height) : before.width,

@@ -19,6 +19,7 @@ import { shownStyle } from '@/lib/viewer-store';
 
 import { canMove, groupSelected, moveSelected, removeSelected, ungroupSelected } from './editing';
 import { openDropped } from './open-files';
+import { cancelTransform, canResizeIn, commitTransform } from './resizing';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
 import { zoomCommandFor } from './zoom-commands';
@@ -147,10 +148,11 @@ export function useFontPack(): void {
   }, []);
 }
 
-const isTyping = (event: KeyboardEvent) =>
+/** Whether `event` is typed into a field or a control that takes keys of its own. */
+export const isTyping = (event: KeyboardEvent) =>
   event.target instanceof Element &&
   event.target.closest(
-    'input, textarea, [role="slider"], [role="listbox"], [contenteditable="true"]'
+    'input, textarea, [role="slider"], [role="listbox"], [contenteditable]:not([contenteditable="false"])'
   ) !== null;
 
 /** How far Shift with an arrow moves an element, in panel pixels. */
@@ -171,13 +173,27 @@ function nudgeFor(key: string, shift: boolean): Offset | undefined {
   return { dx: offset.dx * step, dy: offset.dy * step };
 }
 
+const toggleSize = () => {
+  const { view, setView } = viewer.getState();
+  setView({ sizeShown: !view.sizeShown });
+};
+
 function commandAction(event: KeyboardEvent): (() => void) | undefined {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || isTyping(event)) return undefined;
   const key = event.key.toLowerCase();
   const s = viewer.getState();
   if (key === 'z') return event.shiftKey ? s.redo : s.undo;
   if (key === 'g') return event.shiftKey ? ungroupSelected : groupSelected;
+  if (key === 't') return canResizeIn(s) ? toggleSize : undefined;
   return key === 'y' ? s.redo : undefined;
+}
+
+/** What Enter or Esc does to a resize being dragged: commit it at once, or cancel it. */
+function transformAction(key: string): (() => void) | undefined {
+  const { transform } = viewer.getState().view;
+  if (!transform || transform.committing) return undefined;
+  if (key === 'enter') return () => void commitTransform();
+  return key === 'escape' ? cancelTransform : undefined;
 }
 
 /** What a key does to the viewer, or `false` when it does nothing; Space plays on its release. */
@@ -237,8 +253,9 @@ export function useNoPageZoom(): void {
  * Space plays (unless it was held to drag the view), arrows move the selected elements (ten pixels
  * with Shift) or else step the animation, Esc drops the selection and Delete or Backspace removes
  * the selected elements, Ctrl or Cmd with Z undoes, with Shift-Z or Y redoes, with G groups the
- * selection and with Shift-G ungroups it, the zoom menu's keys zoom,
- * and A, M, G and O toggle the AOD, mask, grid and active area.
+ * selection and with Shift-G ungroups it, with T shows the selection's size or hides it, the zoom
+ * menu's keys zoom, and A, M, G and O toggle the AOD, mask, grid and active area. While a handle
+ * is dragged, Enter commits the resize at once and Esc cancels it.
  */
 export function useShortcuts(viewport: ViewportControls): void {
   useEffect(() => {
@@ -252,7 +269,8 @@ export function useShortcuts(viewport: ViewportControls): void {
         return;
       }
       if (ignored(event)) return;
-      const action = keyAction(event.key.toLowerCase(), event.shiftKey, viewport);
+      const key = event.key.toLowerCase();
+      const action = transformAction(key) ?? keyAction(key, event.shiftKey, viewport);
       if (!action) return;
       event.preventDefault();
       action();

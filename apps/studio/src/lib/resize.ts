@@ -8,25 +8,24 @@
  * @module
  */
 
+import { aod, errorMessage, styles, type Face, type RgbaImage } from '@fit3/format';
 import {
-  aod,
-  errorMessage,
-  PANEL_HEIGHT,
-  PANEL_WIDTH,
-  styles,
-  type Face,
-  type RgbaImage,
-} from '@fit3/format';
-import { picturesOf, type Element, type TextElement } from '@fit3/project';
+  MAX_PNG,
+  originalsOf,
+  picturesOf,
+  withPicturesOf,
+  type Element,
+  type TextElement,
+} from '@fit3/project';
 import type { Area } from '@fit3/render';
 
 import { isPlaced, type ElementList, type Offset, type Revision } from './edit.ts';
 import { groupOf, soleIndex } from './groups.ts';
 import { boxAround, boxSize } from './layers.ts';
 import { stemOf } from './names.ts';
-import { decodePng, encodePng } from './png.ts';
-import { loadProject, ProjectLoadError, type FetchStock, type ReadFile } from './project.ts';
-import { looksLikePixelArt, resampled, type Resampling } from './resample.ts';
+import { decodePng } from './png.ts';
+import { tryRevision, type FetchStock, type ReadFile } from './project.ts';
+import { fitsIn, looksLikePixelArt, resampled, type Resampling, type Scale } from './resample.ts';
 import { boundFonts, type BoundFont } from './text-styles.ts';
 
 /** A resize handle of the selection box, by compass point. */
@@ -52,12 +51,6 @@ export interface Resize {
   readonly to: Area;
 }
 
-/** How much a resize stretches each axis. */
-export interface Scale {
-  readonly x: number;
-  readonly y: number;
-}
-
 export type TextFont = TextElement['font'];
 
 /** `box` with its top-left corner kept and its size set to `width` × `height`, at least 1 × 1. */
@@ -68,14 +61,13 @@ export const sizedBox = (box: Area, width: number, height: number): Area => ({
   y2: box.y1 + Math.max(1, height) - 1,
 });
 
-/** The keys held while a handle is dragged: Shift frees a corner's aspect ratio, Alt scales from the centre. */
+/** How a handle drags: keeping a corner's aspect ratio, and scaling from the centre. */
 export interface DragModifiers {
   readonly keepAspect: boolean;
   readonly fromCentre: boolean;
 }
 
-/** Where a side lands on an axis once a box of `before` pixels there is `after` pixels. */
-function startOf(
+function resizedStart(
   start: number,
   end: number,
   sizes: { readonly before: number; readonly after: number },
@@ -115,27 +107,23 @@ export function draggedBox(
   const keepsAspect = keepAspect && isCorner;
   const width = keepsAspect ? scaledLength(before.width, scale) : free.width;
   const height = keepsAspect ? scaledLength(before.height, scale) : free.height;
-  const x1 = startOf(box.x1, box.x2, { before: before.width, after: width }, west, fromCentre);
-  const y1 = startOf(box.y1, box.y2, { before: before.height, after: height }, north, fromCentre);
+  const x1 = resizedStart(box.x1, box.x2, { before: before.width, after: width }, west, fromCentre);
+  const y1 = resizedStart(
+    box.y1,
+    box.y2,
+    { before: before.height, after: height },
+    north,
+    fromCentre
+  );
   return sizedBox({ x1, y1, x2: x1, y2: y1 }, width, height);
 }
 
-/** `box` moved by `offset`. */
-export const shiftedBox = (box: Area, { dx, dy }: Offset): Area => ({
-  x1: box.x1 + dx,
-  y1: box.y1 + dy,
-  x2: box.x2 + dx,
-  y2: box.y2 + dy,
-});
-
-/** How much `resize` stretches each axis. */
-export function scaleOf({ from, to }: Resize): Scale {
+function scaleOf({ from, to }: Resize): Scale {
   const before = boxSize(from);
   const after = boxSize(to);
   return { x: after.width / before.width, y: after.height / before.height };
 }
 
-/** `length` scaled by `scale`, in whole pixels, at least 1. */
 export const scaledLength = (length: number, scale: number) =>
   Math.max(1, Math.round(length * scale));
 
@@ -165,16 +153,25 @@ function alignShift(alignCode: number, width: number): number {
   return alignCode === RIGHT ? width : 0;
 }
 
-/** The bound font nearest `size` pixels, the same family first on a tie. */
+const OTHER_FAMILY_PENALTY = 0.5;
+
+/** The bound font nearest `size` pixels, favouring `font`'s family. */
 export function nearestFont(fonts: readonly BoundFont[], font: TextFont, size: number): TextFont {
   const distance = (other: TextFont) =>
-    Math.abs(other.size - size) + (other.selector === font.selector ? 0 : 0.5);
+    Math.abs(other.size - size) + (other.selector === font.selector ? 0 : OTHER_FAMILY_PENALTY);
   return fonts
     .map((bound) => bound.font)
     .reduce((best, other) => (distance(other) < distance(best) ? other : best), font);
 }
 
-/** Where an element is drawn: the box it was rendered in, and how its record aligns. */
+/** Where an element that draws nothing now is placed: the point it is placed at. */
+const pointAt = (element: Extract<Element, { x: number }>): Area => ({
+  x1: element.x,
+  y1: element.y,
+  x2: element.x,
+  y2: element.y,
+});
+
 interface Placement {
   readonly box: Area;
   readonly alignCode: number;
@@ -224,7 +221,12 @@ export function scaledElement(
   };
   if (placed.kind !== 'text') return placed;
   const size = placed.font.size * Math.min(scale.x, scale.y);
-  return { ...placed, ...after, font: nearestFont(fonts, placed.font, size) };
+  return {
+    ...placed,
+    width: scaledLength(placed.width, scale.x),
+    height: scaledLength(placed.height, scale.y),
+    font: nearestFont(fonts, placed.font, size),
+  };
 }
 
 /** Whether `indices` of `elements` can be resized: one placed element, or one whole group. */
@@ -239,19 +241,6 @@ export function canResize(elements: readonly Element[], indices: readonly number
 export const selectionBox = (boxes: readonly (Area | null)[], indices: readonly number[]) =>
   boxAround(indices.map((index) => boxes[index] ?? null));
 
-/** `revision` with the text element at `index` of `list` in `font`; the face catches up on recompile. */
-export function withFont(
-  revision: Revision,
-  list: ElementList,
-  index: number,
-  font: TextFont
-): Revision {
-  const element = revision.project[list][index];
-  if (element?.kind !== 'text') return revision;
-  const elements = revision.project[list].with(index, { ...element, font });
-  return { ...revision, project: { ...revision.project, [list]: elements }, faceBehind: true };
-}
-
 const styleOf = (face: Face, list: ElementList) => (list === 'aod' ? aod(face) : styles(face)[0]);
 
 /** What a resize needs besides the revision: the selection, its rendered boxes, and the folder. */
@@ -260,13 +249,12 @@ export interface ResizeRequest {
   readonly indices: readonly number[];
   readonly boxes: readonly (Area | null)[];
   readonly resize: Resize;
-  /** How to resample the pictures; by default sharp for what looks like pixel art. */
-  readonly resampling: Resampling | undefined;
+  readonly resampling: Resampling;
   readonly read: ReadFile;
   readonly fetchStock: FetchStock;
 }
 
-/** A resize the compiler took: the revision it makes, and the new pictures it names. */
+/** A resize as the compiler sees it: the revision and new pictures it makes, or why the band refuses it. */
 export type ResizeTrial =
   | {
       readonly ok: true;
@@ -285,50 +273,25 @@ async function decodedPictures(paths: readonly string[], read: ReadFile) {
   return new Map(pictures);
 }
 
-/** The pictures `element`'s pictures were resampled from, or its pictures when they are originals. */
-export const originalsOf = (element: Element): readonly string[] =>
-  ('originals' in element ? element.originals : undefined) ?? picturesOf(element);
-
-/**
- * How much an element's originals scale to once its pictures, already `current`'s size against
- * `original`, are resized by `scale`.
- */
 const scaleFromOriginal = (current: RgbaImage, original: RgbaImage, scale: Scale): Scale => ({
   x: (scale.x * current.width) / original.width,
   y: (scale.y * current.height) / original.height,
 });
 
-/** A picture resampled from an original: the file it is written to, and its pixels. */
 interface ScaledPicture {
   readonly path: string;
   readonly picture: RgbaImage;
 }
 
 /**
- * `element` showing `paths`, resampled from `originals`; it keeps them only while its pictures
- * differ, so a resize back to 100% shows the originals themselves.
- */
-function withScaledPictures(
-  element: Element,
-  paths: readonly string[],
-  originals: readonly string[]
-): Element {
-  const kept = paths.every((path, i) => path === originals[i]) ? undefined : [...originals];
-  if (element.kind === 'image')
-    return { ...element, image: paths[0] ?? element.image, originals: kept };
-  return 'images' in element ? { ...element, images: [...paths], originals: kept } : element;
-}
-
-/**
- * The paths `element`'s pictures take once resized by `scale`: each of its originals resampled to
- * its scaled size into `made` (shared by the elements resized together), or the original itself
- * where that size is the original's.
+ * The paths `element`'s pictures take once resized by `scale`: each original resampled into `made`,
+ * which the elements resized together share, or kept where its size does not change.
  */
 function scaledPaths(
   element: Element,
   decoded: ReadonlyMap<string, RgbaImage>,
   scale: Scale,
-  resampling: Resampling | undefined,
+  resampling: Resampling,
   made: Map<string, ScaledPicture>
 ): string[] {
   const originals = originalsOf(element);
@@ -343,7 +306,8 @@ function scaledPaths(
     scale
   );
   const images = originals.map(original);
-  const mode = resampling ?? (looksLikePixelArt(images, toOriginal) ? 'sharp' : 'smooth');
+  const pixelArt = looksLikePixelArt(images, toOriginal);
+  const mode = resampling === 'auto' ? (pixelArt ? 'sharp' : 'smooth') : resampling;
   return originals.map((path, i) => {
     const image = images[i] ?? original(path);
     const width = scaledLength(image.width, toOriginal.x);
@@ -359,36 +323,8 @@ function scaledPaths(
   });
 }
 
-/** `element` with each picture path renamed by `rename`. */
-export function renamedPictures(element: Element, rename: (path: string) => string): Element {
-  if (element.kind === 'image') return { ...element, image: rename(element.image) };
-  return 'images' in element ? { ...element, images: element.images.map(rename) } : element;
-}
-
-const tooBig = ({ width, height }: RgbaImage) => width > PANEL_WIDTH || height > PANEL_HEIGHT;
-
 const tooBigProblem = ({ path, picture }: ScaledPicture) =>
-  `${path} would be ${picture.width}×${picture.height}, larger than the ${PANEL_WIDTH}×${PANEL_HEIGHT} panel`;
-
-/** `read` with `project` as face.json and `pictures` among the assets, as encoded PNGs. */
-async function readingAlso(
-  read: ReadFile,
-  project: Revision['project'],
-  pictures: ReadonlyMap<string, RgbaImage>
-): Promise<ReadFile> {
-  const files = new Map<string, Uint8Array<ArrayBuffer>>([
-    ['face.json', new TextEncoder().encode(JSON.stringify(project))],
-  ]);
-  await Promise.all(
-    [...pictures].map(async ([path, picture]) =>
-      files.set(`assets/${path}`, await encodePng(picture))
-    )
-  );
-  return (path) => {
-    const file = files.get(path);
-    return file ? Promise.resolve(file) : read(path);
-  };
-}
+  `${path} would be ${picture.width}×${picture.height}, larger than the ${MAX_PNG.width}×${MAX_PNG.height} panel`;
 
 /**
  * `revision` with the elements at `indices` of `list` resized by `resize`, compiled as the folder
@@ -401,9 +337,9 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
   const fonts = boundFonts(revision.face);
   const members = request.indices.flatMap((index) => {
     const element = elements[index];
-    const box = request.boxes[index];
+    if (!element || !isPlaced(element)) return [];
+    const box = request.boxes[index] ?? pointAt(element);
     const widget = widgets[index];
-    if (!element || !box) return [];
     const alignCode = widget && 'alignCode' in widget ? widget.alignCode : 0;
     return [{ index, element, placement: { box, alignCode } }];
   });
@@ -420,57 +356,19 @@ export async function tryResize(revision: Revision, request: ResizeRequest): Pro
         const placed = scaledElement(element, placement, resize, fonts);
         if (picturesOf(element).length === 0) return [index, placed];
         const shown = scaledPaths(element, decoded, scale, request.resampling, made);
-        return [index, withScaledPictures(placed, shown, originalsOf(element))];
+        return [index, withPicturesOf(placed, shown, originalsOf(element))];
       })
     );
-    const oversized = [...made.values()].filter(({ picture }) => tooBig(picture));
+    const oversized = [...made.values()].filter(({ picture }) => !fitsIn(picture, MAX_PNG));
     if (oversized.length > 0) return { ok: false, problems: oversized.map(tooBigProblem) };
     const project = {
       ...revision.project,
       [list]: elements.map((element, index) => resized.get(index) ?? element),
     };
     const pictures = new Map([...made.values()].map(({ path, picture }) => [path, picture]));
-    const compiled = await loadProject(
-      await readingAlso(read, project, pictures),
-      request.fetchStock
-    );
-    return { ok: true, revision: { project, face: compiled.face }, pictures };
+    const trial = await tryRevision(read, request.fetchStock, project, pictures);
+    return trial.ok ? { ...trial, pictures } : trial;
   } catch (e) {
-    return { ok: false, problems: e instanceof ProjectLoadError ? e.problems : [errorMessage(e)] };
+    return { ok: false, problems: [errorMessage(e)] };
   }
-}
-
-const PANEL_CHANNELS = 4;
-
-const differsAt = (a: Uint8ClampedArray, b: Uint8ClampedArray, at: number) =>
-  a[at] !== b[at] || a[at + 1] !== b[at + 1] || a[at + 2] !== b[at + 2];
-
-const sourceOf = (offset: number, length: number, sourceLength: number) =>
-  Math.floor(((offset + 0.5) * sourceLength) / length);
-
-const isOnPanel = (x: number, y: number) => x >= 0 && y >= 0 && x < PANEL_WIDTH && y < PANEL_HEIGHT;
-
-/**
- * A cheap preview of `resize` on the panel's RGBA pixels: `shown` is the face, `without` the face
- * drawn without the selection, and the selection is the pixels where they differ, stretched from
- * `resize.from` to `resize.to` by nearest neighbour over `without`.
- */
-export function transformedPixels(
-  shown: Uint8ClampedArray,
-  without: Uint8ClampedArray,
-  { from, to }: Resize
-): Uint8ClampedArray<ArrayBuffer> {
-  const out = new Uint8ClampedArray(without);
-  const before = boxSize(from);
-  const after = boxSize(to);
-  for (let y = Math.max(0, to.y1); y <= Math.min(PANEL_HEIGHT - 1, to.y2); y++) {
-    const sourceY = from.y1 + sourceOf(y - to.y1, after.height, before.height);
-    for (let x = Math.max(0, to.x1); x <= Math.min(PANEL_WIDTH - 1, to.x2); x++) {
-      const sourceX = from.x1 + sourceOf(x - to.x1, after.width, before.width);
-      const at = (sourceY * PANEL_WIDTH + sourceX) * PANEL_CHANNELS;
-      if (isOnPanel(sourceX, sourceY) && differsAt(shown, without, at))
-        out.set(shown.subarray(at, at + PANEL_CHANNELS), (y * PANEL_WIDTH + x) * PANEL_CHANNELS);
-    }
-  }
-  return out;
 }

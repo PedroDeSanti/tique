@@ -101,6 +101,27 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     expect(sameProject(store.getState().loaded?.project, current)).toBe(true);
   });
 
+  test('drops the resize being dragged and the last notices, and so do undo and redo', async () => {
+    const store = createViewerStore();
+    store.getState().show(store.getState().begin(), await phosphor());
+    const box = { x1: 0, y1: 0, x2: 9, y2: 9 };
+    const dragging = () => {
+      store.getState().notify(['scaled to fit']);
+      store.getState().setView({ transform: { from: box, to: box, boxes: [], committing: true } });
+    };
+
+    dragging();
+    store.getState().edit((revision) => moved(revision, 'style', [HOUR_TENS], { dx: 1, dy: 0 }));
+    expect(store.getState().view.transform).toBeUndefined();
+    expect(store.getState().notices).toEqual([]);
+    dragging();
+    store.getState().undo();
+    expect(store.getState().notices).toEqual([]);
+    store.getState().notify(['scaled to fit']);
+    store.getState().redo();
+    expect(store.getState().notices).toEqual([]);
+  });
+
   test('takes edits made elsewhere again after a save fails', async () => {
     const store = createViewerStore();
     const first = await phosphor();

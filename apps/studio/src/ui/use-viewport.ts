@@ -14,6 +14,9 @@ import {
   type Viewport,
 } from '@/lib/viewport';
 
+import { isTyping } from './hooks';
+import { captureRealPointer, fingersDown } from './pointers';
+
 /** What a viewport is set up with. */
 export interface ViewportOptions {
   /** The content's size in its own pixels. */
@@ -52,13 +55,8 @@ const pointOf = (event: PointerEvent | WheelEvent, stage: DOMRect): Point => ({
   y: event.clientY - stage.top,
 });
 
-/** Whether `event` starts on a control on the stage, such as a resize handle, that a drag works. */
-const startsOnControl = (event: PointerEvent) =>
+const startsOnNoPanControl = (event: PointerEvent) =>
   event.target instanceof Element && event.target.closest('[data-no-pan]') !== null;
-
-/** Whether `event` is typed into a field, where Space types a space. */
-const isTyping = (event: KeyboardEvent) =>
-  event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]');
 
 /**
  * Free zoom and pan of fixed-size content on a measured stage: Ctrl or Cmd with the wheel and
@@ -120,7 +118,6 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
   useEffect(() => {
     if (!element) return undefined;
     const pointers = new Map<number, Point>();
-    const touches = new Map<number, Point>();
     let pinch: { start: Viewport; from: [Point, Point] } | undefined;
     const fingers = (): [Point, Point] | undefined => {
       const [first, second, third] = pointers.values();
@@ -132,17 +129,18 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       pinch = from && start ? { start, from } : undefined;
     };
     const pans = (event: PointerEvent) =>
-      !startsOnControl(event) &&
+      !startsOnNoPanControl(event) &&
       (event.button === MIDDLE_BUTTON ||
         event.button === SECONDARY_BUTTON ||
         (event.button === PRIMARY_BUTTON && spaceHeld.current));
     const isTouch = (event: PointerEvent) => event.pointerType === 'touch';
     const panWithFingers = (event: PointerEvent) => {
-      touches.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
-      if (touches.size < 2) return;
+      const down = fingersDown();
+      if (down.size < 2) return;
       event.preventDefault();
-      if (event.isTrusted) element.setPointerCapture(event.pointerId);
-      for (const [id, at] of touches) pointers.set(id, at);
+      captureRealPointer(element, event);
+      const { left, top } = element.getBoundingClientRect();
+      for (const [id, at] of down) pointers.set(id, { x: at.x - left, y: at.y - top });
       beginPinch();
     };
     const onDown = (event: PointerEvent) => {
@@ -152,14 +150,12 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       }
       if (!pans(event)) return;
       event.preventDefault();
-      if (event.isTrusted) element.setPointerCapture(event.pointerId);
+      captureRealPointer(element, event);
       pointers.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
       if (spaceHeld.current) draggedWithSpace.current = true;
       beginPinch();
     };
     const onMove = (event: PointerEvent) => {
-      if (touches.has(event.pointerId))
-        touches.set(event.pointerId, pointOf(event, element.getBoundingClientRect()));
       const last = pointers.get(event.pointerId);
       if (!last) return;
       const now = pointOf(event, element.getBoundingClientRect());
@@ -171,9 +167,9 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       } else move((from) => panBy(from, now.x - last.x, now.y - last.y));
     };
     const onUp = (event: PointerEvent) => {
-      touches.delete(event.pointerId);
       if (!pointers.delete(event.pointerId)) return;
-      if (isTouch(event) && touches.size < 2) for (const id of touches.keys()) pointers.delete(id);
+      const down = fingersDown();
+      if (isTouch(event) && down.size < 2) for (const id of down.keys()) pointers.delete(id);
       beginPinch();
     };
     const holdBackMenu = (event: MouseEvent) => event.preventDefault();

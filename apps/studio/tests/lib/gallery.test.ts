@@ -234,8 +234,10 @@ describe('styleAsGroup', () => {
 
   test('puts every element in the group, with ids of their own and the folder’s file names', () => {
     const existing: Element[] = [{ kind: 'keep', id: 'time hour tens', reuse: 0, type: 'Arc' }];
-    const renames = new Map([[[...style.pictures.keys()][0] ?? '', 'renamed.png']]);
-    const added = styleAsGroup(style, existing, 'time', renames);
+    const [first] = style.pictures.keys();
+    const added = styleAsGroup(style, existing, 'time', (path) =>
+      path === first ? 'renamed.png' : path
+    );
     expect(added.map((e) => e.group)).toEqual(['time', 'time', 'time', 'time']);
     expect(added.map((e) => e.id)).toEqual([
       'time hour tens-2',

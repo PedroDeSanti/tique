@@ -1,6 +1,6 @@
 import { PANEL_WIDTH } from '@fit3/format';
 import type { Area } from '@fit3/render';
-import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
+import { useRef, type CSSProperties, type PointerEvent } from 'react';
 
 import { boxSize } from '@/lib/layers';
 import { draggedBox, handlePoint, HANDLES, selectionBox, type Handle } from '@/lib/resize';
@@ -11,12 +11,13 @@ import {
   cancelTransform,
   canResizeIn,
   commitTransform,
+  isResizing,
   startTransform,
   transformTo,
 } from './resizing';
-import { useFingers } from './use-fingers';
+import { captureRealPointer, useFingers } from './pointers';
 import { useCoarsePointer, usePhoneLayout } from './use-media-query';
-import { useViewer, viewer } from './viewer';
+import { useViewer } from './viewer';
 
 type Boxes = readonly (Area | null)[];
 
@@ -52,52 +53,9 @@ interface Gesture {
   readonly clientY: number;
 }
 
-const isTyping = (event: Event) =>
-  event.target instanceof Element && event.target.closest('input, textarea') !== null;
-
-const toggleSize = () => {
-  const { view, setView } = viewer.getState();
-  setView({ sizeShown: !view.sizeShown });
-};
-
 /**
- * The keys of the selection box: Ctrl or Cmd with T shows its size, or hides it; during a drag,
- * Enter commits it at once and Esc cancels it. They change nothing when there is nothing to change.
- */
-function useTransformKeys(boxes: Boxes, gesture: { current: Gesture | undefined }) {
-  const latest = useRef(boxes);
-  useEffect(() => {
-    latest.current = boxes;
-  });
-  useEffect(() => {
-    const keyAction = (event: KeyboardEvent) => {
-      const command = event.ctrlKey || event.metaKey;
-      if (command && event.key.toLowerCase() === 't' && canResizeIn(viewer.getState()))
-        return toggleSize;
-      if (!gesture.current) return undefined;
-      if (event.key === 'Enter') return () => void commitTransform(latest.current);
-      return event.key === 'Escape' ? cancelTransform : undefined;
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      const action = isTyping(event) ? undefined : keyAction(event);
-      if (!action) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.key === 'Enter' || event.key === 'Escape') gesture.current = undefined;
-      action();
-    };
-    window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [gesture]);
-}
-
-/**
- * The selected element's or group's box with eight handles, as in Figma or Canva (the pixel view
- * draws them; these take the pointer): dragging one
- * resizes the selection and commits one edit on release. A corner scales both axes, keeping the
- * aspect ratio unless Shift is held, an edge one axis, and Alt scales from the centre. The band
- * cannot rotate, so there is no rotation. On a touch screen the handles take a fingertip, and a
- * drag that starts on one resizes rather than pans.
+ * The selection box's eight handles, which take the pointer (the pixel view draws them): dragging
+ * one resizes the selection as one edit on release. On a touch screen they take a fingertip.
  */
 export function TransformBox({
   boxes,
@@ -120,15 +78,14 @@ export function TransformBox({
     gesture.current = undefined;
     cancelTransform();
   });
-  useTransformKeys(boxes, gesture);
   const from = selectionBox(boxes, selected);
   const box = transform?.to ?? from;
   if (!resizable || !box || !from) return null;
 
   const begin = (event: PointerEvent<HTMLElement>, handle: Handle) => {
-    if (event.button !== 0 || fingers() > 1) return;
+    if (event.button !== 0 || fingers() > 1 || isResizing()) return;
     event.stopPropagation();
-    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+    captureRealPointer(event.currentTarget, event);
     startTransform(boxes);
     gesture.current = { handle, base: box, clientX: event.clientX, clientY: event.clientY };
   };
@@ -147,7 +104,7 @@ export function TransformBox({
   const end = () => {
     if (!gesture.current) return;
     gesture.current = undefined;
-    void commitTransform(boxes);
+    void commitTransform();
   };
   const cancel = () => {
     gesture.current = undefined;

@@ -7,7 +7,14 @@
  */
 
 import { aod, styles, WidgetType, type Face, type Widget } from '@fit3/format';
-import { sourceOf, type Element, type Format, type Project } from '@fit3/project';
+import {
+  sourceOf,
+  withPicturesOf,
+  type Element,
+  type Format,
+  type Project,
+  type TextElement,
+} from '@fit3/project';
 
 import { claimName, stemOf } from './names.ts';
 
@@ -156,6 +163,17 @@ export const withSource = (revision: Revision, list: ElementList, index: number,
     hasSource(element) ? { ...element, source: sourceOf(source) } : element
   );
 
+/** `revision` with the text element at `index` of `list` in `font`. */
+export const withFont = (
+  revision: Revision,
+  list: ElementList,
+  index: number,
+  font: TextElement['font']
+) =>
+  changed(revision, list, index, (element) =>
+    element.kind === 'text' ? { ...element, font } : element
+  );
+
 /**
  * `revision` with the pictures of the element at `index` of `list` replaced by `paths`, which are
  * originals of their own: a resize starts from them.
@@ -165,11 +183,7 @@ export const withPictures = (
   list: ElementList,
   index: number,
   paths: readonly [string, ...string[]]
-) =>
-  changed(revision, list, index, (element) => {
-    if (element.kind === 'image') return { ...element, image: paths[0], originals: undefined };
-    return 'images' in element ? { ...element, images: [...paths], originals: undefined } : element;
-  });
+) => changed(revision, list, index, (element) => withPicturesOf(element, paths));
 
 /** Pictures added to a face keep their transparency. */
 const ADDED_PICTURE_FORMAT: Format = 'rgb565a';

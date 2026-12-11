@@ -1,11 +1,11 @@
 import { PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
 import { render, type Area } from '@fit3/render';
-import type { Project, RuleElement, TextElement } from '@fit3/project';
+import type { RuleElement, TextElement } from '@fit3/project';
 import { describe, expect, test } from 'vitest';
 
-import type { Revision } from '@/lib/edit';
+import { withFont, type Revision } from '@/lib/edit';
 import { decodePng, encodePng } from '@/lib/png';
-import { loadProject, type ReadFile } from '@/lib/project';
+import { loadProject, tryRevision, type ReadFile } from '@/lib/project';
 import { resampled } from '@/lib/resample';
 import {
   canResize,
@@ -13,12 +13,11 @@ import {
   nearestFont,
   scaledBox,
   scaledElement,
-  transformedPixels,
   sizedBox,
   tryResize,
-  withFont,
   type Resize,
 } from '@/lib/resize';
+import { transformedPixels } from '@/lib/transform-preview';
 import type { BoundFont } from '@/lib/text-styles';
 
 import { corpusFace, nodeReader, PHOSPHOR } from '../support';
@@ -227,11 +226,10 @@ async function phosphor() {
   return { revision: { project, face }, boxes: render(face).boxes };
 }
 
-/** `read` with `project` as face.json and `pictures` among the assets. */
-const readingAlso =
-  (read: ReadFile, project: Project, pictures: ReadonlyMap<string, RgbaImage>): ReadFile =>
+/** `read` with `pictures` written among the assets. */
+const withWritten =
+  (read: ReadFile, pictures: ReadonlyMap<string, RgbaImage>): ReadFile =>
   async (path) => {
-    if (path === 'face.json') return new TextEncoder().encode(JSON.stringify(project));
     const picture = pictures.get(path.replace(/^assets\//, ''));
     return picture ? encodePng(picture) : read(path);
   };
@@ -246,9 +244,10 @@ interface Step {
 async function phosphorWithLogo(): Promise<Step> {
   const plain = await loadProject(nodeReader(PHOSPHOR), stock);
   const project = { ...plain.project, style: [...plain.project.style, LOGO] };
-  const read = readingAlso(nodeReader(PHOSPHOR), project, new Map());
-  const { face } = await loadProject(read, stock);
-  return { revision: { project, face }, read };
+  const read = nodeReader(PHOSPHOR);
+  const trial = await tryRevision(read, stock, project, new Map());
+  if (!trial.ok) throw new Error(trial.problems.join('\n'));
+  return { revision: trial.revision, read };
 }
 
 /** The logo of `step` resized to `width` × `height`, and a reader of the folder it leaves. */
@@ -268,13 +267,13 @@ async function logoResized({ revision, read }: Step, width: number, height: numb
   if (!trial.ok) throw new Error(trial.problems.join('\n'));
   return {
     revision: trial.revision,
-    read: readingAlso(read, trial.revision.project, trial.pictures),
+    read: withWritten(read, trial.pictures),
   };
 }
 
 const logoOf = ({ revision }: Step) => revision.project.style.at(-1);
 
-describe.skipIf(!corpusFace(69))('resizing pictures as smart objects', () => {
+describe.skipIf(!corpusFace(69))('resizing pictures from their originals', () => {
   test('resamples from the originals, so shrinking and growing back loses nothing', async () => {
     const start = await phosphorWithLogo();
     const original = await decodePng(await start.read('assets/weekday/0.png'));
@@ -311,7 +310,7 @@ describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
       indices: TIME,
       boxes,
       resize: { from, to: { ...from, x2: 127, y2: 81 } },
-      resampling: undefined,
+      resampling: 'auto',
       read: nodeReader(PHOSPHOR),
       fetchStock: stock,
     });
@@ -327,6 +326,25 @@ describe.skipIf(!corpusFace(69))('trying a resize on PHOSPHOR STATUS', () => {
       width: Math.round(original.width / 2),
       height: Math.round(original.height / 2),
     });
+    expect(digits.map((digit) => digit && 'x' in digit && digit.x)).toEqual([0, 30, 70, 100]);
+  });
+
+  test('places a member that draws nothing now by where it is placed', async () => {
+    const { revision, boxes } = await phosphor();
+    const from = { x1: 0, y1: 34, x2: 255, y2: 129 };
+    const trial = await tryResize(revision, {
+      list: 'style',
+      indices: TIME,
+      boxes: boxes.with(1, null),
+      resize: { from, to: { ...from, x2: 127, y2: 81 } },
+      resampling: 'auto',
+      read: nodeReader(PHOSPHOR),
+      fetchStock: stock,
+    });
+    if (!trial.ok) throw new Error(trial.problems.join('\n'));
+    const digits = TIME.map((index) => trial.revision.project.style[index]);
+    const [tens, units] = digits.map((digit) => (digit && 'images' in digit ? digit.images : []));
+    expect(tens).toEqual(units?.slice(0, 3));
     expect(digits.map((digit) => digit && 'x' in digit && digit.x)).toEqual([0, 30, 70, 100]);
   });
 

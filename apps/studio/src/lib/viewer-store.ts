@@ -6,12 +6,22 @@
  * @module
  */
 
-import { aod, styles, type Face, type Issue, type StyleEntry } from '@fit3/format';
+import {
+  aod,
+  errorMessage,
+  styles,
+  type Face,
+  type Issue,
+  type RgbaImage,
+  type StyleEntry,
+} from '@fit3/format';
 import type { Project } from '@fit3/project';
-import type { FontPack, RenderOptions } from '@fit3/render';
+import type { Area, FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { sameProject, type Offset, type Revision } from './edit.ts';
+import { addAssets } from './folder.ts';
+import { pngFile } from './png.ts';
 import type { Resampling } from './resample.ts';
 import type { Resize } from './resize.ts';
 
@@ -60,6 +70,12 @@ export interface Preview {
   readonly playing: boolean;
 }
 
+/** A resize dragged from the selection drawn in `boxes`, until it is `committing` as an edit. */
+export interface Transform extends Resize {
+  readonly boxes: readonly (Area | null)[];
+  readonly committing: boolean;
+}
+
 export interface View {
   /** Black out the panel's rounded corners. */
   readonly mask: boolean;
@@ -79,12 +95,11 @@ export interface View {
   readonly selected: readonly number[];
   /** How far the selected layers are being dragged, before the drop makes it an edit. */
   readonly drag: Offset | undefined;
-  /** The box the selected layers are being transformed to, before it is committed as an edit. */
-  readonly transform: Resize | undefined;
+  /** The resize being dragged, before it is committed as an edit. */
+  readonly transform: Transform | undefined;
   /** Show the selection's size and place against the panel beside its box. */
   readonly sizeShown: boolean;
-  /** How resized pictures are resampled; by default sharp for what looks like pixel art. */
-  readonly resampling: Resampling | undefined;
+  readonly resampling: Resampling;
 }
 
 /** The revisions before and after the one on screen, for undo and redo. */
@@ -106,7 +121,10 @@ export interface ViewerState {
   readonly history: History;
   /** The project on screen has edits the folder does not have yet. */
   readonly unsaved: boolean;
-  /** What the last edit changed on its own that the person should know, such as a picture scaled to fit. */
+  /**
+   * What the last edit changed on its own that the person should know, such as a picture scaled to
+   * fit; the next edit, undo or redo clears it.
+   */
   readonly notices: readonly string[];
 
   readonly begin: () => number;
@@ -115,7 +133,7 @@ export interface ViewerState {
   /** Show a new build of the face on screen from the open `request`, its animation where it was. */
   readonly reload: (request: number, loaded: Loaded) => void;
   readonly fail: (request: number, problems: readonly string[]) => void;
-  /** Tell the person `notices`, until they dismiss them with none. */
+  /** Shows `notices`; `[]` dismisses them. */
   readonly notify: (notices: readonly string[]) => void;
   readonly setPreview: (patch: Partial<Omit<Preview, 'values'>>) => void;
   readonly setValues: (patch: Partial<PreviewValues>) => void;
@@ -136,6 +154,17 @@ export interface ViewerState {
    * undone. A change that gives back the same revision is no edit.
    */
   readonly edit: (change: (current: Revision) => Revision) => void;
+  /**
+   * Writes a trial's new `pictures` into the project folder's assets, then makes what `toRevision`
+   * makes of the names they got there one edit, with `notices` shown and `select` selected, while
+   * the project on screen is still `base`. Gives back why not otherwise, the project untouched.
+   */
+  readonly commitTrial: (
+    base: Project,
+    pictures: ReadonlyMap<string, RgbaImage>,
+    toRevision: (rename: (path: string) => string) => Revision,
+    after?: TrialOutcome
+  ) => Promise<readonly string[]>;
   readonly undo: () => void;
   readonly redo: () => void;
   /** The folder now holds `project`: nothing is left to save unless the project changed since. */
@@ -143,6 +172,14 @@ export interface ViewerState {
   /** Writing the edits failed: show why, and take the folder's recompiles again. */
   readonly saveFailed: (request: number, problems: readonly string[]) => void;
 }
+
+/** What the person sees once a trial is committed. */
+export interface TrialOutcome {
+  readonly notices?: readonly string[];
+  readonly select?: readonly number[];
+}
+
+export const FACE_CHANGED = 'the face changed, try again';
 
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
 
@@ -174,6 +211,31 @@ const viewAcross = (view: View, from: Revision, to: Revision): View =>
   sameLayers(from, to)
     ? view
     : { ...view, hoverLayer: undefined, ...ALL_LAYERS_SHOWN, ...NOTHING_SELECTED };
+
+/** The state once `next` replaces the revision on screen, `current`, as one edit. */
+function edited(
+  state: ViewerState,
+  current: Revision,
+  next: Revision
+): Pick<ViewerState, 'loaded' | 'history' | 'unsaved' | 'notices' | 'view'> {
+  const { loaded, history, view } = state;
+  return {
+    loaded: loaded && { ...loaded, ...next },
+    history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
+    unsaved: true,
+    notices: [],
+    view: { ...viewAcross(view, current, next), drag: undefined, transform: undefined },
+  };
+}
+
+async function writtenPictures(
+  folder: FileSystemDirectoryHandle,
+  pictures: ReadonlyMap<string, RgbaImage>
+): Promise<ReadonlyMap<string, string>> {
+  const files = await Promise.all([...pictures].map(([name, picture]) => pngFile(name, picture)));
+  const added = await addAssets(folder, files);
+  return new Map(added.map(({ file, name }) => [file.name, name]));
+}
 
 /**
  * Whether a recompile of the folder is older than the project on screen: one of the edits written
@@ -208,7 +270,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       activeArea: false,
       pixel: undefined,
       hoverLayer: undefined,
-      resampling: undefined,
+      resampling: 'auto',
       sizeShown: false,
       ...ALL_LAYERS_SHOWN,
       ...NOTHING_SELECTED,
@@ -289,17 +351,29 @@ export function createViewerStore(): StoreApi<ViewerState> {
     setFonts: (fonts) => set({ fonts }),
     select: (selected) => get().setView({ selected, drag: undefined, transform: undefined }),
     edit: (change) => {
-      const { loaded, history, view } = get();
-      const current = revisionOf(loaded);
-      if (!loaded || !current) return;
+      const current = revisionOf(get().loaded);
+      if (!current) return;
       const next = change(current);
-      if (next === current) return;
-      set({
-        loaded: { ...loaded, ...next },
-        history: { past: [...history.past, current].slice(-MAX_UNDO), future: [] },
-        unsaved: true,
-        view: { ...viewAcross(view, current, next), drag: undefined },
-      });
+      if (next !== current) set(edited(get(), current, next));
+    },
+    commitTrial: async (base, pictures, toRevision, { notices = [], select } = {}) => {
+      const holdsBase = () => sameProject(get().loaded?.project, base);
+      const source = get().loaded?.source;
+      if (source?.kind !== 'project' || !holdsBase()) return [FACE_CHANGED];
+      const renames = await writtenPictures(source.handle, pictures).catch((e: unknown) =>
+        errorMessage(e)
+      );
+      if (typeof renames === 'string')
+        return [`the pictures could not be written to ${source.name}: ${renames}`];
+      const current = revisionOf(get().loaded);
+      if (!current || !holdsBase()) return [FACE_CHANGED];
+      const next = edited(
+        get(),
+        current,
+        toRevision((path) => renames.get(path) ?? path)
+      );
+      set({ ...next, view: { ...next.view, selected: select ?? next.view.selected }, notices });
+      return [];
     },
     undo: () => {
       const { loaded, history } = get();
@@ -311,6 +385,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
         view: viewAcross(get().view, current, previous),
         history: { past: history.past.slice(0, -1), future: [current, ...history.future] },
         unsaved: true,
+        notices: [],
       });
     },
     redo: () => {
@@ -323,6 +398,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
         view: viewAcross(get().view, current, next),
         history: { past: [...history.past, current], future },
         unsaved: true,
+        notices: [],
       });
     },
     saved: (project) => {

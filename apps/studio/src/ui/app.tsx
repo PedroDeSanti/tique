@@ -4,7 +4,8 @@ import { render, type RenderOptions, type RenderResult } from '@fit3/render';
 import { BODY } from '@/lib/device';
 import { moved } from '@/lib/edit';
 import { boxAround } from '@/lib/layers';
-import { transformedPixels, type Resize } from '@/lib/resize';
+import type { Resize } from '@/lib/resize';
+import { transformedPixels } from '@/lib/transform-preview';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';

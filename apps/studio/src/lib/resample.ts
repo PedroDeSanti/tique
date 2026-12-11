@@ -8,8 +8,32 @@
 
 import type { RgbaImage } from '@fit3/format';
 
-/** How a picture is resampled: `sharp` keeps hard pixel edges, `smooth` blends them. */
-export type Resampling = 'sharp' | 'smooth';
+import type { Size } from './viewport.ts';
+
+/**
+ * How a picture is resampled: `sharp` keeps hard pixel edges, `smooth` blends them, and `auto` is
+ * sharp for what looks like pixel art.
+ */
+export type Resampling = 'auto' | 'sharp' | 'smooth';
+
+/** How much a resize stretches each axis. */
+export interface Scale {
+  readonly x: number;
+  readonly y: number;
+}
+
+export const fitsIn = (size: Size, limit: Size) =>
+  size.width <= limit.width && size.height <= limit.height;
+
+/** The largest size inside `limit` with `size`'s aspect ratio, at least one pixel each way. */
+export function fittedSize(size: Size, limit: Size): Size {
+  if (fitsIn(size, limit)) return size;
+  const scale = Math.min(limit.width / size.width, limit.height / size.height);
+  return {
+    width: Math.max(1, Math.min(limit.width, Math.round(size.width * scale))),
+    height: Math.max(1, Math.min(limit.height, Math.round(size.height * scale))),
+  };
+}
 
 interface Tap {
   readonly index: number;
@@ -89,12 +113,12 @@ function resampledBy(
   return { width, height, data };
 }
 
-/** `image` scaled to `width` × `height` the `resampling` way. */
+/** `image` scaled to `width` × `height`, sharp or smooth. */
 export const resampled = (
   image: RgbaImage,
   width: number,
   height: number,
-  resampling: Resampling
+  resampling: Exclude<Resampling, 'auto'>
 ): RgbaImage =>
   resampledBy(image, width, height, resampling === 'sharp' ? nearestTaps : smoothTaps);
 
@@ -119,9 +143,6 @@ const isWholeScale = (scale: number) => Number.isInteger(scale) || Number.isInte
  * Whether pictures look like pixel art, to be scaled sharp: they are scaled by whole factors, or
  * each has few distinct colours.
  */
-export const looksLikePixelArt = (
-  images: readonly RgbaImage[],
-  scale: { readonly x: number; readonly y: number }
-) =>
+export const looksLikePixelArt = (images: readonly RgbaImage[], scale: Scale) =>
   (isWholeScale(scale.x) && isWholeScale(scale.y)) ||
   images.every((image) => distinctColours(image, PIXEL_ART_COLOURS) <= PIXEL_ART_COLOURS);

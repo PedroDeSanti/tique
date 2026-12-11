@@ -1,7 +1,7 @@
 import type { RgbaImage } from '@fit3/format';
 import { describe, expect, test } from 'vitest';
 
-import { looksLikePixelArt, resampled } from '@/lib/resample';
+import { fittedSize, looksLikePixelArt, resampled } from '@/lib/resample';
 
 const RED = [255, 0, 0, 255];
 const BLUE = [0, 0, 255, 255];
@@ -10,6 +10,14 @@ const CLEAR = [0, 0, 0, 0];
 function picture(width: number, row: readonly (readonly number[])[]): RgbaImage {
   return { width, height: row.length / width, data: new Uint8ClampedArray(row.flat()) };
 }
+
+function filled(width: number, height: number, rgba: readonly number[]): RgbaImage {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) data.set(rgba, i * 4);
+  return { width, height, data };
+}
+
+const PANEL = { width: 256, height: 402 };
 
 const pixels = (image: RgbaImage) =>
   Array.from({ length: image.width * image.height }, (_, i) => [
@@ -34,6 +42,21 @@ describe('resampling', () => {
     expect(pixels(halved)).toEqual([[128, 0, 128, 255]]);
   });
 
+  test('smooth shrinking averages every pixel a new pixel covers, in both directions', () => {
+    const square = picture(2, [
+      [0, 0, 0, 255],
+      [100, 0, 0, 255],
+      [0, 200, 0, 255],
+      [0, 0, 40, 255],
+    ]);
+    expect(pixels(resampled(square, 1, 1, 'smooth'))).toEqual([[25, 50, 10, 255]]);
+  });
+
+  test('smooth shrinking keeps a flat colour flat at a ratio that is not whole', () => {
+    const out = resampled(filled(758, 758, [30, 144, 255, 255]), 256, 256, 'smooth');
+    expect(new Set(pixels(out).map(String))).toEqual(new Set(['30,144,255,255']));
+  });
+
   test('smooth shrinking leaves no dark fringe where it averages in transparency', () => {
     const halved = resampled(picture(2, [RED, CLEAR]), 1, 1, 'smooth');
     expect(pixels(halved)).toEqual([[255, 0, 0, 128]]);
@@ -53,5 +76,23 @@ describe('resampling', () => {
     expect(looksLikePixelArt([gradient], { x: 0.5, y: 1 })).toBe(true);
     expect(looksLikePixelArt([gradient], { x: 1.5, y: 1.5 })).toBe(false);
     expect(looksLikePixelArt([picture(2, [RED, BLUE])], { x: 1.5, y: 1.5 })).toBe(true);
+  });
+});
+
+describe('fittedSize', () => {
+  test('keeps a size that fits', () => {
+    expect(fittedSize({ width: 251, height: 242 }, PANEL)).toEqual({ width: 251, height: 242 });
+  });
+
+  test('shrinks a square to the panel width', () => {
+    expect(fittedSize({ width: 758, height: 758 }, PANEL)).toEqual({ width: 256, height: 256 });
+  });
+
+  test('shrinks a tall picture to the panel height, keeping its aspect ratio', () => {
+    expect(fittedSize({ width: 300, height: 1206 }, PANEL)).toEqual({ width: 100, height: 402 });
+  });
+
+  test('never goes below one pixel', () => {
+    expect(fittedSize({ width: 10_000, height: 2 }, PANEL)).toEqual({ width: 256, height: 1 });
   });
 });

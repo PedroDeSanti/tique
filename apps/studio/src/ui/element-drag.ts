@@ -6,7 +6,8 @@ import { layerAt } from '@/lib/layers';
 import { isLayerShown } from '@/lib/viewer-store';
 
 import { canMove, groupAround, isStill, moveSelected } from './editing';
-import { useFingers } from './use-fingers';
+import { captureRealPointer, useFingers } from './pointers';
+import { isResizing } from './resizing';
 import { viewer } from './viewer';
 
 type PanelPointer = PointerEvent<HTMLElement>;
@@ -52,10 +53,10 @@ export function useElementDrag(boxes: readonly (Area | null)[]) {
   const fingers = useFingers(end);
   return {
     onPointerDown: (event: PanelPointer) => {
-      if (event.button !== 0 || fingers() > 1) return;
+      if (event.button !== 0 || fingers() > 1 || isResizing()) return;
       const hit = selectAt(boxes, event);
       if (hit === undefined || !selectionCanMove()) return;
-      if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+      captureRealPointer(event.currentTarget, event);
       from.current = pixelAt(event);
     },
     onPointerMove: (event: PanelPointer) => {

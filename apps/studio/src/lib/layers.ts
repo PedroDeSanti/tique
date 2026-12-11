@@ -13,6 +13,8 @@ import {
 } from '@fit3/format';
 import type { Area } from '@fit3/render';
 
+import type { Size } from './viewport.ts';
+
 export interface Layer {
   /** Its index in the style's widget table: the draw order. */
   readonly index: number;
@@ -50,7 +52,7 @@ export function layersOf(
 }
 
 /** The width and height of the inclusive `box`. */
-export function boxSize(box: Area): { width: number; height: number } {
+export function boxSize(box: Area): Size {
   return { width: box.x2 - box.x1 + 1, height: box.y2 - box.y1 + 1 };
 }
 

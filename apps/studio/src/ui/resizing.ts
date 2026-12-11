@@ -5,23 +5,14 @@
  * @module
  */
 
-import { errorMessage } from '@fit3/format';
+import { originalsOf, picturesOf, withPicturesOf } from '@fit3/project';
 import type { Area } from '@fit3/render';
 
-import { sameProject } from '@/lib/edit';
-import { addAssets, folderReader } from '@/lib/folder';
+import { withFont, type Revision } from '@/lib/edit';
+import { folderReader } from '@/lib/folder';
 import { boxSize } from '@/lib/layers';
-import { pngFile } from '@/lib/png';
 import type { Resampling } from '@/lib/resample';
-import {
-  canResize,
-  renamedPictures,
-  selectionBox,
-  tryResize,
-  withFont,
-  type Resize,
-  type TextFont,
-} from '@/lib/resize';
+import { canResize, selectionBox, tryResize, type Resize, type TextFont } from '@/lib/resize';
 import { fetchStock } from '@/lib/stock';
 import type { ViewerState } from '@/lib/viewer-store';
 
@@ -45,35 +36,34 @@ export function canResizeIn(state: ViewerState): boolean {
 export function startTransform(boxes: Boxes): void {
   const s = viewer.getState();
   const from = selectionBox(boxes, s.view.selected);
-  if (from && canResizeIn(s) && !s.view.transform) s.setView({ transform: { from, to: from } });
+  if (from && canResizeIn(s) && !s.view.transform)
+    s.setView({ transform: { from, to: from, boxes, committing: false } });
 }
 
-/** Previews the selection resized to `to`. */
+/** Previews the selection resized to `to`, until the resize is being committed. */
 export function transformTo(to: Area): void {
   const { view, setView } = viewer.getState();
-  if (view.transform) setView({ transform: { ...view.transform, to } });
+  if (view.transform && !view.transform.committing)
+    setView({ transform: { ...view.transform, to } });
 }
+
+/** Whether a resize is being dragged or committed, so no other gesture starts until it is done. */
+export const isResizing = () => viewer.getState().view.transform !== undefined;
 
 /** Drops the resize being dragged: the selection stays as it was. */
 export const cancelTransform = () => viewer.getState().setView({ transform: undefined });
 
-let committing = false;
-
 /** Commits the resize being dragged as one edit, resampling the pictures now. */
-export async function commitTransform(boxes: Boxes): Promise<void> {
-  const { transform } = viewer.getState().view;
-  if (!transform || committing) return;
-  committing = true;
-  try {
-    await resizeSelected(boxes, transform);
-  } finally {
-    committing = false;
-    cancelTransform();
-  }
+export async function commitTransform(): Promise<void> {
+  const { view, setView } = viewer.getState();
+  const { transform } = view;
+  if (!transform || transform.committing) return;
+  setView({ transform: { ...transform, committing: true } });
+  await resizeSelected(transform.boxes, transform);
+  cancelTransform();
 }
 
 const FACE_BEHIND = 'the face is catching up with the last edit, try again';
-const FACE_CHANGED = 'the face changed, try again';
 
 const sameSize = ({ from, to }: Resize) => {
   const before = boxSize(from);
@@ -101,7 +91,6 @@ export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void
   }
   const list = listShown();
   const indices = s.view.selected;
-  const { handle } = loaded.source;
   const trial = await tryResize(
     { project, face: loaded.face },
     {
@@ -110,40 +99,24 @@ export async function resizeSelected(boxes: Boxes, resize: Resize): Promise<void
       boxes,
       resize,
       resampling: s.view.resampling,
-      read: folderReader(handle),
+      read: folderReader(loaded.source.handle),
       fetchStock,
     }
   );
-  if (!trial.ok) {
-    fail(
-      request,
-      trial.problems.map((problem) => `resizing: ${problem}`)
+  const renamedIn = (revision: Revision, rename: (path: string) => string): Revision => {
+    const elements = revision.project[list].map((element, index) =>
+      indices.includes(index)
+        ? withPicturesOf(element, picturesOf(element).map(rename), originalsOf(element))
+        : element
     );
-    return;
-  }
-  const files = await Promise.all(
-    [...trial.pictures].map(([name, picture]) => pngFile(name, picture))
-  );
-  const copied = await addAssets(handle, files).catch((e: unknown) => errorMessage(e));
-  if (typeof copied === 'string') {
-    fail(request, [`the resized pictures could not be written: ${copied}`]);
-    return;
-  }
-  const renames = new Map(copied.map(({ file, name }) => [file.name, name]));
-  const rename = (path: string) => renames.get(path) ?? path;
-  let resized = false;
-  viewer.getState().edit((revision) => {
-    if (!sameProject(revision.project, project)) return revision;
-    resized = true;
-    const elements = trial.revision.project[list].map((element, index) =>
-      indices.includes(index) ? renamedPictures(element, rename) : element
-    );
-    return { project: { ...trial.revision.project, [list]: elements }, face: trial.revision.face };
-  });
-  if (!resized) fail(request, [FACE_CHANGED]);
+    return { ...revision, project: { ...revision.project, [list]: elements } };
+  };
+  const problems = trial.ok
+    ? await s.commitTrial(project, trial.pictures, (rename) => renamedIn(trial.revision, rename))
+    : trial.problems.map((problem) => `resizing: ${problem}`);
+  if (problems.length > 0) fail(request, problems);
 }
 
-/** Sets the font of the selected text element. */
 export function setSelectedFont(font: TextFont): void {
   const { view, edit } = viewer.getState();
   const [index] = view.selected;

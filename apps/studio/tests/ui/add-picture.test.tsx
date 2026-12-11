@@ -41,6 +41,15 @@ async function assetSize(name: string) {
   return `${width}×${height}`;
 }
 
+async function assetNames() {
+  const source = viewer.getState().loaded?.source;
+  if (source?.kind !== 'project') throw new Error('no project open');
+  const names: string[] = [];
+  for await (const name of (await source.handle.getDirectoryHandle('assets')).keys())
+    names.push(name);
+  return names;
+}
+
 async function newFace() {
   const screen = await render(<App />);
   await screen.getByRole('button', { name: 'New face' }).first().click();
@@ -82,6 +91,7 @@ describe('adding pictures to a new face', () => {
       .poll(() => viewer.getState().problems.join('\n'), { timeout: COMPILE_MS })
       .toMatch(/pictures need \d+ bytes/);
     expect(elementIds()).toEqual(['background', 'one']);
+    expect(await assetNames()).not.toContain('two.png');
 
     await addPicture('small.png', 251, 242);
     await expect.poll(elementIds, { timeout: COMPILE_MS }).toEqual(['background', 'one', 'small']);

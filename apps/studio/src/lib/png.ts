@@ -1,7 +1,8 @@
 /**
  * PNG decoding and encoding for the browser: `@fit3/project`'s exact codec with the browser's
  * compression streams as its zlib. A canvas would premultiply alpha and round translucent colours,
- * which changes what the compiler encodes.
+ * which changes what the compiler encodes, so only pictures too big for the exact codec are decoded
+ * by the browser, to be shrunk to fit.
  *
  * @module
  */
@@ -9,7 +10,8 @@
 import type { RgbaImage } from '@fit3/format';
 import { assemblePng, pngScanlines, scanPng, unfilterPng, type PngChunks } from '@fit3/project';
 
-import { downscaled, fitsIn, fittedSize, type Size } from './downscale.ts';
+import { fitsIn, fittedSize, resampled } from './resample.ts';
+import type { Size } from './viewport.ts';
 
 async function inflate(png: PngChunks): Promise<Uint8Array> {
   const enoughToTellItIsTooLong = png.inflatedSize + 1;
@@ -47,9 +49,10 @@ export async function pngFile(name: string, image: RgbaImage): Promise<File> {
   return new File([await encodePng(image)], name, { type: 'image/png' });
 }
 
-/** A picture to add to a face: the file picked, or its picture shrunk to fit and from what size. */
+/** A picture to add to a face, named after its file: shrunk to fit, and from what size, when it was bigger. */
 export interface FittedPicture {
-  readonly file: File;
+  readonly name: string;
+  readonly picture: RgbaImage;
   readonly scaled?: { readonly from: Size; readonly to: Size };
 }
 
@@ -63,8 +66,8 @@ function pixelsOf(bitmap: ImageBitmap): RgbaImage {
 
 /**
  * Picture `file` as it can go on the band: as is when it fits inside `limit`, else shrunk to fit,
- * keeping its aspect ratio, and encoded as a PNG of the same name. A picture bigger than the panel
- * is more than {@link decodePng} reads, so the browser decodes it.
+ * keeping its aspect ratio. A picture bigger than the panel is more than {@link decodePng} reads, so
+ * the browser decodes it.
  */
 export async function fittedPicture(file: File, limit: Size): Promise<FittedPicture> {
   const bitmap = await createImageBitmap(file, {
@@ -72,13 +75,13 @@ export async function fittedPicture(file: File, limit: Size): Promise<FittedPict
     colorSpaceConversion: 'none',
   });
   try {
-    if (fitsIn(bitmap, limit)) return { file };
+    const name = file.name;
+    if (fitsIn(bitmap, limit))
+      return { name, picture: await decodePng(new Uint8Array(await file.arrayBuffer())) };
     const to = fittedSize(bitmap, limit);
     const from = { width: bitmap.width, height: bitmap.height };
-    return {
-      file: await pngFile(file.name, downscaled(pixelsOf(bitmap), to)),
-      scaled: { from, to },
-    };
+    const picture = resampled(pixelsOf(bitmap), to.width, to.height, 'smooth');
+    return { name, picture, scaled: { from, to } };
   } finally {
     bitmap.close();
   }

@@ -7,7 +7,7 @@
  */
 
 import { DataSource, PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
-import type { Element } from '@fit3/project';
+import { picturesOf, withPicturesOf, type Element } from '@fit3/project';
 
 import { movedElement, type Offset, type Revision } from './edit.ts';
 import { claimName } from './names.ts';
@@ -70,29 +70,19 @@ export function freeGroupName(elements: readonly Element[], widget: WidgetKind):
   return name;
 }
 
-const renamedPicture = (renames: ReadonlyMap<string, string>, path: string) =>
-  renames.get(path) ?? path;
-
-function withPicturesRenamed(element: Element, renames: ReadonlyMap<string, string>): Element {
-  if (element.kind === 'image')
-    return { ...element, image: renamedPicture(renames, element.image) };
-  if (!('images' in element)) return element;
-  return { ...element, images: element.images.map((path) => renamedPicture(renames, path)) };
-}
-
 /**
  * The elements of `style` as one new group of `elements`' list: in group `group`, with ids no
- * element there has, and their pictures under the names `renames` gives them in the folder.
+ * element there has, and their pictures under the names `rename` gives them in the folder.
  */
 export function styleAsGroup(
   style: WidgetStyle,
   elements: readonly Element[],
   group: string,
-  renames: ReadonlyMap<string, string>
+  rename: (path: string) => string
 ): Element[] {
   const ids = new Set(elements.map((element) => element.id.toLowerCase()));
   return style.elements.map((element) => ({
-    ...withPicturesRenamed(element, renames),
+    ...withPicturesOf(element, picturesOf(element).map(rename)),
     id: claimName(ids, `${group} ${element.id}`),
     group,
   }));
