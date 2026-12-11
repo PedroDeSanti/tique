@@ -449,6 +449,21 @@ describe('CLI (bun fit3)', () => {
     expect(fit3('build', dir).status).toBe(0);
   });
 
+  it('starts a blank project: a black background and the AOD, which builds', () => {
+    const dir = join(tmp, 'blank');
+    expect(fit3('new', dir, '--blank', '--id', '230').status).toBe(0);
+    const started = JSON.parse(readFileSync(join(dir, 'face.json'), 'utf8'));
+    expect(started).toMatchObject({ faceId: 230, skeleton: 69 });
+    expect(started.preview).toBeUndefined();
+    expect(started.style).toMatchObject([
+      { kind: 'image', id: 'background', image: 'background.png' },
+    ]);
+    expect(started.aod.length).toBeGreaterThan(0);
+    const background = decodePng(readFileSync(join(dir, 'assets/background.png')));
+    expect(new Set(background.data.filter((_, i) => i % 4 !== 3))).toEqual(new Set([0]));
+    expect(fit3('build', dir).status).toBe(0);
+  });
+
   it('decompiles a custom face onto itself as skeleton', () => {
     const bin = join(tmp, 'status.bin');
     const dir = join(tmp, 'decompiled');

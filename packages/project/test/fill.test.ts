@@ -1,7 +1,6 @@
-import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
 import { describe, expect, test } from 'vitest';
-
-import { filledPanel } from '@/lib/fill';
+import { PANEL_HEIGHT, PANEL_WIDTH } from '../../format/src/index.ts';
+import { filledPanel } from '../src/index.ts';
 
 const pixelAt = (data: Uint8ClampedArray, x: number, y: number) => {
   const at = (y * PANEL_WIDTH + x) * 4;

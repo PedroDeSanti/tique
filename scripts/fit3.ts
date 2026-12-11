@@ -31,6 +31,7 @@ import {
 import { encodePng, loadProject, saveProject, stockPath } from '../packages/project/node/index.ts';
 import { ARCHIVE } from '../packages/project/node/stock.ts';
 import {
+  blankFace,
   compile,
   CompileError,
   ProjectError,
@@ -44,9 +45,10 @@ const EMU = join(ROOT, 'tools/emu/emu-render');
 
 const HELP = `fit3 <command> [options]   (add --json for machine-readable output)
 
-  new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME]
+  new <dir> [--from <stock-id|bin>] [--id 201] [--name NAME] [--blank]
                        start a project; default --from 69 (stock "Bold digital", proven skeleton).
-                       The source's thumbnail is left out, so build renders one from the face
+                       The source's thumbnail is left out, so build renders one from the face.
+                       --blank keeps only a black background and the AOD
   decompile <bin> <dir> [--id N] [--name NAME]
                        .bin → face.json + assets/ (every widget reused; stock ids keep their corpus skeleton)
   build <dir> [-o out.bin] [--allow-big-memory]
@@ -70,6 +72,7 @@ const { values: opt, positionals } = parseArgs({
     from: { type: 'string' },
     id: { type: 'string' },
     name: { type: 'string' },
+    blank: { type: 'boolean' },
     zip: { type: 'boolean' },
     bin: { type: 'boolean' },
     time: { type: 'string' },
@@ -182,18 +185,23 @@ function binOf(target: string): Uint8Array {
 function cmdDecompile(
   bin: string,
   dir: string,
-  { stockId, withoutPreview = false }: { stockId?: number; withoutPreview?: boolean } = {}
+  {
+    stockId,
+    withoutPreview = false,
+    blank = false,
+  }: { stockId?: number; withoutPreview?: boolean; blank?: boolean } = {}
 ) {
   if (existsSync(join(dir, 'face.json')))
     throw new Usage(`${dir}/face.json exists; pick an empty folder`);
   const bytes = new Uint8Array(readFileSync(bin));
   const id = stockId ?? Number(setting(parse(bytes))?.faceId);
   const stock = existsSync(stockPath(id)) && Buffer.from(readFileSync(stockPath(id))).equals(bytes);
-  const decompiled = decompile(bytes, {
+  const whole = decompile(bytes, {
     skeleton: stock ? id : 'skeleton.bin',
     ...(opt.id ? { faceId: Number(opt.id) } : {}),
     ...(opt.name ? { name: opt.name } : {}),
   });
+  const decompiled = blank ? blankFace(whole) : whole;
   const { preview, ...withoutThumbnail } = decompiled.project;
   const project = withoutPreview ? withoutThumbnail : decompiled.project;
   const assets = decompiled.assets;
@@ -231,7 +239,7 @@ function run(): number {
       const bin = stockId === undefined ? from : stockPath(stockId);
       if (stockId !== undefined && !existsSync(bin))
         throw new Error(`${bin} not found (run \`bun run fetch-stock\`)`);
-      cmdDecompile(bin, dir, { stockId, withoutPreview: true });
+      cmdDecompile(bin, dir, { stockId, withoutPreview: true, blank: opt.blank });
       return 0;
     }
     case 'decompile':

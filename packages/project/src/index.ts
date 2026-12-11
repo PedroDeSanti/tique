@@ -1,3 +1,4 @@
+export { blankFace, filledPanel, OPAQUE, type Rgb } from './blank.ts';
 export {
   compile,
   CompileError,
