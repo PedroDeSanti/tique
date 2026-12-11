@@ -5,7 +5,7 @@ import { useRef, type MouseEvent, type PointerEvent } from 'react';
 import { layerAt } from '@/lib/layers';
 import { isLayerShown } from '@/lib/viewer-store';
 
-import { canMove, isStill, moveSelected } from './editing';
+import { canMove, groupAround, isStill, moveSelected } from './editing';
 import { viewer } from './viewer';
 
 type PanelPointer = PointerEvent<HTMLElement>;
@@ -21,19 +21,28 @@ export function pixelAt(event: MouseEvent<HTMLElement>): { x: number; y: number 
 
 const isShown = (index: number) => isLayerShown(viewer.getState().view, index);
 
+const layerUnder = (boxes: readonly (Area | null)[], event: MouseEvent<HTMLElement>) =>
+  layerAt(boxes, pixelAt(event), isShown);
+
+/** Selects the group of the topmost shown layer under the pointer, unless it is selected already. */
 function selectAt(boxes: readonly (Area | null)[], event: MouseEvent<HTMLElement>) {
-  const hit = layerAt(boxes, pixelAt(event), isShown);
-  viewer.getState().select(hit);
+  const hit = layerUnder(boxes, event);
+  const { select, view } = viewer.getState();
+  if (hit === undefined) select([]);
+  else if (!view.selected.includes(hit)) select(groupAround(hit));
   return hit;
 }
+
+const selectionCanMove = () => viewer.getState().view.selected.some(canMove);
 
 const isTouch = (event: MouseEvent) =>
   event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'touch';
 
 /**
- * Pressing the panel with a mouse or pen selects the topmost shown layer under it and drags a
- * project element in whole panel pixels, as one edit on release; a tap selects without dragging,
- * since one finger pans the stage.
+ * Pressing the panel with a mouse or pen selects the topmost shown layer under it, with its whole
+ * group, and drags the selected project elements in whole panel pixels, as one edit on release; a
+ * double-click selects the one layer under the pointer, inside its group. A tap selects without
+ * dragging, since one finger pans the stage.
  */
 export function useElementDrag(boxes: readonly (Area | null)[]) {
   const from = useRef<{ x: number; y: number }>(undefined);
@@ -45,7 +54,7 @@ export function useElementDrag(boxes: readonly (Area | null)[]) {
     onPointerDown: (event: PanelPointer) => {
       if (event.pointerType === 'touch' || event.button !== 0) return;
       const hit = selectAt(boxes, event);
-      if (hit === undefined || !canMove(hit)) return;
+      if (hit === undefined || !selectionCanMove()) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       from.current = pixelAt(event);
     },
@@ -63,6 +72,10 @@ export function useElementDrag(boxes: readonly (Area | null)[]) {
     onPointerCancel: end,
     onClick: (event: MouseEvent<HTMLElement>) => {
       if (isTouch(event)) selectAt(boxes, event);
+    },
+    onDoubleClick: (event: MouseEvent<HTMLElement>) => {
+      const hit = layerUnder(boxes, event);
+      if (hit !== undefined) viewer.getState().select([hit]);
     },
   };
 }

@@ -1,6 +1,7 @@
 /** Opening PHOSPHOR STATUS in the browser tests, from a copy in the origin-private file system. */
 
 import { PANEL_HEIGHT, PANEL_WIDTH } from '@fit3/format';
+import { parseProject, type Project } from '@fit3/project';
 
 import { openFolder } from '@/lib/open';
 import { viewer } from '@/ui/viewer';
@@ -54,8 +55,16 @@ async function phosphorFolder(name: string): Promise<FileSystemDirectoryHandle> 
   return root;
 }
 
-export async function openPhosphor(name: string): Promise<FileSystemDirectoryHandle> {
+/** Opens a fresh copy of PHOSPHOR STATUS, its face.json first changed by `change` when given. */
+export async function openPhosphor(
+  name: string,
+  change?: (project: Project) => Project
+): Promise<FileSystemDirectoryHandle> {
   const root = await phosphorFolder(name);
+  if (change) {
+    const project = parseProject(new TextDecoder().decode(await readPhosphor('face.json')));
+    await writeFile(root, 'face.json', JSON.stringify(change(project), null, 2));
+  }
   await openFolder(viewer, root);
   const { problems } = viewer.getState();
   if (problems.length > 0)

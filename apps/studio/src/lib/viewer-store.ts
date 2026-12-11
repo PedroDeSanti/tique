@@ -65,9 +65,9 @@ export interface View {
   readonly hiddenLayers: ReadonlySet<number>;
   /** The one layer the preview shows, when one is soloed. */
   readonly soloLayer: number | undefined;
-  /** The layer being edited, by index in the shown style. */
-  readonly selected: number | undefined;
-  /** How far the selected layer is being dragged, before the drop makes it an edit. */
+  /** The layers being edited, by index in the shown style; empty when none is. */
+  readonly selected: readonly number[];
+  /** How far the selected layers are being dragged, before the drop makes it an edit. */
   readonly drag: Offset | undefined;
 }
 
@@ -102,13 +102,15 @@ export interface ViewerState {
   readonly setView: (patch: Partial<View>) => void;
   /** Hide the layer at `index` from the preview, or show it again. */
   readonly toggleHidden: (index: number) => void;
+  /** Hide the layers at `indices` from the preview, or show them again. */
+  readonly setHidden: (indices: readonly number[], hidden: boolean) => void;
   /** Show only the layer at `index`, or everything again when it is the soloed one. */
   readonly toggleSolo: (index: number) => void;
   /** Move the animations by `deltaMs` and pause them. */
   readonly step: (deltaMs: number) => void;
   readonly setFonts: (fonts: FontPack) => void;
-  /** Select the layer at `index` of the shown style, or none. */
-  readonly select: (index: number | undefined) => void;
+  /** Select the layers at `indices` of the shown style; none when it is empty. */
+  readonly select: (indices: readonly number[]) => void;
   /**
    * Show what `change` makes of the project on screen as its new state; the one it replaces can be
    * undone. A change that gives back the same revision is no edit.
@@ -124,7 +126,7 @@ export interface ViewerState {
 
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
 
-const NOTHING_SELECTED = { selected: undefined, drag: undefined } as const;
+const NOTHING_SELECTED: Pick<View, 'selected' | 'drag'> = { selected: [], drag: undefined };
 
 const NO_HISTORY: History = { past: [], future: [] };
 
@@ -237,9 +239,13 @@ export function createViewerStore(): StoreApi<ViewerState> {
     setValues: (patch) =>
       set({ preview: { ...get().preview, values: { ...get().preview.values, ...patch } } }),
     setView: (patch) => set({ view: { ...get().view, ...patch } }),
-    toggleHidden: (index) => {
+    toggleHidden: (index) => get().setHidden([index], !get().view.hiddenLayers.has(index)),
+    setHidden: (indices, hidden) => {
       const hiddenLayers = new Set(get().view.hiddenLayers);
-      if (!hiddenLayers.delete(index)) hiddenLayers.add(index);
+      for (const index of indices) {
+        if (hidden) hiddenLayers.add(index);
+        else hiddenLayers.delete(index);
+      }
       get().setView({ hiddenLayers });
     },
     toggleSolo: (index) =>

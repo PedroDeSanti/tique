@@ -19,6 +19,7 @@ import {
   type Offset,
 } from '@/lib/edit';
 import { addAssets } from '@/lib/folder';
+import { groupMembers, grouped, soleIndex, ungrouped } from '@/lib/groups';
 import type { ViewerState } from '@/lib/viewer-store';
 
 import { viewer } from './viewer';
@@ -42,27 +43,49 @@ export const canAddOrRemoveIn = (state: ViewerState) =>
 
 export const isStill = ({ dx, dy }: Offset) => dx === 0 && dy === 0;
 
-/** The selected element: its list and index, while one is selected. */
-function selection(): { list: ElementList; index: number } | undefined {
-  const { selected } = viewer.getState().view;
-  return selected === undefined ? undefined : { list: listShown(), index: selected };
+/** The layers a click on the layer at `index` of the shown style selects: its whole group. */
+export function groupAround(index: number): readonly number[] {
+  return groupMembers(viewer.getState().loaded?.project?.[listShown()] ?? [], index);
 }
 
-/** Moves the selected element by `offset`, as one edit. */
+function selection(): { list: ElementList; indices: readonly number[] } {
+  return { list: listShown(), indices: viewer.getState().view.selected };
+}
+
+function soleSelection(): { list: ElementList; index: number } | undefined {
+  const { list, indices } = selection();
+  const index = soleIndex(indices);
+  return index === undefined ? undefined : { list, index };
+}
+
+/** Moves the selected elements by `offset`, as one edit. */
 export function moveSelected(offset: Offset): void {
-  const at = selection();
-  if (at && !isStill(offset))
-    viewer.getState().edit((revision) => moved(revision, at.list, at.index, offset));
+  const { list, indices } = selection();
+  if (!isStill(offset))
+    viewer.getState().edit((revision) => moved(revision, list, indices, offset));
 }
 
+/** Removes the selected elements, as one edit. */
 export function removeSelected(): void {
-  const at = selection();
-  if (at && canAddOrRemoveIn(viewer.getState()))
-    viewer.getState().edit((revision) => removed(revision, at.index));
+  const { indices } = selection();
+  if (canAddOrRemoveIn(viewer.getState()))
+    viewer.getState().edit((revision) => removed(revision, indices));
+}
+
+/** Groups the selected elements, as one edit, when they are two or more in a row of no group. */
+export function groupSelected(): void {
+  const { list, indices } = selection();
+  viewer.getState().edit((revision) => grouped(revision, list, indices));
+}
+
+/** Undoes the selected group, as one edit, keeping its members selected. */
+export function ungroupSelected(): void {
+  const { list, indices } = selection();
+  viewer.getState().edit((revision) => ungrouped(revision, list, indices));
 }
 
 export function setSelectedSource(source: number): void {
-  const at = selection();
+  const at = soleSelection();
   if (at) viewer.getState().edit((revision) => withSource(revision, at.list, at.index, source));
 }
 
@@ -86,7 +109,7 @@ const byFileName = (a: File, b: File) => a.name.localeCompare(b.name, undefined,
  * is copied.
  */
 export async function replaceSelectedPictures(files: readonly File[]): Promise<void> {
-  const at = selection();
+  const at = soleSelection();
   const { loaded, request, fail } = viewer.getState();
   const element = at && loaded?.project?.[at.list][at.index];
   if (!at || !element) return;
@@ -109,5 +132,5 @@ export async function addPicture(file: File): Promise<void> {
   if (path === undefined || !s.loaded?.project) return;
   const index = s.loaded.project.style.length;
   s.edit((revision) => withPicture(revision, path));
-  s.select(index);
+  s.select([index]);
 }

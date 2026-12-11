@@ -1,6 +1,7 @@
 // The face.json schema (version 1): a semantic face model, compiled onto a stock skeleton.
 // Reference and example: ../README.md. Byte-level facts cite research/01-bin-format-spec.md (§n).
 import { dataSourceId, ImageFormat, ruleLeavesPanel, sourceName } from '../../format/src/index.ts';
+import { runsOf } from './groups.ts';
 
 export const SCHEMA_VERSION = 1;
 
@@ -40,6 +41,11 @@ interface Base {
    * element keeps its image count. Without `reuse`, the element is appended on top (§13.3).
    */
   reuse?: number;
+  /**
+   * The editor's layer group: elements that share it move and fold together. A group's members are
+   * next to each other in their list. The compiler ignores it; the band never sees groups.
+   */
+  group?: string;
 }
 
 interface Placed {
@@ -219,6 +225,21 @@ const obj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !A
 const int = (v: unknown, lo = -32768, hi = 32767): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
+const groupNamed = (e: unknown) =>
+  obj(e) && typeof e.group === 'string' && e.group ? e.group : undefined;
+
+/** The first index of each run of a group that already had one earlier in the list. */
+function scatteredGroupMembers(elements: readonly unknown[]): number[] {
+  const runs = runsOf([...elements.keys()], (i) => groupNamed(elements[i]));
+  return runs.flatMap(({ group, items: [first] }, r) =>
+    group !== undefined &&
+    first !== undefined &&
+    runs.slice(0, r).some((run) => run.group === group)
+      ? [first]
+      : []
+  );
+}
+
 /**
  * Check a parsed face.json against the schema. Returns every problem found (empty = valid). Checks
  * what the file alone can tell; the compiler checks the rest against the skeleton and the assets.
@@ -258,6 +279,8 @@ export function validateProject(json: unknown): ProjectIssue[] {
       if (typeof e.id === 'string' && e.id && !ids.has(e.id)) ids.add(e.id);
       else bad(`${at}.id`, 'must be a unique string');
       if (e.notes !== undefined) need('notes', typeof e.notes === 'string', 'must be a string');
+      if (e.group !== undefined)
+        need('group', typeof e.group === 'string' && !!e.group, 'must be a non-empty string');
       if (e.reuse !== undefined || e.kind === 'keep') {
         const r = e.reuse;
         if (!int(r, 0, 0xfffe)) bad(`${at}.reuse`, 'must be a skeleton widget index');
@@ -380,6 +403,8 @@ export function validateProject(json: unknown): ProjectIssue[] {
           break;
       }
     });
+    for (const i of scatteredGroupMembers(els))
+      bad(`$.${list}[${i}].group`, 'must follow the other members of its group in the list');
   }
   return issues;
 }

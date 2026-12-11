@@ -3,6 +3,7 @@
 // semantically is listed in ../README.md ("Decompile").
 import {
   aod,
+  DataSource,
   FormatError,
   dataSourceName,
   decodeRaster,
@@ -21,6 +22,7 @@ import {
   formatColor,
   formatName,
   SCHEMA_VERSION,
+  sourceId,
   sourceOf,
   type Align,
   type Element,
@@ -55,6 +57,30 @@ const align = (code: number, target: number): Align =>
   target === 0 && code >= 1 && code <= 3
     ? (['left', 'center', 'right'] as const)[code - 1]!
     : { code, target };
+
+const TIME_DIGIT_SOURCES = new Set<number>([
+  DataSource.HourTens,
+  DataSource.HourUnits,
+  DataSource.MinuteTens,
+  DataSource.MinuteUnits,
+]);
+
+function isTimeDigit(element: Element): boolean {
+  if (element.kind !== 'digit') return false;
+  const id = sourceId(element.source);
+  return id !== undefined && TIME_DIGIT_SOURCES.has(id);
+}
+
+/** `elements` with their hour and minute digits in the layer group `time`, when they sit together. */
+function withTimeGroup(elements: Element[]): Element[] {
+  const first = elements.findIndex(isTimeDigit);
+  const last = elements.findLastIndex(isTimeDigit);
+  const together = first >= 0 && last > first && elements.slice(first, last + 1).every(isTimeDigit);
+  if (!together) return elements;
+  return elements.map((element, i) =>
+    i >= first && i <= last ? { ...element, group: 'time' } : element
+  );
+}
 
 /**
  * Decompile a face's first style and its AOD into a project whose elements all reuse the widgets
@@ -92,7 +118,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
       const [only] = names;
       return names.size === 1 && only ? { format: only } : {};
     };
-    return style.widgets.map((w, reuse): Element => {
+    const elements = style.widgets.map((w, reuse): Element => {
       const type = WidgetType[w.type] ?? `Type${w.type}`;
       const id = `w${String(reuse).padStart(2, '0')}-${type.toLowerCase()}${'source' in w && w.source ? `-${dataSourceName(w.source).replace(/ /g, '')}` : ''}`;
       switch (w.type) {
@@ -181,6 +207,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
           return { kind: 'keep', id, reuse, type };
       }
     });
+    return withTimeGroup(elements);
   };
 
   const project: Project = {

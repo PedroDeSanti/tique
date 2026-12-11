@@ -1,15 +1,19 @@
 import { aod as aodStyle, type Face } from '@fit3/format';
+import { runsOf } from '@fit3/project';
 import type { Area } from '@fit3/render';
-import { useId, type MouseEvent } from 'react';
+import { useId, useState, type MouseEvent } from 'react';
 
+import { extendedTo, sameLayers, soleIndex } from '@/lib/groups';
 import { boxSize, layersOf, type Layer } from '@/lib/layers';
 import { layerThumbnail } from '@/lib/thumbnails';
 import { isLayerShown } from '@/lib/viewer-store';
 
+import { listShown } from './editing';
 import { useShownStyle } from './hooks';
-import { Eye, EyeSlash, Stack } from './icons';
+import { CaretDown, CaretRight, Eye, EyeSlash, Stack } from './icons';
 import { Hint, PanelHeading } from './island';
 import { LayerThumbnail } from './layer-thumbnail';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './primitives/collapsible';
 import { Toggle } from './primitives/toggle';
 import { cn } from './primitives/utils';
 import { useLongPress } from './use-long-press';
@@ -31,41 +35,45 @@ function layerDetails(layer: Layer): string {
 }
 
 /**
- * The eye that hides or shows a layer; an Alt-click or a long press shows that layer alone, and
- * another shows every layer again.
+ * The eye that hides or shows a layer, or every member of a group; on a single layer an Alt-click or
+ * a long press shows that layer alone, and another shows every layer again.
  */
 function LayerEye({
-  index,
+  indices,
   name,
   soloHintId,
 }: {
-  readonly index: number;
+  readonly indices: readonly number[];
   readonly name: string;
   readonly soloHintId: string;
 }) {
-  const hidden = useViewer((s) => s.view.hiddenLayers.has(index));
-  const soloed = useViewer((s) => s.view.soloLayer === index);
-  const toggleSolo = () => viewer.getState().toggleSolo(index);
+  const sole = soleIndex(indices);
+  const hidden = useViewer((s) => indices.every((index) => s.view.hiddenLayers.has(index)));
+  const soloed = useViewer((s) => sole !== undefined && s.view.soloLayer === sole);
+  const toggleSolo = () => {
+    if (sole !== undefined) viewer.getState().toggleSolo(sole);
+  };
   const longPress = useLongPress(toggleSolo);
   const soloOnAltClick = (event: MouseEvent) => {
-    const soloing = event.altKey;
+    const soloing = event.altKey && sole !== undefined;
     if (soloing) toggleSolo();
     if (soloing || longPress.consumeClick()) event.preventDefault();
   };
+  const soloHint = soloed ? 'Alt-click to show all' : 'Alt-click to solo';
   return (
     <Hint
       label={hidden ? 'Show' : 'Hide'}
-      shortcut={soloed ? 'Alt-click to show all' : 'Alt-click to solo'}
+      shortcut={sole === undefined ? undefined : soloHint}
       side="right"
     >
       <Toggle
         className={LAYER_TOGGLE}
         aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
-        aria-describedby={soloHintId}
+        aria-describedby={sole === undefined ? undefined : soloHintId}
         pressed={hidden}
         {...longPress.handlers}
         onClick={soloOnAltClick}
-        onPressedChange={() => viewer.getState().toggleHidden(index)}
+        onPressedChange={(hide) => viewer.getState().setHidden(indices, hide)}
       >
         {hidden ? <EyeSlash /> : <Eye />}
       </Toggle>
@@ -73,17 +81,32 @@ function LayerEye({
   );
 }
 
+/**
+ * Selects the layers `indices` on a click, or drops them when they alone are selected; a Shift-click
+ * stretches the selection over to them.
+ */
+function selectOnClick(indices: readonly number[], event: MouseEvent) {
+  const { loaded, view, select } = viewer.getState();
+  if (event.shiftKey) {
+    select(extendedTo(loaded?.project?.[listShown()] ?? [], view.selected, indices));
+    return;
+  }
+  select(sameLayers(view.selected, indices) ? [] : indices);
+}
+
 function LayerRow({
   face,
   layer,
   soloHintId,
+  nested = false,
 }: {
   readonly face: Face;
   readonly layer: Layer;
   readonly soloHintId: string;
+  readonly nested?: boolean;
 }) {
   const hovered = useViewer((s) => s.view.hoverLayer === layer.index);
-  const selected = useViewer((s) => s.view.selected === layer.index);
+  const selected = useViewer((s) => s.view.selected.includes(layer.index));
   const shown = useViewer((s) => isLayerShown(s.view, layer.index));
   const fonts = useViewer((s) => s.fonts);
   const showsAod = useViewer((s) => s.preview.aod) && aodStyle(face) !== undefined;
@@ -94,6 +117,7 @@ function LayerRow({
       onPointerLeave={() => viewer.getState().setView({ hoverLayer: undefined })}
       className={cn(
         'flex items-center gap-2.5 rounded-[10px] py-1.5 pr-1 pl-2 text-[13px]',
+        nested && 'pl-8',
         hovered && 'bg-accent',
         selected && 'bg-primary/15'
       )}
@@ -102,13 +126,13 @@ function LayerRow({
       <button
         type="button"
         aria-pressed={selected}
-        onClick={() => viewer.getState().select(selected ? undefined : layer.index)}
+        onClick={(event) => selectOnClick([layer.index], event)}
         className={cn(
           'flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none max-md:min-h-11 focus-visible:ring-2 focus-visible:ring-ring',
           !shown && 'opacity-40'
         )}
       >
-        <LayerThumbnail thumbnail={layerThumbnail(face, showsAod, fonts, layer.index)} />
+        <LayerThumbnail thumbnail={layerThumbnail(face, showsAod, fonts, [layer.index])} />
         <span className="grid min-w-0 flex-1 leading-snug">
           <span className="flex items-baseline gap-2">
             <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -119,14 +143,82 @@ function LayerRow({
           <span className="truncate text-[12px] text-muted-foreground">{layerDetails(layer)}</span>
         </span>
       </button>
-      <LayerEye index={layer.index} name={name} soloHintId={soloHintId} />
+      <LayerEye indices={[layer.index]} name={name} soloHintId={soloHintId} />
+    </li>
+  );
+}
+
+/**
+ * A layer group: one row with its name and member count, which selects every member, and its
+ * members under it, folded until the chevron opens them.
+ */
+function LayerGroup({
+  face,
+  name,
+  layers,
+  soloHintId,
+}: {
+  readonly face: Face;
+  readonly name: string;
+  readonly layers: readonly Layer[];
+  readonly soloHintId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const indices = layers.map((layer) => layer.index);
+  const selected = useViewer((s) => indices.every((index) => s.view.selected.includes(index)));
+  const fonts = useViewer((s) => s.fonts);
+  const showsAod = useViewer((s) => s.preview.aod) && aodStyle(face) !== undefined;
+  return (
+    <li>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <div
+          className={cn(
+            'flex items-center gap-1 rounded-[10px] py-1.5 pr-1 pl-0.5 text-[13px]',
+            selected && 'bg-primary/15'
+          )}
+        >
+          <CollapsibleTrigger
+            aria-label={`${open ? 'Fold' : 'Open'} ${name}`}
+            className="grid size-7 flex-none place-items-center rounded-[8px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11"
+          >
+            {open ? <CaretDown /> : <CaretRight />}
+          </CollapsibleTrigger>
+          <button
+            type="button"
+            aria-pressed={selected}
+            onClick={(event) => selectOnClick(indices, event)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none max-md:min-h-11 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <LayerThumbnail thumbnail={layerThumbnail(face, showsAod, fonts, indices)} />
+            <span className="grid min-w-0 flex-1 leading-snug">
+              <span className="truncate font-medium">{name}</span>
+              <span className="text-[12px] text-muted-foreground">{layers.length} layers</span>
+            </span>
+          </button>
+          <LayerEye indices={indices} name={name} soloHintId={soloHintId} />
+        </div>
+        <CollapsibleContent>
+          <ol aria-label={name}>
+            {layers.toReversed().map((layer) => (
+              <LayerRow
+                key={layer.index}
+                face={face}
+                layer={layer}
+                soloHintId={soloHintId}
+                nested
+              />
+            ))}
+          </ol>
+        </CollapsibleContent>
+      </Collapsible>
     </li>
   );
 }
 
 /**
  * The shown style's layers, top first, each with a thumbnail of it alone and the eye that hides
- * it, or with an Alt-click or a long press shows it alone, in the preview.
+ * it, or with an Alt-click or a long press shows it alone, in the preview. A layer group folds its
+ * members under one row.
  */
 export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
   const face = useViewer((s) => s.loaded?.face);
@@ -135,12 +227,14 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
   const style = useShownStyle();
   const soloHintId = useId();
   if (!style || !face) return null;
-  const elements = aod ? project?.aod : project?.style;
+  const list = aod ? 'aod' : 'style';
+  const elements = project?.[list];
   const layers = layersOf(
     style,
     boxes,
     elements?.map((e) => e.id)
   );
+  const runs = runsOf(layers, (layer) => elements?.[layer.index]?.group);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PanelHeading aside={<span className="font-mono tabular-nums">{layers.length}</span>}>
@@ -150,9 +244,23 @@ export function LayersPanel({ boxes }: { readonly boxes: readonly (Area | null)[
         Alt-click or long-press to show only this layer, and again to show every layer.
       </p>
       <ol className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5" aria-label="Layers">
-        {layers.toReversed().map((layer) => (
-          <LayerRow key={layer.index} face={face} layer={layer} soloHintId={soloHintId} />
-        ))}
+        {runs
+          .toReversed()
+          .flatMap(({ group, items }) =>
+            group === undefined
+              ? items.map((layer) => (
+                  <LayerRow key={layer.index} face={face} layer={layer} soloHintId={soloHintId} />
+                ))
+              : [
+                  <LayerGroup
+                    key={`${list}:${group}`}
+                    face={face}
+                    name={group}
+                    layers={items}
+                    soloHintId={soloHintId}
+                  />,
+                ]
+          )}
       </ol>
     </div>
   );

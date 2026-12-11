@@ -2,7 +2,8 @@ import { errorMessage } from '@fit3/format';
 import { render, type RenderResult } from '@fit3/render';
 
 import { BODY } from '@/lib/device';
-import { movedFace } from '@/lib/edit';
+import { moved } from '@/lib/edit';
+import { boxAround } from '@/lib/layers';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';
@@ -68,9 +69,10 @@ export function App() {
   const viewport = useViewport({ content: BODY, insets: phone ? PHONE_INSETS : DESK_INSETS });
   useShortcuts(viewport);
 
+  const project = loaded?.project;
   const face =
-    loaded && elementDrag && selected !== undefined
-      ? movedFace(loaded.face, listShown(), selected, elementDrag)
+    loaded && project && elementDrag
+      ? moved({ project, face: loaded.face }, listShown(), selected, elementDrag).face
       : loaded?.face;
   const out = face ? renderSafely(face, renderOptions(preview, fonts, now, layerView)) : undefined;
   const result = typeof out === 'object' ? out : undefined;
@@ -92,7 +94,7 @@ export function App() {
                   face={result}
                   view={viewport.view}
                   outline={boxAt(hoverLayer)}
-                  selection={boxAt(selected)}
+                  selection={boxAround(selected.map(boxAt))}
                 />
               ) : null
             }

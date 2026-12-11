@@ -89,6 +89,15 @@ describe('face.json schema', () => {
       (p) => p.style.push({ ...p.style[0]!, id: 'late' }),
       '$.style[23].reuse',
     ],
+    ['an empty group name', (p) => Object.assign(p.style[1]!, { group: '' }), '$.style[1].group'],
+    [
+      'a group split by another element',
+      (p) => {
+        Object.assign(p.style[1]!, { group: 'time' });
+        Object.assign(p.style[3]!, { group: 'time' });
+      },
+      '$.style[3].group',
+    ],
     ['an AOD element that does not reuse', (p) => delete p.aod[0]!.reuse, '$.aod[0].reuse'],
     ['a bad colour', (p) => Object.assign(p.style[5]!, { color: 'green' }), '$.style[5].color'],
     [
@@ -199,6 +208,14 @@ describe('compile', () => {
     expect(() => compile(p, status.assets, status.skeleton)).toThrow(message);
   });
 
+  it('ignores layer groups: a grouped project compiles to the same bytes', () => {
+    const grouped = clone(status.project);
+    for (const element of grouped.style.slice(1, 5)) element.group = 'time';
+    expect(validateProject(grouped)).toEqual([]);
+    const plain = compile(status.project, status.assets, status.skeleton).bytes;
+    expect(same(compile(grouped, status.assets, status.skeleton).bytes, plain)).toBe(true);
+  });
+
   it('refuses a thumbnail when the skeleton has no preview.bin', () => {
     const face = parse(status.skeleton);
     face.entries = face.entries.filter((e) => e.kind !== 'preview');
@@ -257,6 +274,20 @@ describe('decompile → compile', () => {
     const r = roundTrip(new Uint8Array(readFileSync(stockPath(id))));
     expect(r.same).toBe(true);
     expect(validateProject(r.project)).toEqual([]);
+  });
+});
+
+const timeGroup = (elements: Project['style']) =>
+  elements.flatMap((e, i) => (e.group === 'time' ? [i] : []));
+
+describe.skipIf(!existsSync(stockPath(69)))('decompile', () => {
+  it('groups the hour and minute digits that sit together as time', () => {
+    const { project } = decompile(new Uint8Array(readFileSync(stockPath(69))), { skeleton: 69 });
+    expect(timeGroup(project.style)).toEqual([1, 2, 3, 4]);
+    expect(timeGroup(project.aod)).toEqual([0, 1, 2, 3]);
+    expect(
+      project.style.filter((e) => e.group === 'time').map((e) => 'source' in e && e.source)
+    ).toEqual(['HourTens', 'HourUnits', 'MinuteTens', 'MinuteUnits']);
   });
 });
 

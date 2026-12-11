@@ -5,7 +5,6 @@ import { styles } from '@fit3/format';
 
 import {
   moved,
-  movedFace,
   removed,
   sameProject,
   withPicture,
@@ -42,7 +41,7 @@ const boxOf = (revision: Revision, index: number) => render(revision.face).boxes
 describe.skipIf(!corpusFace(69))('moving an element', () => {
   test('moves it in the project and its widget in the face, so the render follows', async () => {
     const before = revisionOf(await phosphor());
-    const after = moved(before, 'style', HOUR_TENS, { dx: 3, dy: -2 });
+    const after = moved(before, 'style', [HOUR_TENS], { dx: 3, dy: -2 });
 
     expect(after.project.style[HOUR_TENS]).toMatchObject({ x: 3, y: 32 });
     expect(before.project.style[HOUR_TENS]).toMatchObject({ x: 0, y: 34 });
@@ -53,7 +52,20 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
       x2: (was?.x2 ?? 0) + 3,
       y2: (was?.y2 ?? 0) - 2,
     });
-    expect(movedFace(before.face, 'style', 999, { dx: 1, dy: 1 })).toBe(before.face);
+    expect(moved(before, 'style', [999], { dx: 1, dy: 1 })).toBe(before);
+  });
+
+  test('moves several elements as one revision', async () => {
+    const before = revisionOf(await phosphor());
+    const time = [1, 2, 3, 4];
+    const after = moved(before, 'style', time, { dx: 2, dy: 1 });
+    for (const index of time) {
+      const [was, now] = [boxOf(before, index), boxOf(after, index)];
+      expect(now?.x1).toBe((was?.x1 ?? 0) + 2);
+      expect(now?.y1).toBe((was?.y1 ?? 0) + 1);
+    }
+    expect(after.project.style[5]).toBe(before.project.style[5]);
+    expect(moved(before, 'style', [], { dx: 2, dy: 1 })).toBe(before);
   });
 
   test('can be undone and redone, and a recompile of an older edit does not replace it', async () => {
@@ -63,7 +75,7 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     const step = () => {
       const { loaded } = store.getState();
       if (!loaded) throw new Error('nothing loaded');
-      store.getState().edit((revision) => moved(revision, 'style', HOUR_TENS, { dx: 1, dy: 0 }));
+      store.getState().edit((revision) => moved(revision, 'style', [HOUR_TENS], { dx: 1, dy: 0 }));
     };
     const x = () => store.getState().loaded?.project?.style[HOUR_TENS];
 
@@ -93,11 +105,11 @@ describe.skipIf(!corpusFace(69))('moving an element', () => {
     const store = createViewerStore();
     const first = await phosphor();
     store.getState().show(store.getState().begin(), first);
-    store.getState().edit((revision) => moved(revision, 'style', HOUR_TENS, { dx: 1, dy: 0 }));
+    store.getState().edit((revision) => moved(revision, 'style', [HOUR_TENS], { dx: 1, dy: 0 }));
     store.getState().saveFailed(store.getState().request, ['saving: denied']);
 
     expect(store.getState().problems).toEqual(['saving: denied']);
-    const elsewhere = moved(revisionOf(first), 'style', HOUR_TENS, { dx: 0, dy: 5 });
+    const elsewhere = moved(revisionOf(first), 'style', [HOUR_TENS], { dx: 0, dy: 5 });
     store.getState().reload(store.getState().request, { ...first, ...elsewhere });
     expect(store.getState().loaded?.project?.style[HOUR_TENS]).toMatchObject({ x: 0, y: 39 });
   });
@@ -108,12 +120,13 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
 
   test('removes a style element from the project and its widget from the face', async () => {
     const before = revisionOf(await phosphor());
-    const after = removed(before, BATTERY);
+    const after = removed(before, [BATTERY]);
 
     expect(after.project.style.map((e) => e.id)).not.toContain('battery');
     expect(after.project.style).toHaveLength(before.project.style.length - 1);
     expect(styles(after.face)[0]?.widgets).toHaveLength(before.project.style.length - 1);
-    expect(removed(before, 999)).toBe(before);
+    expect(removed(before, [999])).toBe(before);
+    expect(removed(before, [1, 2]).project.style.map((e) => e.id)).not.toContain('hour_units');
   });
 
   test('sets the data source and the pictures in the project only', async () => {

@@ -3,6 +3,7 @@ import { picturesOf, sourceId, type Element } from '@fit3/project';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
+import { groupOf, soleIndex } from '@/lib/groups';
 
 import {
   addPicture,
@@ -188,7 +189,7 @@ function PicturesField({ pictures }: { readonly pictures: readonly string[] }) {
   );
 }
 
-function ElementFields({ element, index }: { readonly element: Element; readonly index: number }) {
+function ElementFields({ element }: { readonly element: Element }) {
   const canRemove = useViewer(canAddOrRemoveIn);
   const pictures = picturesOf(element);
   if (!isPlaced(element))
@@ -199,13 +200,13 @@ function ElementFields({ element, index }: { readonly element: Element; readonly
     <div className="grid gap-2 px-3 pb-3">
       <div className="flex gap-3">
         <CoordinateField
-          key={`${index} x ${element.x}`}
+          key={`${element.id} x ${element.x}`}
           label="X"
           value={element.x}
           onCommit={(x) => moveSelected({ dx: x - element.x, dy: 0 })}
         />
         <CoordinateField
-          key={`${index} y ${element.y}`}
+          key={`${element.id} y ${element.y}`}
           label="Y"
           value={element.y}
           onCommit={(y) => moveSelected({ dx: 0, dy: y - element.y })}
@@ -227,26 +228,47 @@ function ElementFields({ element, index }: { readonly element: Element; readonly
   );
 }
 
+/** What the inspector says of several selected layers: their group's name, and how many they are. */
+function SelectionSummary({ indices }: { readonly indices: readonly number[] }) {
+  const list = useViewer(listShownIn);
+  const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
+  const group = groupOf(elements, indices);
+  return (
+    <p className="px-3 pb-3 text-[12px] text-muted-foreground">
+      {group ?? 'Selection'} · {indices.length} layers, moved together.
+    </p>
+  );
+}
+
+function SelectionBody({
+  element,
+  selected,
+}: {
+  readonly element: Element | undefined;
+  readonly selected: readonly number[];
+}) {
+  if (element) return <ElementFields element={element} />;
+  if (selected.length > 1) return <SelectionSummary indices={selected} />;
+  return <p className="px-3 pb-3 text-[12px] text-muted-foreground">Select a layer to edit it.</p>;
+}
+
 /**
  * The selected element of a project: where it sits, what it draws from and its pictures, to change
- * them; and the buttons that add a picture, undo and redo.
+ * them; and the buttons that add a picture, undo and redo. Several selected layers are summed up.
  */
 export function Inspector() {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
   const list = useViewer(listShownIn);
   if (!project) return null;
-  const element = selected === undefined ? undefined : project[list][selected];
+  const index = soleIndex(selected);
+  const element = index === undefined ? undefined : project[list][index];
   return (
     <section aria-label="Element" className="flex flex-none flex-col border-t">
       <PanelHeading aside={<HeadingButtons />}>
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
-      {element && selected !== undefined ? (
-        <ElementFields element={element} index={selected} />
-      ) : (
-        <p className="px-3 pb-3 text-[12px] text-muted-foreground">Select a layer to edit it.</p>
-      )}
+      <SelectionBody element={element} selected={selected} />
     </section>
   );
 }

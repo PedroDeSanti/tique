@@ -102,6 +102,10 @@ describe('layer visibility', () => {
     store.getState().toggleHidden(2);
     store.getState().toggleHidden(4);
     store.getState().toggleHidden(4);
+    store.getState().setHidden([5, 6], true);
+    store.getState().setHidden([6], false);
+    expect([...store.getState().view.hiddenLayers]).toEqual([2, 5]);
+    store.getState().setHidden([5], false);
     expect([...store.getState().view.hiddenLayers]).toEqual([2]);
     expect([0, 1, 2].map((i) => isLayerShown(store.getState().view, i))).toEqual([
       true,
