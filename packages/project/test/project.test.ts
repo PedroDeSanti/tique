@@ -277,6 +277,20 @@ describe('decompile → compile', () => {
   });
 });
 
+const timeGroup = (elements: Project['style']) =>
+  elements.flatMap((e, i) => (e.group === 'time' ? [i] : []));
+
+describe.skipIf(!existsSync(stockPath(69)))('decompile', () => {
+  it('groups the hour and minute digits that sit together as time', () => {
+    const { project } = decompile(new Uint8Array(readFileSync(stockPath(69))), { skeleton: 69 });
+    expect(timeGroup(project.style)).toEqual([1, 2, 3, 4]);
+    expect(timeGroup(project.aod)).toEqual([0, 1, 2, 3]);
+    expect(
+      project.style.filter((e) => e.group === 'time').map((e) => 'source' in e && e.source)
+    ).toEqual(['HourTens', 'HourUnits', 'MinuteTens', 'MinuteUnits']);
+  });
+});
+
 const fullPanel = (p: Project, n: number) => {
   for (let i = 0; i < n; i++)
     p.style.splice(-1, 0, { kind: 'image', id: `big${i}`, x: 0, y: 0, image: 'bg.png' });

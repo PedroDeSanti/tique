@@ -176,4 +176,5 @@ Every widget becomes an element that reuses itself. Compiling the result onto th
 - `matte` cannot be recovered. The baked patches come back as plain `indexed8` images.
 - Hand, Arc, Comp, ImageArc, LineBar, Complication and inert widgets come back as `keep`, with no editable fields yet.
 - Unread record bytes (Sprite alignment junk, Pair `+0x29/+0x2B/+0x2E`, Rule's jump flag, Animation mode/repeat) live in the skeleton, not in face.json.
+- Hour and minute digits that sit next to each other come back in the group `time`, in style0 and the AOD separately.
 - `digit` and `sprite` are the same widget. The decompiler picks `digit` for up to 10 frames on a Tens/Units/Hundreds/Thousands source.
