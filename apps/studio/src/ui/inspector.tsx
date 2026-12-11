@@ -3,6 +3,7 @@ import { picturesOf, sourceId, type Element } from '@fit3/project';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
+import { groupOf } from '@/lib/groups';
 
 import {
   addPicture,
@@ -227,26 +228,43 @@ function ElementFields({ element, index }: { readonly element: Element; readonly
   );
 }
 
+/** What the inspector says of several selected layers: their group's name, and how many they are. */
+function SelectionSummary({ indices }: { readonly indices: readonly number[] }) {
+  const list = useViewer(listShownIn);
+  const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
+  const group = groupOf(elements, indices);
+  return (
+    <p className="px-3 pb-3 text-[12px] text-muted-foreground">
+      {group ?? 'Selection'} · {indices.length} layers, moved together.
+    </p>
+  );
+}
+
 /**
  * The selected element of a project: where it sits, what it draws from and its pictures, to change
- * them; and the buttons that add a picture, undo and redo.
+ * them; and the buttons that add a picture, undo and redo. Several selected layers are summed up.
  */
 export function Inspector() {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
   const list = useViewer(listShownIn);
   if (!project) return null;
-  const element = selected === undefined ? undefined : project[list][selected];
+  const [index] = selected;
+  const element = index !== undefined && selected.length === 1 ? project[list][index] : undefined;
+  const body =
+    element && index !== undefined ? (
+      <ElementFields element={element} index={index} />
+    ) : selected.length > 1 ? (
+      <SelectionSummary indices={selected} />
+    ) : (
+      <p className="px-3 pb-3 text-[12px] text-muted-foreground">Select a layer to edit it.</p>
+    );
   return (
     <section aria-label="Element" className="flex flex-none flex-col border-t">
       <PanelHeading aside={<HeadingButtons />}>
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
-      {element && selected !== undefined ? (
-        <ElementFields element={element} index={selected} />
-      ) : (
-        <p className="px-3 pb-3 text-[12px] text-muted-foreground">Select a layer to edit it.</p>
-      )}
+      {body}
     </section>
   );
 }

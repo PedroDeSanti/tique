@@ -82,3 +82,19 @@ export function layerAt(
   const index = boxes.findLastIndex((box, i) => box !== null && shown(i) && contains(box, point));
   return index < 0 ? undefined : index;
 }
+
+/** The smallest box holding every one of `boxes`, or `null` when none is drawn. */
+export function boxAround(boxes: readonly (Area | null)[]): Area | null {
+  return boxes.reduce<Area | null>(
+    (around, box) =>
+      box && around
+        ? {
+            x1: Math.min(around.x1, box.x1),
+            y1: Math.min(around.y1, box.y1),
+            x2: Math.max(around.x2, box.x2),
+            y2: Math.max(around.y2, box.y2),
+          }
+        : (box ?? around),
+    null
+  );
+}

@@ -65,28 +65,44 @@ function rewidgeted(
   return { ...face, entries: face.entries.map((entry) => (entry === style ? restyled : entry)) };
 }
 
-/** `face` with the widget at `index` of `list`'s style moved by `offset`. */
-export function movedFace(face: Face, list: ElementList, index: number, offset: Offset): Face {
-  const widget = styleOf(face, list)?.widgets[index];
-  if (!widget) return face;
-  return rewidgeted(face, list, (widgets) => widgets.with(index, movedWidget(widget, offset)));
+/** `face` with the widgets at `indices` of `list`'s style moved by `offset`. */
+export function movedFace(
+  face: Face,
+  list: ElementList,
+  indices: readonly number[],
+  offset: Offset
+): Face {
+  const widgets = styleOf(face, list)?.widgets ?? [];
+  if (!indices.some((index) => index in widgets)) return face;
+  return rewidgeted(face, list, (all) =>
+    all.map((widget, index) => (indices.includes(index) ? movedWidget(widget, offset) : widget))
+  );
 }
 
-/** `revision` with the element at `index` of `list` moved by `offset`, in the project and face. */
+/**
+ * `revision` with the elements at `indices` of `list` moved by `offset`, in the project and face,
+ * as one revision.
+ */
 export function moved(
   revision: Revision,
   list: ElementList,
-  index: number,
+  indices: readonly number[],
   offset: Offset
 ): Revision {
-  const element = revision.project[list][index];
-  if (!element || !isPlaced(element)) return revision;
+  const elements = revision.project[list];
+  const movable = indices.filter((index) => {
+    const element = elements[index];
+    return element !== undefined && isPlaced(element);
+  });
+  if (movable.length === 0) return revision;
   return {
     project: {
       ...revision.project,
-      [list]: revision.project[list].with(index, movedElement(element, offset)),
+      [list]: elements.map((element, index) =>
+        movable.includes(index) ? movedElement(element, offset) : element
+      ),
     },
-    face: movedFace(revision.face, list, index, offset),
+    face: movedFace(revision.face, list, movable, offset),
   };
 }
 
@@ -94,12 +110,14 @@ export function moved(
 export const sameProject = (a: Project | undefined, b: Project | undefined) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** `revision` without the style element at `index`; the AOD keeps every skeleton widget. */
-export function removed(revision: Revision, index: number): Revision {
-  if (!revision.project.style[index]) return revision;
+/** `revision` without the style elements at `indices`; the AOD keeps every skeleton widget. */
+export function removed(revision: Revision, indices: readonly number[]): Revision {
+  const { style } = revision.project;
+  if (!indices.some((index) => index in style)) return revision;
+  const kept = (_: unknown, index: number) => !indices.includes(index);
   return {
-    project: { ...revision.project, style: revision.project.style.toSpliced(index, 1) },
-    face: rewidgeted(revision.face, 'style', (widgets) => widgets.toSpliced(index, 1)),
+    project: { ...revision.project, style: style.filter(kept) },
+    face: rewidgeted(revision.face, 'style', (widgets) => widgets.filter(kept)),
   };
 }
 

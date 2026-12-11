@@ -65,9 +65,9 @@ export interface View {
   readonly hiddenLayers: ReadonlySet<number>;
   /** The one layer the preview shows, when one is soloed. */
   readonly soloLayer: number | undefined;
-  /** The layer being edited, by index in the shown style. */
-  readonly selected: number | undefined;
-  /** How far the selected layer is being dragged, before the drop makes it an edit. */
+  /** The layers being edited, by index in the shown style; empty when none is. */
+  readonly selected: readonly number[];
+  /** How far the selected layers are being dragged, before the drop makes it an edit. */
   readonly drag: Offset | undefined;
 }
 
@@ -107,8 +107,8 @@ export interface ViewerState {
   /** Move the animations by `deltaMs` and pause them. */
   readonly step: (deltaMs: number) => void;
   readonly setFonts: (fonts: FontPack) => void;
-  /** Select the layer at `index` of the shown style, or none. */
-  readonly select: (index: number | undefined) => void;
+  /** Select the layers at `indices` of the shown style; none when it is empty. */
+  readonly select: (indices: readonly number[]) => void;
   /**
    * Show what `change` makes of the project on screen as its new state; the one it replaces can be
    * undone. A change that gives back the same revision is no edit.
@@ -124,7 +124,7 @@ export interface ViewerState {
 
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
 
-const NOTHING_SELECTED = { selected: undefined, drag: undefined } as const;
+const NOTHING_SELECTED: Pick<View, 'selected' | 'drag'> = { selected: [], drag: undefined };
 
 const NO_HISTORY: History = { past: [], future: [] };
 

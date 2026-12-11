@@ -17,7 +17,7 @@ import { playingAnimations } from '@/lib/layers';
 import { reloadFolder } from '@/lib/open';
 import { shownStyle } from '@/lib/viewer-store';
 
-import { canMove, moveSelected, removeSelected } from './editing';
+import { canMove, groupSelected, moveSelected, removeSelected, ungroupSelected } from './editing';
 import { openDropped } from './open-files';
 import type { ViewportControls } from './use-viewport';
 import { stepFrames, viewer, useViewer } from './viewer';
@@ -163,21 +163,25 @@ const ARROW_OFFSETS: Readonly<Record<string, Offset>> = {
   arrowdown: { dx: 0, dy: 1 },
 };
 
-/** The move an arrow key makes to the selected element, when one can move. */
+/** The move an arrow key makes to the selected elements, when one can move. */
 function nudgeFor(key: string, shift: boolean): Offset | undefined {
   const { selected } = viewer.getState().view;
   const offset = ARROW_OFFSETS[key];
-  if (!offset || selected === undefined || !canMove(selected)) return undefined;
+  if (!offset || !selected.some(canMove)) return undefined;
   const step = shift ? BIG_NUDGE : 1;
   return { dx: offset.dx * step, dy: offset.dy * step };
 }
 
-/** Ctrl or Cmd with Z undoes, and with Shift-Z or Y redoes. */
-function historyAction(event: KeyboardEvent): (() => void) | undefined {
+/**
+ * Ctrl or Cmd with Z undoes, and with Shift-Z or Y redoes; with G it groups the selected layers, and
+ * with Shift-G ungroups them.
+ */
+function commandAction(event: KeyboardEvent): (() => void) | undefined {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || isTyping(event)) return undefined;
   const key = event.key.toLowerCase();
   const s = viewer.getState();
   if (key === 'z') return event.shiftKey ? s.redo : s.undo;
+  if (key === 'g') return event.shiftKey ? ungroupSelected : groupSelected;
   return key === 'y' ? s.redo : undefined;
 }
 
@@ -190,7 +194,7 @@ function keyAction(key: string, shift: boolean, viewport: ViewportControls): (()
     ' ': () => undefined,
     arrowright: () => stepFrames(1),
     arrowleft: () => stepFrames(-1),
-    escape: () => s.select(undefined),
+    escape: () => s.select([]),
     delete: removeSelected,
     backspace: removeSelected,
     a: () => s.setPreview({ aod: !s.preview.aod }),
@@ -235,9 +239,10 @@ export function useNoPageZoom(): void {
 }
 
 /**
- * Space plays (unless it was held to drag the view), arrows move the selected element (ten pixels
+ * Space plays (unless it was held to drag the view), arrows move the selected elements (ten pixels
  * with Shift) or else step the animation, Esc drops the selection and Delete or Backspace removes
- * the element, Ctrl or Cmd with Z undoes and with Shift-Z or Y redoes, the zoom menu's keys zoom,
+ * the selected elements, Ctrl or Cmd with Z undoes, with Shift-Z or Y redoes, with G groups the
+ * selection and with Shift-G ungroups it, the zoom menu's keys zoom,
  * and A, M, G and O toggle the AOD, mask, grid and active area.
  */
 export function useShortcuts(viewport: ViewportControls): void {
@@ -245,10 +250,10 @@ export function useShortcuts(viewport: ViewportControls): void {
     const ignored = (event: KeyboardEvent) =>
       event.metaKey || event.ctrlKey || event.altKey || isTyping(event);
     const onKeyDown = (event: KeyboardEvent) => {
-      const history = historyAction(event);
-      if (history) {
+      const command = commandAction(event);
+      if (command) {
         event.preventDefault();
-        history();
+        command();
         return;
       }
       if (ignored(event)) return;

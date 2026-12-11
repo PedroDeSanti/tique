@@ -3,6 +3,7 @@ import { render, type RenderResult } from '@fit3/render';
 
 import { BODY } from '@/lib/device';
 import { movedFace } from '@/lib/edit';
+import { boxAround } from '@/lib/layers';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';
@@ -69,7 +70,7 @@ export function App() {
   useShortcuts(viewport);
 
   const face =
-    loaded && elementDrag && selected !== undefined
+    loaded && elementDrag
       ? movedFace(loaded.face, listShown(), selected, elementDrag)
       : loaded?.face;
   const out = face ? renderSafely(face, renderOptions(preview, fonts, now, layerView)) : undefined;
@@ -92,7 +93,7 @@ export function App() {
                   face={result}
                   view={viewport.view}
                   outline={boxAt(hoverLayer)}
-                  selection={boxAt(selected)}
+                  selection={boxAround(selected.map(boxAt))}
                 />
               ) : null
             }
