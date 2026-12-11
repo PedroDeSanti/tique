@@ -5,6 +5,7 @@ import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react
 import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 import { groupOf, soleIndex } from '@/lib/groups';
 
+import { BackgroundFill } from './background-fill';
 import {
   addPicture,
   canAddOrRemoveIn,
@@ -214,6 +215,7 @@ function ElementFields({ element }: { readonly element: Element }) {
       </div>
       {hasSource(element) ? <SourceField element={element} /> : null}
       {pictures.length > 0 ? <PicturesField pictures={pictures} /> : null}
+      <BackgroundFill />
       {canRemove ? (
         <IslandButton
           variant="outline"
