@@ -1,9 +1,10 @@
 import { errorMessage } from '@fit3/format';
-import { render, type RenderResult } from '@fit3/render';
+import { render, type RenderOptions, type RenderResult } from '@fit3/render';
 
 import { BODY } from '@/lib/device';
 import { moved } from '@/lib/edit';
 import { boxAround } from '@/lib/layers';
+import { transformedPixels, type Resize } from '@/lib/resize';
 import { previewClock, renderOptions } from '@/lib/viewer-store';
 
 import { DeskChrome } from './desk-chrome';
@@ -43,6 +44,18 @@ function renderSafely(...args: Parameters<typeof render>): RenderResult | string
   }
 }
 
+/** `options` with the layers at `indices` left out of the picture. */
+const withoutLayers = (options: RenderOptions, indices: readonly number[]): RenderOptions => ({
+  ...options,
+  visible: (index) => !indices.includes(index) && (options.visible?.(index) ?? true),
+});
+
+/** `shown` with the selection stretched as `transform` says; its boxes stay the drawn ones. */
+const transformPreview = (shown: RenderResult, without: RenderResult, transform: Resize) => ({
+  ...shown,
+  rgba: transformedPixels(shown.rgba, without.rgba, transform),
+});
+
 /**
  * The viewer: the watch on a stage that zooms and pans, with floating panels around it on a desktop
  * and bottom sheets on a phone.
@@ -56,6 +69,7 @@ export function App() {
   const soloLayer = useViewer((s) => s.view.soloLayer);
   const selected = useViewer((s) => s.view.selected);
   const elementDrag = useViewer((s) => s.view.drag);
+  const transform = useViewer((s) => s.view.transform);
   const layerView = { hiddenLayers, soloLayer };
   const now = useNow(preview.live);
   const dragging = useDropOpen();
@@ -74,8 +88,15 @@ export function App() {
     loaded && project && elementDrag
       ? moved({ project, face: loaded.face }, listShown(), selected, elementDrag).face
       : loaded?.face;
-  const out = face ? renderSafely(face, renderOptions(preview, fonts, now, layerView)) : undefined;
-  const result = typeof out === 'object' ? out : undefined;
+  const options = renderOptions(preview, fonts, now, layerView);
+  const out = face ? renderSafely(face, options) : undefined;
+  const shown = typeof out === 'object' ? out : undefined;
+  const without =
+    face && transform ? renderSafely(face, withoutLayers(options, selected)) : undefined;
+  const result =
+    shown && transform && typeof without === 'object'
+      ? transformPreview(shown, without, transform)
+      : shown;
   const boxAt = (index: number | undefined) =>
     index === undefined ? null : (result?.boxes[index] ?? null);
 
@@ -94,12 +115,12 @@ export function App() {
                   face={result}
                   view={viewport.view}
                   outline={boxAt(hoverLayer)}
-                  selection={boxAround(selected.map(boxAt))}
+                  selection={transform?.to ?? boxAround(selected.map(boxAt))}
                 />
               ) : null
             }
           >
-            <WatchCanvas boxes={result.boxes} />
+            <WatchCanvas boxes={result.boxes} scale={viewport.view?.scale ?? 1} />
           </ViewportStage>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4">

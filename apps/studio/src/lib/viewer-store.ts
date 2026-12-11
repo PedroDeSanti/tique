@@ -12,6 +12,8 @@ import type { FontPack, RenderOptions } from '@fit3/render';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { sameProject, type Offset, type Revision } from './edit.ts';
+import type { Resampling } from './resample.ts';
+import type { Resize } from './resize.ts';
 
 export type FaceSource =
   | {
@@ -77,6 +79,10 @@ export interface View {
   readonly selected: readonly number[];
   /** How far the selected layers are being dragged, before the drop makes it an edit. */
   readonly drag: Offset | undefined;
+  /** The box the selected layers are being transformed to, before it is committed as an edit. */
+  readonly transform: Resize | undefined;
+  /** How resized pictures are resampled; by default sharp for what looks like pixel art. */
+  readonly resampling: Resampling | undefined;
 }
 
 /** The revisions before and after the one on screen, for undo and redo. */
@@ -134,7 +140,11 @@ export interface ViewerState {
 
 const ALL_LAYERS_SHOWN = { hiddenLayers: new Set<number>(), soloLayer: undefined } as const;
 
-const NOTHING_SELECTED: Pick<View, 'selected' | 'drag'> = { selected: [], drag: undefined };
+const NOTHING_SELECTED: Pick<View, 'selected' | 'drag' | 'transform'> = {
+  selected: [],
+  drag: undefined,
+  transform: undefined,
+};
 
 const NO_HISTORY: History = { past: [], future: [] };
 
@@ -192,6 +202,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       activeArea: false,
       pixel: undefined,
       hoverLayer: undefined,
+      resampling: undefined,
       ...ALL_LAYERS_SHOWN,
       ...NOTHING_SELECTED,
     },
@@ -266,7 +277,7 @@ export function createViewerStore(): StoreApi<ViewerState> {
       set({ preview: { ...preview, playing: false, elapsedMs } });
     },
     setFonts: (fonts) => set({ fonts }),
-    select: (selected) => get().setView({ selected, drag: undefined }),
+    select: (selected) => get().setView({ selected, drag: undefined, transform: undefined }),
     edit: (change) => {
       const { loaded, history, view } = get();
       const current = revisionOf(loaded);

@@ -52,6 +52,10 @@ const pointOf = (event: PointerEvent | WheelEvent, stage: DOMRect): Point => ({
   y: event.clientY - stage.top,
 });
 
+/** Whether `event` starts on a control on the stage, such as a resize handle, that a drag works. */
+const startsOnControl = (event: PointerEvent) =>
+  event.target instanceof Element && event.target.closest('[data-no-pan]') !== null;
+
 /** Whether `event` is typed into a field, where Space types a space. */
 const isTyping = (event: KeyboardEvent) =>
   event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]');
@@ -59,7 +63,7 @@ const isTyping = (event: KeyboardEvent) =>
 /**
  * Free zoom and pan of fixed-size content on a measured stage: Ctrl or Cmd with the wheel and
  * trackpad pinches zoom at the pointer, the wheel pans, and so do Space-drag, middle- and
- * right-drag and one finger; two fingers pinch. The stage offers no context menu. Until the user moves it, the view follows the fit.
+ * right-drag and one finger, except from a control such as a resize handle; two fingers pinch. The stage offers no context menu. Until the user moves it, the view follows the fit.
  */
 export function useViewport({ content, insets }: ViewportOptions): ViewportControls {
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -126,10 +130,11 @@ export function useViewport({ content, insets }: ViewportOptions): ViewportContr
       pinch = from && start ? { start, from } : undefined;
     };
     const pans = (event: PointerEvent) =>
-      event.pointerType === 'touch' ||
-      event.button === MIDDLE_BUTTON ||
-      event.button === SECONDARY_BUTTON ||
-      (event.button === PRIMARY_BUTTON && spaceHeld.current);
+      !startsOnControl(event) &&
+      (event.pointerType === 'touch' ||
+        event.button === MIDDLE_BUTTON ||
+        event.button === SECONDARY_BUTTON ||
+        (event.button === PRIMARY_BUTTON && spaceHeld.current));
     const onDown = (event: PointerEvent) => {
       if (!pans(event)) return;
       event.preventDefault();
