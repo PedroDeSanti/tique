@@ -2,20 +2,23 @@
 // - stock/previews/<id>.png: each face's store thumbnail (preview.bin, style 0)
 // - stock/time.json: the faces whose time is four digit Sprites, with their styles that draw it
 //   differently, as [{ id, name, styles: [{ style, colour }] }]
-// - stock/time/<id>-<style>.png: that time at 10:08, cropped to the digits, on black; dark digits,
-//   which black would hide, on the face's own background
+// - stock/time/<id>-<style>.png: that time at 10:08, cropped to the digits and their colon, on
+//   black; dark digits, which black would hide, on the face's own background
 // Pictures an earlier run wrote for faces or looks no longer offered are deleted.
 // Usage: bun scripts/stock-thumbnails.ts [archive dir]   (default ../fit3-archive; needs corpus/stock)
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
+  DataSource,
   decodeRaster,
+  isTimeSeparator,
   parse,
   preview,
   styles,
   TIME_DIGIT_SOURCES,
   WidgetType,
+  type PanelBox,
   type RgbaImage,
   type StyleEntry,
 } from '../packages/format/src/index.ts';
@@ -52,6 +55,36 @@ function timeDigits(style: StyleEntry): number[] | undefined {
     )
   );
   return found.every((indices) => indices.length === 1) ? found.flat() : undefined;
+}
+
+const panelBox = ({ x1, y1, x2, y2 }: Area): PanelBox => ({
+  x: x1,
+  y: y1,
+  width: x2 - x1 + 1,
+  height: y2 - y1 + 1,
+});
+
+/** The indices of `style`'s still pictures between the hour and the minutes: the time's colon. */
+function timeSeparators(style: StyleEntry, frame: RenderResult): number[] {
+  const boxOf = (source: number) => {
+    const index = style.widgets.findIndex(
+      (w) => w.type === WidgetType.Sprite && w.source === source
+    );
+    const area = frame.boxes[index];
+    return area ? panelBox(area) : undefined;
+  };
+  const hourUnits = boxOf(DataSource.HourUnits);
+  const minuteTens = boxOf(DataSource.MinuteTens);
+  if (!hourUnits || !minuteTens) return [];
+  return style.widgets.flatMap((w, i) => {
+    const area = frame.boxes[i];
+    const between =
+      w.type === WidgetType.Static &&
+      w.source === 0 &&
+      area &&
+      isTimeSeparator(panelBox(area), hourUnits, minuteTens);
+    return between ? [i] : [];
+  });
 }
 
 function cropped(width: number, rgba: Uint8ClampedArray, area: Area): RgbaImage {
@@ -116,15 +149,15 @@ for (const { id: padded, name } of catalogue) {
   for (const [index, style] of styles(face).entries()) {
     const digits = timeDigits(style);
     if (!digits) continue;
-    const shown = new Set(digits);
-    const digitsOnly = render(face, { style: index, visible: (i) => shown.has(i) });
-    const area = digitsArea(digitsOnly, digits);
+    const whole = render(face, { style: index });
+    const time = [...digits, ...timeSeparators(style, whole)];
+    const shown = new Set(time);
+    const timeOnly = render(face, { style: index, visible: (i) => shown.has(i) });
+    const area = digitsArea(timeOnly, time);
     if (!area) continue;
-    const alone = cropped(digitsOnly.width, digitsOnly.rgba, area);
+    const alone = cropped(timeOnly.width, timeOnly.rgba, area);
     const colour = litColour(alone);
-    const picture = colour
-      ? alone
-      : cropped(digitsOnly.width, render(face, { style: index }).rgba, area);
+    const picture = colour ? alone : cropped(whole.width, whole.rgba, area);
     const hash = createHash('sha256').update(picture.data).digest('hex');
     if (seen.has(hash)) continue;
     seen.add(hash);

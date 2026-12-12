@@ -14,6 +14,7 @@ import {
   type AnimationWidget,
   type ArcWidget,
   type CompWidget,
+  type HandWidget,
   type Face,
   type ImageArcWidget,
   type PairWidget,
@@ -29,12 +30,14 @@ import {
   CF_TRUE_COLOR,
   CF_TRUE_COLOR_ALPHA,
   drawImg,
+  turnedImageArea,
+  type ImgDsc,
   type LvImage,
 } from './img.ts';
 import { drawLine, lineBox } from './line.ts';
 import { radiusMask } from './mask-radius.ts';
 import { drawRect } from './rect.ts';
-import { drawLabel, type LvFont } from './text.ts';
+import { drawLabel, drawTurnedLabel, type LvFont } from './text.ts';
 
 export type { Area } from './core.ts';
 export { mix } from './core.ts';
@@ -84,6 +87,11 @@ export interface RenderOptions {
   animFrame?: number;
   /** Playback time: each Animation widget steps by its own `periodMs`. Overrides `animFrame`. */
   elapsedMs?: number;
+  /**
+   * Whether AM/PM shows. A watch on the 24-hour clock hides every AM/PM widget (the default, as on
+   * the band); the emulator, whose settings store is all zeros, draws them.
+   */
+  amPm?: boolean;
   /** ROM fonts (see tools/emu/extract_fonts.py). Without it text uses a block-letter stand-in. */
   fonts?: FontPack;
   /** Locale table to take dictionary strings from ("en" → font_en.bin). Default "en", else the first table. */
@@ -136,6 +144,46 @@ const digits = (n: number, fmt: number) => (fmt >= 2 ? String(n).padStart(fmt, '
 /** Types 8, 10, 11, 12, 14, 15: the firmware builds nothing for them either. */
 const inert = () => null;
 
+/** A Comp's rotation as lv_img_set_angle keeps it: read as int16, then brought into 0..3599 tenths of a degree. */
+function turnAngle(rotation: number): number {
+  const angle = ((rotation << 16) >> 16) % 3600;
+  return angle < 0 ? angle + 3600 : angle;
+}
+
+const [LEFT_TEXT, CENTRE_TEXT, RIGHT_TEXT] = [1, 2, 3];
+
+/**
+ * The text align a turned Comp draws its canvas text with, by alignCode (0x2c107cfa): the lv_align_t codes 1–21 pick
+ * left, centre or right by the side they name; 0xFFFF is left; anything else is centred.
+ */
+const TURNED_TEXT_ALIGN = [
+  CENTRE_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  RIGHT_TEXT,
+  CENTRE_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  LEFT_TEXT,
+  LEFT_TEXT,
+  RIGHT_TEXT,
+  RIGHT_TEXT,
+  RIGHT_TEXT,
+];
+
+const turnedTextAlign = (alignCode: number) =>
+  alignCode === NONE ? LEFT_TEXT : (TURNED_TEXT_ALIGN[alignCode] ?? CENTRE_TEXT);
+
 const images = new WeakMap<Raster, LvImage>();
 
 /** Size of an Indexed8 palette: 256 entries of 4 bytes, ahead of the pixel indices. */
@@ -185,6 +233,17 @@ interface Clock {
   weekday: number;
 }
 
+const CLOCK_HANDS = new Set([Source.Hour, Source.Minute, Source.Second]);
+
+/**
+ * The degrees a Hand sweeps over its source's range. A clock hand always goes a whole turn, clockwise
+ * when its end angle is past its start and back otherwise, so one whose two angles match still moves.
+ */
+function handSweep({ source, startAngle, endAngle }: HandWidget): number {
+  if (!CLOCK_HANDS.has(source)) return endAngle - startAngle;
+  return endAngle > startAngle ? 360 : -360;
+}
+
 /** Days since Sunday, the weekday a Hand widget turns with. */
 const daysSinceSunday = (date: Clock) => (date.weekday + 1) % 7;
 
@@ -203,6 +262,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   const values = { ...DEFAULT_VALUES, ...opts.values };
   const goals = { steps: 0, kcal: 0, activeTime: 0, floors: 0, water: 0, ...opts.goals };
   const now = clock(opts.time ?? '10:08:00', opts.date ?? '2023-12-28');
+  const showsAmPm = opts.amPm === true;
   const approximate: string[] = [];
   const ctx = newCtx(PANEL_WIDTH, PANEL_HEIGHT);
   const tables = face.entries.flatMap((e) => (e.kind === 'localeTable' ? [e] : []));
@@ -281,11 +341,16 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     if (code === 2) return [anchor.x1 + div(anchorWidth, 2) - div(width, 2) + x, anchor.y1 + y];
     return [x, y];
   };
-  const image = (raster: Raster | undefined, x: number, y: number, dsc = {}): Area | null => {
+  const image = (
+    raster: Raster | undefined,
+    x: number,
+    y: number,
+    dsc: Partial<ImgDsc> = {}
+  ): Area | null => {
     if (!raster) return null;
     const coords = box(x, y, raster.width, raster.height);
     drawImg(ctx, lvImage(raster), coords, dsc);
-    return coords;
+    return dsc.angle ? turnedImageArea(coords, dsc) : coords;
   };
   /** Arc and ImageArc: the background span [bgStart, bgEnd] rotated by `rot`, filled up to the source's progress. */
   const arc = (
@@ -319,26 +384,36 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     const binding = bindings.find((e) => e.path.endsWith(`font_${n}.bin`));
     const size = binding?.pixelSize ?? 24;
     if (binding && opts.fonts) {
+      const font = `font_${n} (selector ${binding.selector}, ${size} px)`;
       const index = opts.fonts.map[`${binding.selector}/${size}`];
-      if (index !== undefined && index >= 0) return packFont(opts.fonts, index);
-      approximate.push(
-        `${what}: font_${n} (selector ${binding.selector}, ${size} px) is not in the font pack`
-      );
+      if (index !== undefined && index >= 0) {
+        if (opts.fonts.fonts[index]?.reconstructed)
+          approximate.push(`${what}: ${font} is rebuilt from Roboto, not read from the watch`);
+        return packFont(opts.fonts, index);
+      }
+      approximate.push(`${what}: ${font} is not in the font pack`);
     } else approximate.push(`${what}: no font pack`);
     return approxFont(size);
   };
 
-  const label = (wd: PairWidget | CompWidget, i: number, text: string): Area => {
+  const label = (wd: PairWidget | CompWidget, i: number, text: string): Area | null => {
+    const font = fontFor(wd.font, `widget ${i}`);
+    const color = to565(wd.color);
     const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
     const area = box(x, y, wd.width, wd.height);
-    const align = wd.alignCode === 1 ? 1 : wd.alignCode === 3 ? 3 : 2;
+    if (wd.type === WidgetType.Comp && wd.rotation) {
+      const align = turnedTextAlign(wd.alignCode);
+      const dsc = { font, color, letterSpace: wd.letterSpacing, align };
+      return drawTurnedLabel(ctx, dsc, area, text, turnAngle(wd.rotation));
+    }
+    const align =
+      wd.alignCode === LEFT_TEXT
+        ? LEFT_TEXT
+        : wd.alignCode === RIGHT_TEXT
+          ? RIGHT_TEXT
+          : CENTRE_TEXT;
     const letterSpace = wd.type === WidgetType.Comp ? wd.letterSpacing : 0;
-    drawLabel(
-      ctx,
-      { font: fontFor(wd.font, `widget ${i}`), color: to565(wd.color), letterSpace, align },
-      area,
-      text
-    );
+    drawLabel(ctx, { font, color, letterSpace, align }, area, text);
     return area;
   };
 
@@ -364,7 +439,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
                 : wd.source === Source.Month
                   ? [now.month, 12]
                   : [progress(wd.source), 100];
-      let angle = wd.startAngle * 10 + div((wd.endAngle - wd.startAngle) * 10 * num, den);
+      let angle = wd.startAngle * 10 + div(handSweep(wd) * 10 * num, den);
       angle = ((angle % 3600) + 3600) % 3600;
       return image(raster, x, y, { angle, pivotX: wd.pivotX, pivotY: wd.pivotY });
     },
@@ -387,12 +462,11 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       return label(wd, i, text);
     },
     [WidgetType.Comp]: (wd, i) => {
-      if (wd.rotation) approximate.push(`widget ${i}: rotated text is drawn unrotated`);
       const order = wd.order && wd.order !== NONE ? (items[wd.order] ?? '1234') : '1234';
       let text = '';
       for (const partNumber of order) {
         const part = wd.parts[Number(partNumber) - 1];
-        if (!part || part.base === NONE) continue;
+        if (!part || part.base === NONE || (!showsAmPm && part.source === Source.AmPm)) continue;
         let mid = '';
         if (part.source !== NONE) {
           if (part.numeric) {
@@ -480,6 +554,10 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     }
   };
   style.widgets.forEach((wd, i) => {
+    if (!showsAmPm && wd.source === Source.AmPm) {
+      boxes[i] = null;
+      return;
+    }
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DRAW[wd.type] takes wd; TS cannot correlate the unions
     const draw = DRAW[wd.type] as ((w: Widget, i: number) => Area | null) | undefined;
     if (draw)

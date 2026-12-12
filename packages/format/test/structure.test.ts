@@ -8,6 +8,7 @@ import {
   decodeRaster,
   encodeRaster,
   ImageFormat,
+  isTimeSeparator,
   keepStyles,
   pair,
   parse,
@@ -157,5 +158,25 @@ describe('data sources', () => {
     expect(dataSourceName(70)).toBe('ActivityGoal4');
     expect(dataSourceName(99)).toBe('source 99');
     for (const name of ['29', 'toString', 'Pulse']) expect(dataSourceId(name)).toBeUndefined();
+  });
+});
+
+describe('time separator', () => {
+  const hourUnits = { x: 60, y: 100, width: 40, height: 60 };
+  const minuteTens = { x: 140, y: 100, width: 40, height: 60 };
+
+  it('is a picture between the hour and the minutes, on their row', () => {
+    expect(isTimeSeparator({ x: 110, y: 110, width: 20, height: 40 }, hourUnits, minuteTens)).toBe(
+      true
+    );
+  });
+
+  it('is not a background, a picture on another row, nor one past the minutes', () => {
+    const notColons = [
+      { x: 0, y: 0, width: 256, height: 402 },
+      { x: 110, y: 200, width: 20, height: 40 },
+      { x: 190, y: 110, width: 20, height: 40 },
+    ];
+    for (const box of notColons) expect(isTimeSeparator(box, hourUnits, minuteTens)).toBe(false);
   });
 });

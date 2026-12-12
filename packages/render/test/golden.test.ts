@@ -15,9 +15,12 @@ import {
   PANEL_WIDTH,
   parse,
   styles,
+  WidgetType,
+  type CompWidget,
   type Face,
   type Widget,
 } from '../../format/src/index.ts';
+import type { Area } from '../src/core.ts';
 import { render, type FontPack, type RenderOptions } from '../src/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -83,8 +86,17 @@ function nullFontMask(
   widgets: Widget[]
 ): Uint8Array {
   const mask = new Uint8Array(frame.length);
+  const fill = ({ x1, y1, x2, y2 }: Area) => {
+    const [l, r] = [Math.max(0, x1), Math.min(PANEL_WIDTH, x2)];
+    for (let y = Math.max(0, y1); y < Math.min(PANEL_HEIGHT, y2); y++)
+      mask.fill(1, y * PANEL_WIDTH + l, y * PANEL_WIDTH + r);
+  };
   for (const w of widgets) {
     if (!('font' in w)) continue;
+    if (w.type === WidgetType.Comp && w.rotation) {
+      fill(turnedBox(w));
+      continue;
+    }
     w.color ^= 0xffffff;
     const alt = render(face, opts).rgb565;
     w.color ^= 0xffffff;
@@ -96,11 +108,41 @@ function nullFontMask(
       [x1, y1, x2, y2] = [Math.min(x1, x), Math.min(y1, y), Math.max(x2, x), Math.max(y2, y)];
     }
     if (x2 < 0) continue;
-    const [l, r] = [Math.max(0, x2 - w.width - 3), Math.min(PANEL_WIDTH, x1 + w.width + 4)];
-    for (let y = Math.max(0, y2 - w.height - 3); y < Math.min(PANEL_HEIGHT, y1 + w.height + 4); y++)
-      mask.fill(1, y * PANEL_WIDTH + l, y * PANEL_WIDTH + r);
+    fill({
+      x1: x2 - w.width - 3,
+      y1: y2 - w.height - 3,
+      x2: x1 + w.width + 4,
+      y2: y1 + w.height + 4,
+    });
   }
   return mask;
+}
+
+/** Room around a turned label's box for its line_height / 4 overflow, the turn's AA and its 5 px area growth. */
+const TURN_MARGIN = 16;
+
+/** Everywhere a turned Comp's text can be: the bounding box of its grown box turned about its centre. */
+function turnedBox(w: CompWidget): Area {
+  const radians = (w.rotation / 10) * (Math.PI / 180);
+  const [cx, cy] = [w.x + w.width / 2, w.y + w.height / 2];
+  const [hw, hh] = [w.width / 2 + TURN_MARGIN, w.height / 2 + TURN_MARGIN];
+  const corners = [
+    [-hw, -hh],
+    [hw, -hh],
+    [-hw, hh],
+    [hw, hh],
+  ].map(([x, y]) => [
+    cx + x! * Math.cos(radians) - y! * Math.sin(radians),
+    cy + x! * Math.sin(radians) + y! * Math.cos(radians),
+  ]);
+  const xs = corners.map(([x]) => x!);
+  const ys = corners.map(([, y]) => y!);
+  return {
+    x1: Math.floor(Math.min(...xs)),
+    y1: Math.floor(Math.min(...ys)),
+    x2: Math.ceil(Math.max(...xs)),
+    y2: Math.ceil(Math.max(...ys)),
+  };
 }
 
 /** The emulator's first timer round only starts the animation: after `rounds` rounds it shows frame rounds - 1. */
@@ -130,6 +172,7 @@ function run(c: Case) {
     date: c.date,
     values: { hr: c.hr ?? 89, steps: c.steps ?? 3457, battery: c.battery ?? 75, kcal: c.kcal ?? 0 },
     animFrame: animFrameAfter(c.animFrame ?? 0),
+    amPm: true,
     fonts,
   };
   const style = c.aod ? aod(face) : styles(face)[c.style ?? 0];

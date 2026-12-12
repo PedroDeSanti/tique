@@ -32,6 +32,8 @@ export {
   dataSourceName,
   sourceName,
   TIME_DIGIT_SOURCES,
+  isTimeSeparator,
+  type PanelBox,
 } from './sources.ts';
 export { pictureMemory, ruleCrossing, ruleLeavesPanel, validate, type Issue } from './validate.ts';
 export { widgetImages } from './widgets.ts';

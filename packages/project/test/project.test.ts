@@ -16,6 +16,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   aod,
   decodeRaster,
+  widgetImages,
   encodeRaster,
   fontBindings,
   ImageFormat,
@@ -42,6 +43,7 @@ import {
   type Element,
   type ImageElement,
   type Project,
+  type TextElement,
   ROM_FONTS,
 } from '../src/index.ts';
 
@@ -357,6 +359,61 @@ describe.skipIf(!existsSync(stockPath(69)))('decompile', () => {
   });
 });
 
+describe.skipIf(!existsSync(stockPath(69)))('turned text', () => {
+  const stock = new Uint8Array(readFileSync(stockPath(69)));
+  const { project, assets } = decompile(stock, { skeleton: 69 });
+  const withSteps = (edit: Partial<TextElement>) => {
+    const p = clone(project);
+    p.style.push({
+      kind: 'text',
+      id: 'steps',
+      source: 'Steps',
+      x: 10,
+      y: 200,
+      width: 120,
+      height: 40,
+      font: { selector: 0, size: 24 },
+      color: '#ffffff',
+      align: 'left',
+      numberFormat: 0,
+      rotation: 30,
+      ...edit,
+    });
+    return compile(p, (path) => assets.get(path)!, stock).bytes;
+  };
+
+  it('compiles to a Comp the firmware turns, reading digits from the "0123456789" item', () => {
+    const widget = styles(parse(withSteps({ align: 'center' })))[0]!.widgets.at(-1)!;
+    if (widget.type !== WidgetType.Comp) throw new Error('not a Comp');
+    expect([widget.x, widget.y, widget.width, widget.rotation]).toEqual([10, 200, 120, 300]);
+    expect(widget.parts[0]).toMatchObject({ base: 7, numeric: 1 });
+  });
+
+  it('decompiles back to the same turned text', () => {
+    const back = decompile(withSteps({ rotation: -45, align: 'right' }), { skeleton: 69 });
+    expect(back.project.style.at(-1)).toMatchObject({
+      kind: 'text',
+      source: 'Steps',
+      x: 10,
+      align: 'right',
+      rotation: 315,
+    });
+  });
+
+  it('turns a reused text in place, keeping its draw order', () => {
+    const p = clone(project);
+    Object.assign(
+      p.style.find((e) => e.id === 'w10-pair-Steps')!,
+      { rotation: 90 }
+    );
+    const widgets = styles(parse(compile(p, (path) => assets.get(path)!, stock).bytes))[0]!.widgets;
+    expect(widgets.map((w) => WidgetType[w.type])).toEqual(
+      styles(parse(stock))[0]!.widgets.map((w, i) => (i === 10 ? 'Comp' : WidgetType[w.type]))
+    );
+    expect(widgets[10]).toMatchObject({ rotation: 900, globalIndex: 10 });
+  });
+});
+
 /** `n` full-panel pictures, each under a different digit so that none of them is flattened. */
 const fullPanel = (p: Project, n: number) => {
   for (let i = 0; i < n; i++)
@@ -389,6 +446,51 @@ const lastWidget = (bytes: Uint8Array) => {
   if (widget.type !== WidgetType.Static) throw new Error('not a Static');
   return { widget, raster: decodeRaster(style.images[widget.image]!) };
 };
+
+describe('turned pictures', () => {
+  const photo = gradient(41, 20);
+  const assets = (path: string) => (path === 'photo.png' ? photo : status.assets(path));
+  const turned = (rotation: number) => {
+    const p = withPhoto(-30, 380);
+    Object.assign(p.style.at(-1)!, { rotation });
+    return compile(p, assets, status.skeleton).bytes;
+  };
+
+  it('compile to a battery Hand held at the angle about the whole picture, uncut', () => {
+    const style = styles(parse(turned(-90)))[0]!;
+    const widget = style.widgets.at(-1)!;
+    if (widget.type !== WidgetType.Hand) throw new Error('not a Hand');
+    expect(widget).toMatchObject({ x: -30, y: 380, source: 37, pivotX: 20, pivotY: 10 });
+    expect([widget.startAngle, widget.endAngle]).toEqual([270, 270]);
+    expect(decodeRaster(style.images[widget.image]!).width).toBe(41);
+  });
+
+  it('decompile back to the same turned picture', () => {
+    const back = decompile(turned(30), { skeleton: 'skeleton.bin' });
+    expect(back.project.style.at(-1)).toMatchObject({ kind: 'image', x: -30, rotation: 30 });
+  });
+
+  it('turn a reused picture in place, keeping its picture', () => {
+    const p = clone(status.project);
+    Object.assign(p.style[0]!, { rotation: 45 });
+    const before = styles(parse(status.skeleton))[0]!.widgets[0]!;
+    const widget = styles(parse(compile(p, status.assets, status.skeleton).bytes))[0]!.widgets[0]!;
+    expect(widget).toMatchObject({ type: WidgetType.Hand, startAngle: 45, globalIndex: 0 });
+    expect(widgetImages(widget)).toEqual(widgetImages(before));
+  });
+
+  it('refuse a turned palette, which the firmware draws as nothing', () => {
+    const p = withPhoto(0, 0);
+    Object.assign(p.style.at(-1)!, { rotation: 10, format: 'indexed8' });
+    expect(() => compile(p, assets, status.skeleton)).toThrow(/cannot be indexed8/);
+  });
+
+  it('refuse a source on a turned picture', () => {
+    const p = withPhoto(0, 0);
+    Object.assign(p.style.at(-1)!, { rotation: 10, source: 'Steps' });
+    expect(() => compile(p, assets, status.skeleton)).toThrow(/takes no source/);
+  });
+});
 
 describe('pictures past the panel', () => {
   const photo = gradient(1000, 1500);

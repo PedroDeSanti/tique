@@ -110,6 +110,20 @@ function transformedArea(iw: number, ih: number, dsc: ImgDsc): Area {
   };
 }
 
+/** Where an image at `coords` turned by `dsc` is drawn on the panel (the clip lv_draw_img grows to). */
+export function turnedImageArea(coords: Area, dsc: Partial<ImgDsc>): Area {
+  const relative = transformedArea(areaWidth(coords), areaHeight(coords), {
+    ...IMG_DEFAULT,
+    ...dsc,
+  });
+  return {
+    x1: relative.x1 + coords.x1,
+    y1: relative.y1 + coords.y1,
+    x2: relative.x2 + coords.x1,
+    y2: relative.y2 + coords.y1,
+  };
+}
+
 /** lv_draw_sw_transform (lv_draw_sw_transform.c) for one destination row `y` (image-relative), columns x1..x2. */
 function transformRow(
   img: LvImage,
@@ -260,16 +274,7 @@ export function drawImg(
     drawIndexedByLine(ctx, img, coords, dsc);
     return;
   }
-  let drawnArea = coords;
-  if (dsc.angle || dsc.zoom !== ZOOM_NONE) {
-    const relative = transformedArea(areaWidth(coords), areaHeight(coords), dsc);
-    drawnArea = {
-      x1: relative.x1 + coords.x1,
-      y1: relative.y1 + coords.y1,
-      x2: relative.x2 + coords.x1,
-      y2: relative.y2 + coords.y1,
-    };
-  }
+  const drawnArea = dsc.angle || dsc.zoom !== ZOOM_NONE ? turnedImageArea(coords, dsc) : coords;
   const visible = intersect(ctx.clip, drawnArea);
   if (visible) withClip(ctx, visible, () => imgDecoded(ctx, dsc, coords, img));
 }

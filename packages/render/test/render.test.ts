@@ -13,7 +13,10 @@ import {
   type StyleEntry,
   type Widget,
 } from '../../format/src/index.ts';
+import { box, newCtx } from '../src/core.ts';
+import { approxFont, type FontPack } from '../src/font.ts';
 import { animationFrame, render } from '../src/index.ts';
+import { drawLabel, drawTurnedLabel } from '../src/text.ts';
 
 const RED = 0xf800;
 const GREEN = 0x07e0;
@@ -130,6 +133,46 @@ describe('render() on a synthetic face', () => {
     );
     expect(out.approximate).toEqual(['widget 0: no font pack']);
     expect(out.rgb565.some((c) => c !== 0)).toBe(true);
+  });
+
+  it('flags text in a font rebuilt from Roboto as approximate', () => {
+    const pair: Widget = {
+      ...base,
+      source: 41,
+      type: WidgetType.Pair,
+      x: 0,
+      y: 0,
+      width: 80,
+      height: 20,
+      alignCode: 1,
+      alignTarget: 0,
+      color: 0xffffffff,
+      font: 0,
+      numberFormat: 0,
+      dictionaryBase: 0xffff,
+    };
+    const binding = {
+      kind: 'fontBinding' as const,
+      path: './x/font_0.bin',
+      selector: 1,
+      role: '',
+      pixelSize: 20,
+      raw: new Uint8Array(92),
+    };
+    const fonts: FontPack = {
+      format: 'fit3-fontpack',
+      version: 1,
+      firmware: '',
+      lang: 'en',
+      nandFonts: false,
+      map: { '1/20': 0 },
+      fonts: [{ lineHeight: 24, baseLine: 5, glyphs: {}, kern: {}, reconstructed: true }],
+    };
+    const withBinding = face([pair]);
+    withBinding.entries.push(binding);
+    expect(render(withBinding, { fonts }).approximate).toEqual([
+      'widget 0: font_0 (selector 1, 20 px) is rebuilt from Roboto, not read from the watch',
+    ]);
   });
 
   it('flags widget types it does not draw', () => {
@@ -256,5 +299,95 @@ describe('render() on a synthetic face', () => {
     expect(anchorHidden.boxes).toEqual(everything.boxes);
     expect([px(anchorHidden, 10, 20), px(anchorHidden, 12, 25)]).toEqual([0, GREEN]);
     expect(render(twoStatics, { visible: () => true }).rgb565).toEqual(everything.rgb565);
+  });
+});
+
+describe('AM/PM', () => {
+  const amPm: Widget = {
+    ...base,
+    source: DataSource.AmPm,
+    type: WidgetType.Sprite,
+    x: 0,
+    y: 0,
+    frames: [0, 0],
+  };
+
+  it('hides AM/PM, as a watch on the 24-hour clock does, unless asked to show it', () => {
+    expect(render(face([amPm])).boxes[0]).toBeNull();
+    expect(px(render(face([amPm]), { amPm: true }), 0, 0)).toBe(RED);
+  });
+});
+
+/** A 20×2 green hand pivoting on its left end at (128, 200), held at `angle` either way. */
+const hand = (source: number, angle: number): Widget => ({
+  ...base,
+  source,
+  type: WidgetType.Hand,
+  x: 128,
+  y: 199,
+  alignCode: 0,
+  alignTarget: 0xffff,
+  pivotX: 0,
+  pivotY: 1,
+  startAngle: angle,
+  endAngle: angle,
+  image: 0,
+});
+const pointsAt = (widget: Widget, time: string, x: number, y: number) =>
+  px(render(face([widget], [raster(20, 2, GREEN)]), { time }), x, y) === GREEN;
+
+describe('hands', () => {
+  it('turns a clock hand whose two angles match a whole turn back', () => {
+    const second = hand(DataSource.Second, 90);
+    expect(pointsAt(second, '10:08:00', 128, 215)).toBe(true);
+    expect(pointsAt(second, '10:08:15', 143, 200)).toBe(true);
+  });
+
+  it('holds any other hand whose two angles match at that angle', () => {
+    expect(pointsAt(hand(DataSource.Battery, 90), '10:08:15', 128, 215)).toBe(true);
+  });
+});
+
+/** Size and middle of the lit pixels of a 256-wide frame. */
+const litBounds = (buf: Uint16Array) => {
+  const lit = [...buf.keys()].filter((i) => buf[i]);
+  const xs = lit.map((i) => i % 256);
+  const ys = lit.map((i) => Math.floor(i / 256));
+  return {
+    width: Math.max(...xs) - Math.min(...xs) + 1,
+    height: Math.max(...ys) - Math.min(...ys) + 1,
+    x: (Math.max(...xs) + Math.min(...xs)) / 2,
+    y: (Math.max(...ys) + Math.min(...ys)) / 2,
+  };
+};
+
+describe('turned labels', () => {
+  const WHITE = 0xffff;
+  const label = { font: approxFont(24), color: WHITE, letterSpace: 0, align: 2 };
+  const coords = box(48, 180, 160, 40);
+  const turnCentre = { x: 128, y: 200 };
+
+  it('stands a label on end about its centre when turned a quarter turn', () => {
+    const flat = newCtx(256, 402);
+    drawLabel(flat, label, coords, '12345');
+    const turned = newCtx(256, 402);
+    drawTurnedLabel(turned, label, coords, '12345', 900);
+    const before = litBounds(flat.buf);
+    const after = litBounds(turned.buf);
+    expect(before.width).toBeGreaterThan(before.height);
+    expect(after.height).toBeGreaterThan(after.width);
+    const turnedCentre = {
+      x: turnCentre.x - (before.y - turnCentre.y),
+      y: turnCentre.y + (before.x - turnCentre.x),
+    };
+    expect(Math.abs(after.x - turnedCentre.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after.y - turnedCentre.y)).toBeLessThanOrEqual(2);
+  });
+
+  it('draws nothing and covers nothing when turned off the screen', () => {
+    const ctx = newCtx(256, 402);
+    const offScreen = box(400, 180, 160, 40);
+    expect(drawTurnedLabel(ctx, label, offScreen, '12345', 450)).toBeNull();
+    expect(ctx.buf.some(Boolean)).toBe(false);
   });
 });

@@ -2,8 +2,9 @@
  * Styles of ROM text and progress lines for the date, weekday, battery, steps, calories and heart
  * rate.
  *
- * - **Text** is an appended Pair widget in a font the skeleton binds (stock 69 binds MiSans 24 and
- *   40 and Roboto Medium 16), so it costs no picture memory. Appended Pairs are proven in the
+ * - **Text** is an appended Pair widget in one ROM font of each family, so it costs no picture
+ *   memory: a size the skeleton binds (stock 69 binds MiSans 24 and 40 and Roboto Medium 16), or
+ *   one the compiler binds for it, at most five bindings in all. Appended Pairs are proven in the
  *   emulator but not yet on a watch. Stock 69 already has Pairs for steps, calories and battery:
  *   restyling one of those (reusing its widget) is the edit proven on the watch, and so the safer
  *   one, but the gallery appends a new Pair so that it works the same on any face, and leaves the
@@ -14,8 +15,16 @@
  */
 
 import { DataSource, fontBindings, PANEL_HEIGHT, PANEL_WIDTH, type Face } from '@fit3/format';
-import { fontName, ROM_FONTS, type RuleElement, type TextElement } from '@fit3/project';
+import {
+  fontFamily,
+  fontName,
+  MAX_FONT_BINDINGS,
+  ROM_FONTS,
+  type RuleElement,
+  type TextElement,
+} from '@fit3/project';
 
+import { DOT_COLOURS, WHITE, type DotColour } from './dot-digits.ts';
 import type { WidgetKind, WidgetStyle } from './widget-style.ts';
 
 /** A ROM font the face binds, as a text element names it, and its name for people. */
@@ -87,11 +96,43 @@ const READINGS: Readonly<Record<Exclude<WidgetKind, 'time'>, Reading>> = {
   'heart rate': { source: DataSource.HeartRate, characters: 3, numberFormat: 0 },
 };
 
-const COLOURS = [
-  { name: 'white', color: '#ffffff' },
-  { name: 'phosphor', color: '#33ff66' },
-  { name: 'amber', color: '#ffb000' },
-] as const;
+/** The colours text and progress lines come in: the dot font's own, white first. */
+export const TEXT_COLOURS: readonly DotColour[] = DOT_COLOURS;
+
+/** The colour the gallery adds text and progress lines in until another is picked. */
+export const DEFAULT_TEXT_COLOUR = WHITE.color;
+
+/** `color` as one of `TEXT_COLOURS`, if it is one. */
+export const textColourOf = (color: string) =>
+  TEXT_COLOURS.find((colour) => colour.color === color.toLowerCase());
+
+/** The font size a reading reads best in, which each family's gallery font comes nearest. */
+const READING_SIZE = 30;
+
+const distanceFromReadingSize = ({ font }: BoundFont) => Math.abs(font.size - READING_SIZE);
+
+const byNearnessToReadingSize = (a: BoundFont, b: BoundFont) =>
+  distanceFromReadingSize(a) - distanceFromReadingSize(b);
+
+/** How many more fonts `face` may bind. */
+const freeBindings = (face: Face) => MAX_FONT_BINDINGS - fontBindings(face).size;
+
+/**
+ * One font of each family text on `face` can use: the size it binds nearest a reading's, which
+ * costs no binding, else the ROM size nearest it while the face may bind another.
+ */
+export function familyFonts(face: Face): BoundFont[] {
+  const candidates = [
+    ...boundFonts(face).toSorted(byNearnessToReadingSize),
+    ...(freeBindings(face) > 0 ? textFonts(face).toSorted(byNearnessToReadingSize) : []),
+  ];
+  const byFamily = new Map<string, BoundFont>();
+  for (const candidate of candidates) {
+    const family = fontFamily(candidate.font.selector);
+    if (!byFamily.has(family)) byFamily.set(family, candidate);
+  }
+  return [...byFamily.values()].toSorted((a, b) => a.label.localeCompare(b.label));
+}
 
 const CHARACTER_WIDTH_PER_PIXEL_SIZE = 0.62;
 const LINE_HEIGHT_PER_PIXEL_SIZE = 1.3;
@@ -122,20 +163,31 @@ function textElement(
   };
 }
 
-/** The text styles for `widget` on `face`: each font it binds in each colour; none for the time. */
-export function textStyles(face: Face, widget: WidgetKind): WidgetStyle[] {
+/**
+ * The text styles for `widget` on `face` in `color`: one font of each family, noted when it uses up
+ * one of the fonts the face may still bind; none for the time.
+ */
+export function textStyles(
+  face: Face,
+  widget: WidgetKind,
+  color = DEFAULT_TEXT_COLOUR
+): WidgetStyle[] {
   if (widget === 'time') return [];
   const reading = READINGS[widget];
   const dictionary = widget === 'weekday' ? weekdayDictionary(face) : undefined;
   if (widget === 'weekday' && dictionary === undefined) return [];
-  return boundFonts(face).flatMap((font) =>
-    COLOURS.map(({ name, color }): WidgetStyle => ({
-      name: `${font.label}, ${name}`,
-      proof: 'emulator',
-      elements: [textElement(reading, font, color, dictionary)],
-      pictures: new Map(),
-    }))
-  );
+  const bound = boundFonts(face);
+  const isBound = ({ font }: BoundFont) =>
+    bound.some((other) => other.font.selector === font.selector && other.font.size === font.size);
+  const free = freeBindings(face);
+  const bindingNote = free === 1 ? 'Uses the last free font' : `Uses 1 of ${free} free fonts`;
+  return familyFonts(face).map((font) => ({
+    name: font.label,
+    proof: 'emulator',
+    note: isBound(font) ? undefined : bindingNote,
+    elements: [textElement(reading, font, color, dictionary)],
+    pictures: new Map(),
+  }));
 }
 
 const BAR = { length: 160, thickness: 6 } as const;
@@ -162,14 +214,16 @@ const PROGRESS_SOURCES: Partial<Record<WidgetKind, DataSource>> = {
   steps: DataSource.Steps,
 };
 
-/** Progress lines for `widget`, in each colour: the battery and the steps towards their goal. */
-export function progressStyles(widget: WidgetKind): WidgetStyle[] {
+/** The progress line for `widget` in `color`: the battery, or the steps towards their goal. */
+export function progressStyles(widget: WidgetKind, color = DEFAULT_TEXT_COLOUR): WidgetStyle[] {
   const source = PROGRESS_SOURCES[widget];
   if (source === undefined) return [];
-  return COLOURS.map(({ name, color }): WidgetStyle => ({
-    name: `Progress line, ${name}`,
-    proof: 'watch',
-    elements: [progressLine(source, color)],
-    pictures: new Map(),
-  }));
+  return [
+    {
+      name: 'Progress line',
+      proof: 'watch',
+      elements: [progressLine(source, color)],
+      pictures: new Map(),
+    },
+  ];
 }

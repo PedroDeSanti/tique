@@ -24,7 +24,7 @@ const inGroup = (group: string) => async (folder: FileSystemDirectoryHandle) =>
 const kinds = (elements: readonly Element[]) => elements.map((e) => e.kind);
 
 describe('the widget gallery', () => {
-  test('adds the time and the battery as groups, each selected at once', async () => {
+  test('adds the time and the battery as groups, each selected at once and in the colour picked', async () => {
     const screen = await render(<App />);
     const folder = await openPhosphor('phosphor-gallery');
     const before = (await savedProject(folder)).style.length;
@@ -45,11 +45,19 @@ describe('the widget gallery', () => {
 
     await screen.getByRole('button', { name: 'Add', exact: true }).click();
     await screen.getByRole('menuitem', { name: 'Battery' }).click();
-    await styles.getByRole('button', { name: /Roboto Medium 16, white/ }).click();
+    await screen.getByRole('radio', { name: 'amber' }).click();
+    await styles.getByRole('button', { name: /^Roboto Medium 16/ }).click();
     await expect
       .poll(async () => await inGroup('battery')(folder), { timeout: COMPILE_MS })
-      .toMatchObject([{ kind: 'text', source: 'Battery', font: { selector: 3, size: 16 } }]);
+      .toMatchObject([
+        { kind: 'text', source: 'Battery', font: { selector: 3, size: 16 }, color: '#ffb000' },
+      ]);
     expect(viewer.getState().view.selected).toEqual([before + 4]);
+
+    await screen.getByRole('radio', { name: 'phosphor' }).click();
+    await expect
+      .poll(async () => await inGroup('battery')(folder), { timeout: COMPILE_MS })
+      .toMatchObject([{ kind: 'text', color: '#33ff66' }]);
   });
 
   test('adds a style once however fast it is clicked', async () => {

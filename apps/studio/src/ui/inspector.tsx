@@ -1,5 +1,5 @@
 import { DataSource, dataSourceName } from '@fit3/format';
-import { picturesOf, sourceId, type Element } from '@fit3/project';
+import { isTurnable, picturesOf, sourceId, type Element } from '@fit3/project';
 import type { Area } from '@fit3/render';
 import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -7,9 +7,11 @@ import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 import { DOT_COLOURS, dotLookOf, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { groupOf, soleIndex } from '@/lib/groups';
 import { blockOf, placeAfter, whyFixed, type LayerMove } from '@/lib/order';
+import { TEXT_COLOURS, textColourOf } from '@/lib/text-styles';
 import { isTimeDigits } from '@/lib/widget-style';
 
 import { BackgroundFill } from './background-fill';
+import { ColourSwatches } from './colour-swatches';
 import {
   canAddOrRemoveIn,
   listShownIn,
@@ -18,6 +20,8 @@ import {
   recolourSelected,
   removeSelected,
   replaceSelectedPictures,
+  setSelectedColour,
+  setSelectedRotation,
   setSelectedSource,
 } from './editing';
 import {
@@ -36,7 +40,6 @@ import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
-import { Toggle } from './primitives/toggle';
 import { ResizeFields } from './resize-fields';
 import { StyleGallery } from './style-gallery';
 import { useViewer, viewer } from './viewer';
@@ -44,20 +47,22 @@ import { useViewer, viewer } from './viewer';
 /** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
 const isCoordinate = (n: number) => Number.isInteger(n) && n >= -32_768 && n <= 32_767;
 
-/** A coordinate typed in: committed on Enter or on leaving the field, reset on Escape. */
-function CoordinateField({
+/** A number typed in: committed on Enter or on leaving the field when `accepts` it, reset on Escape. */
+function NumberField({
   label,
   value,
+  accepts,
   onCommit,
 }: {
-  readonly label: 'X' | 'Y';
+  readonly label: 'X' | 'Y' | 'Rotation';
   readonly value: number;
+  readonly accepts: (value: number) => boolean;
   readonly onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
   const commit = () => {
     const typed = Number(draft);
-    if (draft.trim() !== '' && isCoordinate(typed)) onCommit(typed);
+    if (draft.trim() !== '' && accepts(typed)) onCommit(typed);
     else setDraft(String(value));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -191,6 +196,21 @@ function PicturesField({ pictures }: { readonly pictures: readonly string[] }) {
   );
 }
 
+/** The swatches that draw the selected text or rule in another colour. */
+function ColourField({ color }: { readonly color: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
+      <ColourSwatches
+        swatches={TEXT_COLOURS}
+        value={textColourOf(color)}
+        label="Colour"
+        onPick={(picked) => setSelectedColour(picked.color)}
+      />
+    </div>
+  );
+}
+
 function ElementFields({ element }: { readonly element: Element }) {
   const canRemove = useViewer(canAddOrRemoveIn);
   const pictures = picturesOf(element);
@@ -201,20 +221,34 @@ function ElementFields({ element }: { readonly element: Element }) {
   return (
     <div className="grid grid-cols-1 gap-2 px-3 pb-3">
       <div className="flex gap-3">
-        <CoordinateField
+        <NumberField
           key={`${element.id} x ${element.x}`}
           label="X"
           value={element.x}
+          accepts={isCoordinate}
           onCommit={(x) => moveSelected({ dx: x - element.x, dy: 0 })}
         />
-        <CoordinateField
+        <NumberField
           key={`${element.id} y ${element.y}`}
           label="Y"
           value={element.y}
+          accepts={isCoordinate}
           onCommit={(y) => moveSelected({ dx: 0, dy: y - element.y })}
         />
       </div>
       {hasSource(element) ? <SourceField element={element} /> : null}
+      {element.kind === 'text' || element.kind === 'rule' ? (
+        <ColourField color={element.color} />
+      ) : null}
+      {isTurnable(element) ? (
+        <NumberField
+          key={`${element.id} rotation ${element.rotation ?? 0}`}
+          label="Rotation"
+          value={element.rotation ?? 0}
+          accepts={Number.isFinite}
+          onCommit={setSelectedRotation}
+        />
+      ) : null}
       {pictures.length > 0 ? <PicturesField pictures={pictures} /> : null}
       <BackgroundFill />
       {canRemove ? (
@@ -241,26 +275,12 @@ function DotColourField({ size, colour }: { readonly size: DotSize; readonly col
   return (
     <div className="flex items-center gap-2">
       <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
-      <div className="flex gap-1">
-        {DOT_COLOURS.map((swatch) => (
-          <Toggle
-            key={swatch.name}
-            aria-label={swatch.name}
-            size="sm"
-            variant="outline"
-            className="h-7 min-w-7 px-0 max-md:h-11 max-md:min-w-11"
-            pressed={swatch.name === colour.name}
-            onPressedChange={() => {
-              if (swatch.name !== colour.name) void recolour(swatch);
-            }}
-          >
-            <span
-              className="size-3.5 rounded-full ring-1 ring-white/20"
-              style={{ backgroundColor: `rgb(${swatch.color.join(' ')})` }}
-            />
-          </Toggle>
-        ))}
-      </div>
+      <ColourSwatches
+        swatches={DOT_COLOURS}
+        value={colour}
+        label="Colour"
+        onPick={(picked) => void recolour(picked)}
+      />
     </div>
   );
 }

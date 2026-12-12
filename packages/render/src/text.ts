@@ -7,11 +7,13 @@ import {
   div,
   intersect,
   maskRow,
+  areaHeight,
   areaWidth,
   withClip,
   type Area,
   type Ctx,
 } from './core.ts';
+import { CF_TRUE_COLOR_ALPHA, drawImg, turnedImageArea, type LvImage } from './img.ts';
 
 /** A glyph as lv_font_glyph_dsc_t + its packed bitmap (MSB first, rows not byte aligned). */
 export interface Glyph {
@@ -237,4 +239,35 @@ function drawLetter(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number, 
     for (let row = 0; row < glyph.boxH; row++)
       maskRow(ctx, mask, row * glyph.boxW, gx, gy + row, glyph.boxW);
   blend(ctx, { area, opa, color: d.color, mask, maskArea: area, maskRes: CHANGED });
+}
+
+/**
+ * Text turned by `angle` tenths of a degree (clockwise), the way the firmware builds a turned Comp (0x2c107ee4,
+ * 0x2c107cba): a TRUE_COLOR_ALPHA lv_canvas the size of `coords` is cleared to transparent, the text is drawn into it
+ * at (0, 0) with lv_canvas_draw_text, and the canvas is shown as an anti-aliased lv_img turned about its centre.
+ * Returns the area the turned canvas can cover, or `null` when it is off screen or has no size.
+ */
+export function drawTurnedLabel(
+  ctx: Ctx,
+  d: LabelDsc,
+  coords: Area,
+  text: string,
+  angle: number
+): Area | null {
+  const w = areaWidth(coords);
+  const h = areaHeight(coords);
+  if (w <= 0 || h <= 0) return null;
+  const alpha = new Uint8Array(w * h);
+  const canvas: Ctx = {
+    buf: new Uint16Array(w * h),
+    width: w,
+    clip: box(0, 0, w, h),
+    masks: [],
+    alpha,
+  };
+  drawLabel(canvas, d, box(0, 0, w, h), text);
+  const image: LvImage = { w, h, cf: CF_TRUE_COLOR_ALPHA, color: canvas.buf, alpha };
+  const turn = { angle, pivotX: div(w, 2), pivotY: div(h, 2) };
+  drawImg(ctx, image, coords, turn);
+  return intersect(ctx.clip, turnedImageArea(coords, turn));
 }

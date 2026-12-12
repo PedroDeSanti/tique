@@ -1,25 +1,27 @@
 import { errorMessage } from '@fit3/format';
-import type { Project } from '@fit3/project';
+import type { Element } from '@fit3/project';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Revision } from '@/lib/edit';
 import {
+  currentTrial,
   galleryOf,
   stockTimeEntry,
   tryEntry,
   type GalleryEntry,
-  type TriedEntry,
+  type TrialOf,
 } from '@/lib/gallery';
 import { fetchStockTimes, timeSources, type StockTime } from '@/lib/stock';
+import { DEFAULT_TEXT_COLOUR, TEXT_COLOURS, textColourOf } from '@/lib/text-styles';
 import { layerThumbnail } from '@/lib/thumbnails';
 import { revisionOf } from '@/lib/viewer-store';
 import type { Proof, WidgetKind } from '@/lib/widget-style';
 
 import { ArchiveImage } from './archive-image';
+import { ColourSwatches } from './colour-swatches';
 import { addStyle } from './editing';
 import { LayerThumbnail } from './layer-thumbnail';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './primitives/sheet';
-import { ToggleGroup, ToggleGroupItem } from './primitives/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from './primitives/tooltip';
 import { cn } from './primitives/utils';
 import { useViewer } from './viewer';
@@ -71,12 +73,13 @@ type Add = (closed: AbortSignal) => Promise<readonly string[]>;
 type AddOnce = (add: Add) => Promise<readonly string[]>;
 
 /**
- * A style of the gallery: its `preview`, its name, and why it cannot be added. Picking it runs
- * `add`, which gives back why not; with no `add` it cannot be picked.
+ * A style of the gallery: its `preview`, its name, a `note` on what it costs, and why it cannot be
+ * added. Picking it runs `add`, which gives back why not; with no `add` it cannot be picked.
  */
 function StyleTile({
   name,
   proof,
+  note,
   preview,
   problems = NO_PROBLEMS,
   disabled,
@@ -84,6 +87,7 @@ function StyleTile({
 }: {
   readonly name: string;
   readonly proof: Proof;
+  readonly note?: string | undefined;
   readonly preview: ReactNode;
   readonly problems?: readonly string[];
   readonly disabled: boolean;
@@ -110,6 +114,7 @@ function StyleTile({
       {adding ? <PreviewBox>Adding…</PreviewBox> : preview}
       <span className="text-[13px] font-medium">{name}</span>
       {proof === 'emulator' ? <UntestedNote /> : null}
+      {note ? <span className="text-[11px] text-muted-foreground">{note}</span> : null}
       {shownProblems.length > 0 ? (
         <span className="text-[11px] leading-snug text-destructive">
           {shownProblems.join('; ')}
@@ -119,29 +124,24 @@ function StyleTile({
   );
 }
 
-/** An entry tried on the face, and the project on screen it was tried on. */
-interface TriedOn {
-  readonly tried: TriedEntry;
-  readonly from: Project;
-}
-
-function useTriedEntry(
+/** `entry` tried on the face of `revision`, once the trial of this very entry on it is made. */
+function useTrial(
   entry: GalleryEntry,
   widget: WidgetKind,
   revision: Revision,
   replacing: readonly number[]
-): TriedOn | undefined {
-  const [tried, setTried] = useState<TriedOn>();
+): TrialOf | undefined {
+  const [trial, setTrial] = useState<TrialOf>();
   useEffect(() => {
     let current = true;
-    void tryEntry(entry, widget, revision, replacing).then((result) => {
-      if (current) setTried({ tried: result, from: revision.project });
+    void tryEntry(entry, widget, revision, replacing).then((tried) => {
+      if (current) setTrial({ entry, from: revision.project, tried });
     });
     return () => {
       current = false;
     };
   }, [entry, widget, revision, replacing]);
-  return tried;
+  return currentTrial(trial, entry, revision.project);
 }
 
 /** Where a gallery tile is shown and what it adds to. */
@@ -165,8 +165,8 @@ function EntryTile({
   readonly entry: GalleryEntry;
 }) {
   const fonts = useViewer((s) => s.fonts);
-  const triedOn = useTriedEntry(entry, widget, revision, replacing);
-  const tried = triedOn?.tried;
+  const trial = useTrial(entry, widget, revision, replacing);
+  const tried = trial?.tried;
   const preview = tried ? (
     <LayerThumbnail
       thumbnail={tried.ok ? layerThumbnail(tried.face, false, fonts, tried.added) : null}
@@ -177,14 +177,15 @@ function EntryTile({
     <PreviewBox>Fetching…</PreviewBox>
   );
   const add =
-    triedOn && tried?.ok
-      ? () => addOnce(() => addStyle(widget, tried.style, tried, triedOn.from))
+    trial && tried?.ok
+      ? () => addOnce(() => addStyle(widget, tried.style, tried, trial.from))
       : undefined;
   return (
     <li>
       <StyleTile
         name={entry.name}
         proof={entry.proof}
+        note={entry.note}
         preview={preview}
         problems={tried && !tried.ok ? tried.problems : NO_PROBLEMS}
         disabled={disabled}
@@ -225,9 +226,12 @@ function StockTimeTile({
 }: TileProps & {
   readonly face: StockTime;
 }) {
+  const swatches = face.looks.map((look, i) => ({
+    name: `${face.name}, colour ${i + 1}`,
+    color: look.colour,
+    look,
+  }));
   const [look, setLook] = useState(face.looks[0]);
-  const choose = (style: string) =>
-    setLook(face.looks.find((other) => String(other.style) === style) ?? look);
   const entry = stockTimeEntry(face, look);
   return (
     <li className="flex flex-col items-center">
@@ -247,28 +251,13 @@ function StockTimeTile({
         add={() => addOnce((closed) => addEntry(entry, widget, revision, replacing, closed))}
       />
       {face.looks.length > 1 ? (
-        <ToggleGroup
-          type="single"
-          size="sm"
-          value={String(look.style)}
-          onValueChange={choose}
-          aria-label={`${face.name} colours`}
-          className="flex-wrap justify-center gap-0.5"
-        >
-          {face.looks.map((other, i) => (
-            <ToggleGroupItem
-              key={other.style}
-              value={String(other.style)}
-              aria-label={`${face.name}, colour ${i + 1}`}
-              className="h-6 min-w-6 flex-none rounded-full p-1 first:rounded-full last:rounded-full"
-            >
-              <span
-                className="size-3.5 rounded-full ring-1 ring-white/30"
-                style={{ backgroundColor: other.colour }}
-              />
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <ColourSwatches
+          swatches={swatches}
+          value={swatches.find((swatch) => swatch.look === look)}
+          label={`${face.name} colours`}
+          compact
+          onPick={(swatch) => setLook(swatch.look)}
+        />
       ) : null}
     </li>
   );
@@ -320,6 +309,9 @@ const NO_LAYERS: readonly number[] = [];
 
 const NO_STOCK_FACES: readonly StockTime[] = [];
 
+const colourOf = (element: Element | undefined) =>
+  element?.kind === 'text' || element?.kind === 'rule' ? element.color : undefined;
+
 /**
  * The tiles of the open gallery: the ready styles, then the stock faces' times. One style is added
  * at a time, and none once the gallery has closed, which unmounts them.
@@ -365,7 +357,8 @@ function OpenGalleryTiles({
 /**
  * The styles the gallery has for `widget`, each previewed on the face; picking one adds it as a new
  * group, or draws the layers at `replacing` in it in their place, and closes the gallery. One style
- * is added at a time, and none once the gallery has closed.
+ * is added at a time, and none once the gallery has closed. Text and progress lines come in the
+ * colour picked since it opened, else the replaced layers' own.
  */
 export function StyleGallery({
   widget,
@@ -379,14 +372,27 @@ export function StyleGallery({
   const loaded = useViewer((s) => s.loaded);
   const face = loaded?.face;
   const revision = useMemo(() => revisionOf(loaded), [loaded]);
-  const entries = useMemo(() => (widget && face ? galleryOf(widget, face) : []), [widget, face]);
+  const [picked, setPicked] = useState<string>();
+  const replacedColour = replacing
+    .map((index) => colourOf(loaded?.project?.style[index]))
+    .find((colour) => colour !== undefined);
+  const color = picked ?? replacedColour ?? DEFAULT_TEXT_COLOUR;
+  const close = () => {
+    setPicked(undefined);
+    onClose();
+  };
+  const entries = useMemo(
+    () => (widget && face ? galleryOf(widget, face, color) : []),
+    [widget, face, color]
+  );
   const stockTimes = useStockTimes(widget);
+  const isColoured = widget !== undefined && widget !== 'time' && entries.length > 0;
   const title = replacing.length > 0 ? `Change ${widget} style` : `Add ${widget}`;
   return (
     <Sheet
       open={widget !== undefined}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
     >
       <SheetContent className="w-full sm:max-w-md">
@@ -394,6 +400,17 @@ export function StyleGallery({
           <SheetTitle className="first-letter:uppercase">{title}</SheetTitle>
           <SheetDescription>{widget ? STYLE_ORIGIN_LABELS[widget] : null}</SheetDescription>
         </SheetHeader>
+        {isColoured ? (
+          <div className="flex items-center gap-2 px-4">
+            <span className="text-[13px] font-medium text-muted-foreground">Colour</span>
+            <ColourSwatches
+              swatches={TEXT_COLOURS}
+              value={textColourOf(color)}
+              label="Colour"
+              onPick={(colour) => setPicked(colour.color)}
+            />
+          </div>
+        ) : null}
         {stockTimes.ok ? null : (
           <p className="px-4 text-[13px] text-muted-foreground">{stockTimes.problem}</p>
         )}
@@ -410,7 +427,7 @@ export function StyleGallery({
               widget={widget}
               revision={revision}
               replacing={replacing}
-              onAdded={onClose}
+              onAdded={close}
             />
           ) : null}
         </ul>

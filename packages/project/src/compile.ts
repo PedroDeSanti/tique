@@ -9,6 +9,7 @@ import {
   animation,
   aod,
   appendImages,
+  DataSource,
   decodeRaster,
   encodeRaster,
   entryName,
@@ -45,15 +46,21 @@ import {
 import { flattenStills } from './flatten.ts';
 import { bindFonts, ROM_FAMILIES } from './fonts.ts';
 import { optimizePictures } from './optimize.ts';
+import { blankComp, digitsItemOf, EMPTY_PART, turnedTextPart } from './turned-text.ts';
 import {
   parseColor,
   picturesOf,
   sourceId,
+  isTurnable,
+  isTurned,
+  turnDegrees,
+  turnTenths,
   validateProject,
   type Align,
   type Element,
   FORMAT,
   type Project,
+  type TextElement,
 } from './schema.ts';
 
 /** Loads an asset by its path relative to `assets/`. Throws if it is missing. */
@@ -103,6 +110,33 @@ const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
   rule: WidgetType.Rule,
   animation: WidgetType.Animation,
 };
+/** The widget type a turned element compiles to: text turns as a Comp (type 13), a picture as a Hand (type 2). */
+const TURNED_TYPE = { text: WidgetType.Comp, image: WidgetType.Hand };
+
+/** The widget type `e` compiles to. */
+const widgetTypeOf = (e: Exclude<Element, { kind: 'keep' }>): WidgetType =>
+  isTurnable(e) && isTurned(e) ? TURNED_TYPE[e.kind] : KIND_TYPE[e.kind];
+
+/** Whether `e` takes over widget `w` of its other type: an element turning or standing up. */
+const turnsInPlace = (e: Exclude<Element, { kind: 'keep' }>, w: Widget) =>
+  isTurnable(e) && (w.type === KIND_TYPE[e.kind] || w.type === TURNED_TYPE[e.kind]);
+
+/**
+ * The widget at `slot` of `style` for `e`, swapped in place for a fresh one of its other type when
+ * `e` turns or stands up, keeping its pictures, its draw order and the place later widgets align to.
+ */
+function retyped(style: StyleEntry, slot: number, e: Exclude<Element, { kind: 'keep' }>): Widget {
+  const w = style.widgets[slot]!;
+  if (w.type === widgetTypeOf(e) || !turnsInPlace(e, w)) return w;
+  const swapped = { ...fresh(e, widgetImages(w)), globalIndex: w.globalIndex };
+  style.widgets[slot] = swapped;
+  return swapped;
+}
+
+/** Whether `e` is a turned picture, which turns about its whole picture's centre and so stays uncut. */
+const turnsAboutItsCentre = (e: Exclude<Element, { kind: 'keep' }>) =>
+  e.kind === 'image' && isTurned(e);
+
 /** Align codes that place a box against another one's width (§8.2). */
 const CENTRED = 2;
 const RIGHT = 3;
@@ -175,6 +209,7 @@ function assembled(
   setFaceId(face, project.faceId);
   problems.push(...bindFonts(face, project));
   const bindings = fontBindings(face);
+  const digitsItem = digitsItemOf(face);
 
   const build = (list: 'style' | 'aod', style: StyleEntry) => {
     const elements = project[list];
@@ -189,7 +224,7 @@ function assembled(
         problems.push(
           `${at(e)}: skeleton widget ${e.reuse} is ${WidgetType[w.type]}, not ${e.type}`
         );
-      else if (w && e.kind !== 'keep' && w.type !== KIND_TYPE[e.kind])
+      else if (w && e.kind !== 'keep' && w.type !== widgetTypeOf(e) && !turnsInPlace(e, w))
         problems.push(
           `${at(e)}: skeleton widget ${e.reuse} is ${WidgetType[w.type]}, not a ${e.kind}`
         );
@@ -222,9 +257,13 @@ function assembled(
      * A reused widget keeps its pictures whole when they are the skeleton's own (stock faces hang
      * some past the panel) or shared with another widget, which draws them at its own place.
      */
-    const cutFor = (e: Placed, w: Widget | undefined, whole: readonly RgbaImage[]): Cut => {
+    const cutFor = (
+      e: Exclude<Element, { kind: 'keep' }>,
+      w: Widget | undefined,
+      whole: readonly RgbaImage[]
+    ): Cut => {
       const uncut = { dx: 0, dy: 0, frames: whole, offPanel: false };
-      if (!toPanel || whole.length === 0) return uncut;
+      if (!toPanel || whole.length === 0 || turnsAboutItsCentre(e)) return uncut;
       if (w && (sharesSlots(w) || showsSkeletonPictures(w, whole))) return uncut;
       const part = cutToPanel(sameSized(whole), e.x, e.y);
       const changes = part.frames.some((frame, i) => frame !== whole[i]);
@@ -240,8 +279,9 @@ function assembled(
     let background: RgbaImage | undefined;
     let reusedSoFar = 0;
     for (const element of elements) {
-      const w = element.reuse === undefined ? undefined : style.widgets[reusedSoFar++]!;
+      const reusedSlot = element.reuse === undefined ? undefined : reusedSoFar++;
       if (element.kind === 'keep') continue;
+      const w = reusedSlot === undefined ? undefined : retyped(style, reusedSlot, element);
       let e = element;
       const pics = picturesOf(e);
       const fmt = 'format' in e ? e.format : undefined;
@@ -312,7 +352,9 @@ function assembled(
         [w.x1, w.y1, w.x2, w.y2, w.thickness].join() !== [e.x, e.y, e.x2, e.y2, e.thickness].join()
       )
         problems.push(`${at(e)}: a Rule stroke must stay inside rows 0–401 (boot loop, §8.3)`);
-      applyFields(e, widget, bindings, (m) => problems.push(`${at(e)}: ${m}`));
+      applyFields(e, widget, { bindings, digitsItem, pictures: style.images }, (m) =>
+        problems.push(`${at(e)}: ${m}`)
+      );
       if (!w) addWidget(style, widget);
       if (element === elements[0] && e.kind === 'image') {
         const whole = decodeRaster(style.images[widgetImages(widget)[0]!]!);
@@ -455,25 +497,30 @@ function placedAgainstAnchor(e: Placed, w: Widget | undefined): boolean {
 /** A new widget for an appended element, before its fields are applied. */
 function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
   switch (e.kind) {
-    case 'image':
-      return {
-        type: WidgetType.Static,
-        source: 0,
-        globalIndex: 0,
-        x: 0,
-        y: 0,
-        alignCode: 0,
-        alignTarget: 0xffff,
-        image: refs[0]!,
-        interaction: 0,
-      };
+    case 'image': {
+      const placed = { source: 0, globalIndex: 0, x: 0, y: 0, alignCode: 0, alignTarget: 0xffff };
+      const image = refs[0]!;
+      return isTurned(e)
+        ? {
+            ...placed,
+            type: WidgetType.Hand,
+            pivotX: 0,
+            pivotY: 0,
+            startAngle: 0,
+            endAngle: 0,
+            image,
+          }
+        : { ...placed, type: WidgetType.Static, image, interaction: 0 };
+    }
     case 'digit':
     case 'sprite':
       return { type: WidgetType.Sprite, source: 0, globalIndex: 0, x: 0, y: 0, frames: refs };
     case 'animation':
       return animation({ x: 0, y: 0, periodMs: 0, frames: refs });
     case 'text':
-      return pair({ source: 0, x: 0, y: 0, width: 0, height: 0, color: 0, font: 0 });
+      return isTurned(e)
+        ? blankComp()
+        : pair({ source: 0, x: 0, y: 0, width: 0, height: 0, color: 0, font: 0 });
     default:
       return {
         type: WidgetType.Rule,
@@ -490,11 +537,34 @@ function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
   }
 }
 
+/** The font_N.bin binding text `e` draws with, or `undefined` after reporting that it has none. */
+function boundFont(
+  e: TextElement,
+  bindings: Map<number, FontBindingEntry>,
+  problem: (m: string) => void
+): number | undefined {
+  const { selector, size, binding } = e.font;
+  const matches = [...bindings].filter(([, b]) => b.selector === selector && b.pixelSize === size);
+  const font = binding ?? matches[0]?.[0];
+  if (font !== undefined && matches.some(([n]) => n === font)) return font;
+  problem(
+    `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can also use the ROM fonts in ROM_FONTS: ${ROM_FAMILIES.join(', ')}, see packages/project/README.md)`
+  );
+  return undefined;
+}
+
+/** What writing an element's fields needs from its face: its font bindings, digits item and pictures. */
+interface FieldContext {
+  bindings: Map<number, FontBindingEntry>;
+  digitsItem: number | undefined;
+  pictures: readonly Raster[];
+}
+
 /** Write an element's fields over its widget (images are already in place). */
 function applyFields(
   e: Exclude<Element, { kind: 'keep' }>,
   w: Widget,
-  bindings: Map<number, FontBindingEntry>,
+  { bindings, digitsItem, pictures }: FieldContext,
   problem: (m: string) => void
 ): void {
   const src = 'source' in e && e.source !== undefined ? sourceId(e.source)! : undefined;
@@ -502,20 +572,49 @@ function applyFields(
     [w.alignCode, w.alignTarget] =
       e.align === undefined ? [w.alignCode, w.alignTarget] : alignWords(e.align);
     Object.assign(w, { x: e.x, y: e.y, interaction: e.interaction ?? 0, source: src ?? 0 });
+  } else if (e.kind === 'image' && w.type === WidgetType.Hand) {
+    if (src !== undefined || e.interaction)
+      problem('a turned picture takes no source or interaction');
+    const picture = pictures[w.image]!;
+    if (picture.format === ImageFormat.Indexed8)
+      problem(
+        'a turned picture cannot be indexed8 or matte: the firmware draws a turned palette as nothing'
+      );
+    const angle = turnDegrees(e.rotation);
+    [w.alignCode, w.alignTarget] = e.align === undefined ? [0, 0xffff] : alignWords(e.align);
+    Object.assign(w, {
+      x: e.x,
+      y: e.y,
+      source: DataSource.Battery,
+      pivotX: Math.trunc(picture.width / 2),
+      pivotY: Math.trunc(picture.height / 2),
+      startAngle: angle,
+      endAngle: angle,
+    });
   } else if ((e.kind === 'digit' || e.kind === 'sprite') && w.type === WidgetType.Sprite) {
     Object.assign(w, { x: e.x, y: e.y, source: src });
   } else if (e.kind === 'animation' && w.type === WidgetType.Animation) {
     Object.assign(w, { x: e.x, y: e.y, periodMs: Math.round(1000 / e.fps) });
+  } else if (e.kind === 'text' && w.type === WidgetType.Comp) {
+    const font = boundFont(e, bindings, problem);
+    const part = turnedTextPart(e, src, digitsItem, problem);
+    if (font === undefined || part === undefined) return;
+    const [alignCode, alignTarget] = alignWords(e.align);
+    Object.assign(w, {
+      x: e.x,
+      y: e.y,
+      width: e.width,
+      height: e.height,
+      alignCode,
+      alignTarget,
+      color: parseColor(e.color),
+      rotation: turnTenths(e.rotation),
+      font,
+      parts: [part, EMPTY_PART, EMPTY_PART, EMPTY_PART],
+    });
   } else if (e.kind === 'text' && w.type === WidgetType.Pair) {
-    const { selector, size, binding } = e.font;
-    const matches = [...bindings].filter(
-      ([, b]) => b.selector === selector && b.pixelSize === size
-    );
-    const font = binding ?? matches[0]?.[0];
-    if (font === undefined || !matches.some(([n]) => n === font))
-      return problem(
-        `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can also use the ROM fonts in ROM_FONTS: ${ROM_FAMILIES.join(', ')}, see packages/project/README.md)`
-      );
+    const font = boundFont(e, bindings, problem);
+    if (font === undefined) return;
     const [alignCode, alignTarget] = alignWords(e.align);
     Object.assign(w, {
       x: e.x,
