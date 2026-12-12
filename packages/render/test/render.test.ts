@@ -13,7 +13,10 @@ import {
   type StyleEntry,
   type Widget,
 } from '../../format/src/index.ts';
+import { box, newCtx } from '../src/core.ts';
+import { approxFont } from '../src/font.ts';
 import { animationFrame, render } from '../src/index.ts';
+import { drawLabel, drawTurnedLabel } from '../src/text.ts';
 
 const RED = 0xf800;
 const GREEN = 0x07e0;
@@ -256,5 +259,49 @@ describe('render() on a synthetic face', () => {
     expect(anchorHidden.boxes).toEqual(everything.boxes);
     expect([px(anchorHidden, 10, 20), px(anchorHidden, 12, 25)]).toEqual([0, GREEN]);
     expect(render(twoStatics, { visible: () => true }).rgb565).toEqual(everything.rgb565);
+  });
+});
+
+/** Size and middle of the lit pixels of a 256-wide frame. */
+const litBounds = (buf: Uint16Array) => {
+  const lit = [...buf.keys()].filter((i) => buf[i]);
+  const xs = lit.map((i) => i % 256);
+  const ys = lit.map((i) => Math.floor(i / 256));
+  return {
+    width: Math.max(...xs) - Math.min(...xs) + 1,
+    height: Math.max(...ys) - Math.min(...ys) + 1,
+    x: (Math.max(...xs) + Math.min(...xs)) / 2,
+    y: (Math.max(...ys) + Math.min(...ys)) / 2,
+  };
+};
+
+describe('turned labels', () => {
+  const WHITE = 0xffff;
+  const label = { font: approxFont(24), color: WHITE, letterSpace: 0, align: 2 };
+  const coords = box(48, 180, 160, 40);
+  const centre = { x: 128, y: 200 };
+
+  it('stands a label on end about its centre when turned a quarter turn', () => {
+    const flat = newCtx(256, 402);
+    drawLabel(flat, label, coords, '12345');
+    const turned = newCtx(256, 402);
+    drawTurnedLabel(turned, label, coords, '12345', 900, centre);
+    const before = litBounds(flat.buf);
+    const after = litBounds(turned.buf);
+    expect(before.width).toBeGreaterThan(before.height);
+    expect(after.height).toBeGreaterThan(after.width);
+    const turnedCentre = {
+      x: centre.x - (before.y - centre.y),
+      y: centre.y + (before.x - centre.x),
+    };
+    expect(Math.abs(after.x - turnedCentre.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(after.y - turnedCentre.y)).toBeLessThanOrEqual(2);
+  });
+
+  it('draws nothing and covers nothing when turned off the screen', () => {
+    const ctx = newCtx(256, 402);
+    const offScreen = box(400, 180, 160, 40);
+    expect(drawTurnedLabel(ctx, label, offScreen, '12345', 450, { x: 480, y: 200 })).toBeNull();
+    expect(ctx.buf.some(Boolean)).toBe(false);
   });
 });

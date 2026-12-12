@@ -67,7 +67,7 @@ function sinCos10(tenths: number): [number, number] {
 }
 
 /** lv_point_transform (static sin/cos cache aside). */
-function pointTransform(
+export function pointTransform(
   x: number,
   y: number,
   angle: number,

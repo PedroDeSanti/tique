@@ -87,6 +87,8 @@ export interface Ctx {
   width: number;
   clip: Area;
   masks: Mask[];
+  /** Alpha per pixel when the buffer is a layer with transparency (LVGL's screen_transp), else absent. */
+  alpha?: Uint8Array;
 }
 
 /** A black `width` × `height` frame with no masks, clipped to itself. */
@@ -128,9 +130,49 @@ export function blend(ctx: Ctx, dsc: Blend): void {
     return;
   }
   const color = dsc.color ?? 0;
-  if (mask) fillThroughMask(ctx, clipped, color, dsc.opa, mask, maskArea);
+  if (ctx.alpha) fillArgb(ctx, ctx.alpha, clipped, color, dsc.opa, mask, maskArea);
+  else if (mask) fillThroughMask(ctx, clipped, color, dsc.opa, mask, maskArea);
   else if (dsc.opa >= OPA_MAX) fillOpaque(ctx, clipped, color);
   else fillTranslucent(ctx, clipped, color, dsc.opa);
+}
+
+/** lv_color_mix_with_alpha: `fg` at `fgOpa` over `bg` at `bgOpa`, as [colour, opacity]. */
+function mixWithAlpha(bg: number, bgOpa: number, fg: number, fgOpa: number): [number, number] {
+  if (fgOpa >= OPA_MAX || bgOpa <= OPA_MIN) return [fg, fgOpa];
+  if (fgOpa <= OPA_MIN) return [bg, bgOpa];
+  if (bgOpa >= OPA_MAX) return [mix(fg, bg, fgOpa), 255];
+  const resOpa = 255 - (((255 - fgOpa) * (255 - bgOpa)) >> 8);
+  return [mix(fg, bg, div(fgOpa * 255, resOpa)), resOpa];
+}
+
+/**
+ * fill_argb with set_px_argb: a fill into a layer with transparency, where each pixel keeps its own opacity. A
+ * pixel whose opacity ends at or below LV_OPA_MIN keeps its old colour.
+ */
+function fillArgb(
+  ctx: Ctx,
+  alpha: Uint8Array,
+  area: Area,
+  color: number,
+  opa: number,
+  mask: Uint8Array | undefined,
+  maskArea: Area
+): void {
+  const { buf, width } = ctx;
+  const setPixel = (i: number, pixelOpa: number) => {
+    const [res, resOpa] = mixWithAlpha(buf[i]!, alpha[i]!, color, pixelOpa);
+    alpha[i] = resOpa;
+    if (resOpa > OPA_MIN) buf[i] = res;
+  };
+  for (let y = area.y1; y <= area.y2; y++) {
+    let m0 = offsetIn(maskArea, area.x1, y);
+    for (let x = area.x1; x <= area.x2; x++, m0++) {
+      const i = y * width + x;
+      const m = mask ? mask[m0]! : 255;
+      if (opa >= OPA_MAX) setPixel(i, m);
+      else if (m) setPixel(i, m >= OPA_MAX ? opa : (m * opa) >> 8);
+    }
+  }
 }
 
 function fillOpaque(ctx: Ctx, area: Area, color: number): void {

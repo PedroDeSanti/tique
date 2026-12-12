@@ -34,7 +34,7 @@ import {
 import { drawLine, lineBox } from './line.ts';
 import { radiusMask } from './mask-radius.ts';
 import { drawRect } from './rect.ts';
-import { drawLabel, type LvFont } from './text.ts';
+import { drawLabel, drawTurnedLabel, type LvFont } from './text.ts';
 
 export type { Area } from './core.ts';
 export { mix } from './core.ts';
@@ -135,6 +135,9 @@ const digits = (n: number, fmt: number) => (fmt >= 2 ? String(n).padStart(fmt, '
 
 /** Types 8, 10, 11, 12, 14, 15: the firmware builds nothing for them either. */
 const inert = () => null;
+
+/** A Comp's rotation as refr_obj takes a transform angle: tenths of a degree, one turn above 3600 taken off. */
+const turnAngle = (rotation: number) => (rotation > 3600 ? rotation - 3600 : rotation);
 
 const images = new WeakMap<Raster, LvImage>();
 
@@ -328,18 +331,24 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     return approxFont(size);
   };
 
-  const label = (wd: PairWidget | CompWidget, i: number, text: string): Area => {
+  const label = (wd: PairWidget | CompWidget, i: number, text: string): Area | null => {
     const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
     const area = box(x, y, wd.width, wd.height);
     const align = wd.alignCode === 1 ? 1 : wd.alignCode === 3 ? 3 : 2;
     const letterSpace = wd.type === WidgetType.Comp ? wd.letterSpacing : 0;
-    drawLabel(
-      ctx,
-      { font: fontFor(wd.font, `widget ${i}`), color: to565(wd.color), letterSpace, align },
-      area,
-      text
-    );
-    return area;
+    const dsc = {
+      font: fontFor(wd.font, `widget ${i}`),
+      color: to565(wd.color),
+      letterSpace,
+      align,
+    };
+    const angle = wd.type === WidgetType.Comp ? turnAngle(wd.rotation) : 0;
+    if (!angle) {
+      drawLabel(ctx, dsc, area, text);
+      return area;
+    }
+    const centre = { x: x + div(wd.width, 2), y: y + div(wd.height, 2) };
+    return drawTurnedLabel(ctx, dsc, area, text, angle, centre);
   };
 
   type Draw<K extends WidgetType> = (wd: Extract<Widget, { type: K }>, i: number) => Area | null;
@@ -387,7 +396,6 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       return label(wd, i, text);
     },
     [WidgetType.Comp]: (wd, i) => {
-      if (wd.rotation) approximate.push(`widget ${i}: rotated text is drawn unrotated`);
       const order = wd.order && wd.order !== NONE ? (items[wd.order] ?? '1234') : '1234';
       let text = '';
       for (const partNumber of order) {
