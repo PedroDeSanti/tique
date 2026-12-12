@@ -1,7 +1,7 @@
 import type { RenderResult } from '@fit3/render';
 import { useState, type ReactNode } from 'react';
 
-import { StatusIsland, TitleIsland } from './header';
+import { ApproximationList, StatusIsland, TitleIsland } from './header';
 import { FrameCorners, SlidersHorizontal, Stack } from './icons';
 import { Island, IslandButton, IslandSeparator, PanelHeading } from './island';
 import { Transport, ViewToggles } from './playback';
@@ -105,6 +105,7 @@ export function PhoneChrome({
       </PhoneSheet>
       <PhoneSheet title="Preview" className="overflow-y-auto" {...sheetProps('preview')}>
         <StatusIsland className="mx-2 mt-2 self-start bg-transparent shadow-none" result={result} />
+        <ApproximationList result={result} />
         <PreviewPanel className={`${IN_SHEET} overflow-visible`} clock={clock} />
       </PhoneSheet>
       <PhoneSheet title="View" {...sheetProps('view')}>
