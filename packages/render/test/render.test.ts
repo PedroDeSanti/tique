@@ -302,6 +302,36 @@ describe('render() on a synthetic face', () => {
   });
 });
 
+/** A 20×2 green hand pivoting on its left end at (128, 200), held at `angle` either way. */
+const hand = (source: number, angle: number): Widget => ({
+  ...base,
+  source,
+  type: WidgetType.Hand,
+  x: 128,
+  y: 199,
+  alignCode: 0,
+  alignTarget: 0xffff,
+  pivotX: 0,
+  pivotY: 1,
+  startAngle: angle,
+  endAngle: angle,
+  image: 0,
+});
+const pointsAt = (widget: Widget, time: string, x: number, y: number) =>
+  px(render(face([widget], [raster(20, 2, GREEN)]), { time }), x, y) === GREEN;
+
+describe('hands', () => {
+  it('turns a clock hand whose two angles match a whole turn back', () => {
+    const second = hand(DataSource.Second, 90);
+    expect(pointsAt(second, '10:08:00', 128, 215)).toBe(true);
+    expect(pointsAt(second, '10:08:15', 143, 200)).toBe(true);
+  });
+
+  it('holds any other hand whose two angles match at that angle', () => {
+    expect(pointsAt(hand(DataSource.Battery, 90), '10:08:15', 128, 215)).toBe(true);
+  });
+});
+
 /** Size and middle of the lit pixels of a 256-wide frame. */
 const litBounds = (buf: Uint16Array) => {
   const lit = [...buf.keys()].filter((i) => buf[i]);

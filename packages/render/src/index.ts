@@ -14,6 +14,7 @@ import {
   type AnimationWidget,
   type ArcWidget,
   type CompWidget,
+  type HandWidget,
   type Face,
   type ImageArcWidget,
   type PairWidget,
@@ -225,6 +226,17 @@ interface Clock {
   weekday: number;
 }
 
+const CLOCK_HANDS = new Set([Source.Hour, Source.Minute, Source.Second]);
+
+/**
+ * The degrees a Hand sweeps over its source's range. A clock hand always goes a whole turn, clockwise
+ * when its end angle is past its start and back otherwise, so one whose two angles match still moves.
+ */
+function handSweep({ source, startAngle, endAngle }: HandWidget): number {
+  if (!CLOCK_HANDS.has(source)) return endAngle - startAngle;
+  return endAngle > startAngle ? 360 : -360;
+}
+
 /** Days since Sunday, the weekday a Hand widget turns with. */
 const daysSinceSunday = (date: Clock) => (date.weekday + 1) % 7;
 
@@ -415,7 +427,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
                 : wd.source === Source.Month
                   ? [now.month, 12]
                   : [progress(wd.source), 100];
-      let angle = wd.startAngle * 10 + div((wd.endAngle - wd.startAngle) * 10 * num, den);
+      let angle = wd.startAngle * 10 + div(handSweep(wd) * 10 * num, den);
       angle = ((angle % 3600) + 3600) % 3600;
       return image(raster, x, y, { angle, pivotX: wd.pivotX, pivotY: wd.pivotY });
     },
