@@ -50,6 +50,8 @@ export interface PackFont {
   kern: Record<string, number>;
   /** Index of the lv_font_t.fallback font, -1 for none. */
   fallback?: number;
+  /** Rebuilt from the Roboto TTFs (tools/emu/roboto_fonts.py) for a NAND font the pack lacks; drawn, but approximate. */
+  reconstructed?: boolean;
 }
 
 const decodeBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));

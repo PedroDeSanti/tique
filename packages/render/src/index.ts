@@ -322,11 +322,14 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     const binding = bindings.find((e) => e.path.endsWith(`font_${n}.bin`));
     const size = binding?.pixelSize ?? 24;
     if (binding && opts.fonts) {
+      const font = `font_${n} (selector ${binding.selector}, ${size} px)`;
       const index = opts.fonts.map[`${binding.selector}/${size}`];
-      if (index !== undefined && index >= 0) return packFont(opts.fonts, index);
-      approximate.push(
-        `${what}: font_${n} (selector ${binding.selector}, ${size} px) is not in the font pack`
-      );
+      if (index !== undefined && index >= 0) {
+        if (opts.fonts.fonts[index]?.reconstructed)
+          approximate.push(`${what}: ${font} is rebuilt from Roboto, not read from the watch`);
+        return packFont(opts.fonts, index);
+      }
+      approximate.push(`${what}: ${font} is not in the font pack`);
     } else approximate.push(`${what}: no font pack`);
     return approxFont(size);
   };

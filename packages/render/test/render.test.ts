@@ -14,7 +14,7 @@ import {
   type Widget,
 } from '../../format/src/index.ts';
 import { box, newCtx } from '../src/core.ts';
-import { approxFont } from '../src/font.ts';
+import { approxFont, type FontPack } from '../src/font.ts';
 import { animationFrame, render } from '../src/index.ts';
 import { drawLabel, drawTurnedLabel } from '../src/text.ts';
 
@@ -133,6 +133,46 @@ describe('render() on a synthetic face', () => {
     );
     expect(out.approximate).toEqual(['widget 0: no font pack']);
     expect(out.rgb565.some((c) => c !== 0)).toBe(true);
+  });
+
+  it('flags text in a font rebuilt from Roboto as approximate', () => {
+    const pair: Widget = {
+      ...base,
+      source: 41,
+      type: WidgetType.Pair,
+      x: 0,
+      y: 0,
+      width: 80,
+      height: 20,
+      alignCode: 1,
+      alignTarget: 0,
+      color: 0xffffffff,
+      font: 0,
+      numberFormat: 0,
+      dictionaryBase: 0xffff,
+    };
+    const binding = {
+      kind: 'fontBinding' as const,
+      path: './x/font_0.bin',
+      selector: 1,
+      role: '',
+      pixelSize: 20,
+      raw: new Uint8Array(92),
+    };
+    const fonts: FontPack = {
+      format: 'fit3-fontpack',
+      version: 1,
+      firmware: '',
+      lang: 'en',
+      nandFonts: false,
+      map: { '1/20': 0 },
+      fonts: [{ lineHeight: 24, baseLine: 5, glyphs: {}, kern: {}, reconstructed: true }],
+    };
+    const withBinding = face([pair]);
+    withBinding.entries.push(binding);
+    expect(render(withBinding, { fonts }).approximate).toEqual([
+      'widget 0: font_0 (selector 1, 20 px) is rebuilt from Roboto, not read from the watch',
+    ]);
   });
 
   it('flags widget types it does not draw', () => {

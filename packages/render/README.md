@@ -37,6 +37,15 @@ The format is JSON: `{format: 'fit3-fontpack', version: 1, firmware, lang, nandF
 - Each font is `{lineHeight, baseLine, glyphs, kern, fallback?}`.
 - `glyphs[codepoint]` is `[advance, w, h, ox, oy, bpp, base64 bitmap]`, packed as LVGL packs it.
 - `kern["a,b"]` is the change in advance.
+- `reconstructed: true` marks a font rebuilt from Roboto (below), not read from the watch.
+
+The watch loads Roboto Regular/Bold/Medium (selectors 1/2/3) at most sizes from NAND files the OTA package lacks, so those bindings map to −1. The ROM's own Roboto fonts are `lv_font_conv` 1.5.3 output of Google's `Roboto_Hinted_20120823` release at 2 bpp with default hinting, and rebuilding them that way matches them exactly: every glyph's metrics and bitmap, the kerning, the line height and the baseline. To fill the missing bindings, run this after `extract_fonts.py`:
+
+```sh
+cd tools/emu && .venv/bin/python -I roboto_fonts.py   # needs bunx; downloads the Apache-2.0 Roboto zip once
+```
+
+The script first checks its output against the ROM Roboto fonts, then rebuilds U+0020–U+007A and U+00B0 for each missing size. Nobody knows if the NAND files were built with the same settings, so `render` draws these fonts but adds an entry to `approximate`.
 
 Without a pack, `render` draws a 3×5 block stand-in and adds an entry to `approximate`.
 
