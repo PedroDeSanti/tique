@@ -172,6 +172,7 @@ function run(c: Case) {
     date: c.date,
     values: { hr: c.hr ?? 89, steps: c.steps ?? 3457, battery: c.battery ?? 75, kcal: c.kcal ?? 0 },
     animFrame: animFrameAfter(c.animFrame ?? 0),
+    amPm: true,
     fonts,
   };
   const style = c.aod ? aod(face) : styles(face)[c.style ?? 0];

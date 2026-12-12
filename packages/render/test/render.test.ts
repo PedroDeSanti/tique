@@ -302,6 +302,22 @@ describe('render() on a synthetic face', () => {
   });
 });
 
+describe('AM/PM', () => {
+  const amPm: Widget = {
+    ...base,
+    source: DataSource.AmPm,
+    type: WidgetType.Sprite,
+    x: 0,
+    y: 0,
+    frames: [0, 0],
+  };
+
+  it('hides AM/PM, as a watch on the 24-hour clock does, unless asked to show it', () => {
+    expect(render(face([amPm])).boxes[0]).toBeNull();
+    expect(px(render(face([amPm]), { amPm: true }), 0, 0)).toBe(RED);
+  });
+});
+
 /** A 20×2 green hand pivoting on its left end at (128, 200), held at `angle` either way. */
 const hand = (source: number, angle: number): Widget => ({
   ...base,

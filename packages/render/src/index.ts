@@ -85,6 +85,11 @@ export interface RenderOptions {
   animFrame?: number;
   /** Playback time: each Animation widget steps by its own `periodMs`. Overrides `animFrame`. */
   elapsedMs?: number;
+  /**
+   * Whether AM/PM shows. A watch on the 24-hour clock hides every AM/PM widget (the default, as on
+   * the band); the emulator, whose settings store is all zeros, draws them.
+   */
+  amPm?: boolean;
   /** ROM fonts (see tools/emu/extract_fonts.py). Without it text uses a block-letter stand-in. */
   fonts?: FontPack;
   /** Locale table to take dictionary strings from ("en" → font_en.bin). Default "en", else the first table. */
@@ -255,6 +260,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   const values = { ...DEFAULT_VALUES, ...opts.values };
   const goals = { steps: 0, kcal: 0, activeTime: 0, floors: 0, water: 0, ...opts.goals };
   const now = clock(opts.time ?? '10:08:00', opts.date ?? '2023-12-28');
+  const showsAmPm = opts.amPm === true;
   const approximate: string[] = [];
   const ctx = newCtx(PANEL_WIDTH, PANEL_HEIGHT);
   const tables = face.entries.flatMap((e) => (e.kind === 'localeTable' ? [e] : []));
@@ -453,7 +459,7 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
       let text = '';
       for (const partNumber of order) {
         const part = wd.parts[Number(partNumber) - 1];
-        if (!part || part.base === NONE) continue;
+        if (!part || part.base === NONE || (!showsAmPm && part.source === Source.AmPm)) continue;
         let mid = '';
         if (part.source !== NONE) {
           if (part.numeric) {
@@ -541,6 +547,10 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     }
   };
   style.widgets.forEach((wd, i) => {
+    if (!showsAmPm && wd.source === Source.AmPm) {
+      boxes[i] = null;
+      return;
+    }
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DRAW[wd.type] takes wd; TS cannot correlate the unions
     const draw = DRAW[wd.type] as ((w: Widget, i: number) => Area | null) | undefined;
     if (draw)
