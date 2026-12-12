@@ -131,7 +131,7 @@ export interface TextElement extends Base, Placed {
   dictionary?: number;
   /**
    * Degrees clockwise about the box's centre. A turned text compiles to a Comp (type 13), which the
-   * firmware draws into a canvas and turns; its align then only places the text inside the box.
+   * firmware draws into a canvas and turns; its box sits where a Pair's would.
    * Omitted or a whole turn: an upright Pair.
    */
   rotation?: number;
@@ -240,9 +240,6 @@ export function withPicturesOf(
 /** `degrees` clockwise as the tenths of a degree a Comp keeps, in 0..3599. */
 export const turnTenths = (degrees: number | undefined) =>
   ((Math.round((degrees ?? 0) * 10) % 3600) + 3600) % 3600;
-
-/** Whether text `e` can turn: a turned Comp aligns left, centre or right, not by align codes. */
-export const canTurn = (e: TextElement) => typeof e.align === 'string';
 
 /** Whether text `e` turns, and so compiles to a Comp rather than a Pair. */
 export const isTurned = (e: TextElement) => turnTenths(e.rotation) !== 0;

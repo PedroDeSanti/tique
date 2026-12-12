@@ -384,12 +384,7 @@ describe.skipIf(!existsSync(stockPath(69)))('turned text', () => {
   it('compiles to a Comp the firmware turns, reading digits from the "0123456789" item', () => {
     const widget = styles(parse(withSteps({ align: 'center' })))[0]!.widgets.at(-1)!;
     if (widget.type !== WidgetType.Comp) throw new Error('not a Comp');
-    expect([widget.x, widget.y, widget.width, widget.rotation]).toEqual([
-      128 - 60 + 10,
-      200,
-      120,
-      300,
-    ]);
+    expect([widget.x, widget.y, widget.width, widget.rotation]).toEqual([10, 200, 120, 300]);
     expect(widget.parts[0]).toMatchObject({ base: 7, numeric: 1 });
   });
 
@@ -408,19 +403,13 @@ describe.skipIf(!existsSync(stockPath(69)))('turned text', () => {
     const p = clone(project);
     Object.assign(
       p.style.find((e) => e.id === 'w10-pair-Steps')!,
-      { rotation: 90, align: 'left' }
+      { rotation: 90 }
     );
     const widgets = styles(parse(compile(p, (path) => assets.get(path)!, stock).bytes))[0]!.widgets;
     expect(widgets.map((w) => WidgetType[w.type])).toEqual(
       styles(parse(stock))[0]!.widgets.map((w, i) => (i === 10 ? 'Comp' : WidgetType[w.type]))
     );
     expect(widgets[10]).toMatchObject({ rotation: 900, globalIndex: 10 });
-  });
-
-  it('refuses align codes, which a turned text cannot place', () => {
-    expect(() => withSteps({ align: { code: 5, target: 0 } })).toThrow(
-      /aligns as left, center or right/
-    );
   });
 });
 

@@ -386,14 +386,13 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   const label = (wd: PairWidget | CompWidget, i: number, text: string): Area | null => {
     const font = fontFor(wd.font, `widget ${i}`);
     const color = to565(wd.color);
+    const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
+    const area = box(x, y, wd.width, wd.height);
     if (wd.type === WidgetType.Comp && wd.rotation) {
       const align = turnedTextAlign(wd.alignCode);
       const dsc = { font, color, letterSpace: wd.letterSpacing, align };
-      const area = box(wd.x, wd.y, wd.width, wd.height);
       return drawTurnedLabel(ctx, dsc, area, text, turnAngle(wd.rotation));
     }
-    const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
-    const area = box(x, y, wd.width, wd.height);
     const align =
       wd.alignCode === LEFT_TEXT
         ? LEFT_TEXT

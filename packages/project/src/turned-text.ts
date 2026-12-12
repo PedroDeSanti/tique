@@ -5,13 +5,7 @@
  *
  * @module
  */
-import {
-  PANEL_WIDTH,
-  WidgetType,
-  type CompPart,
-  type CompWidget,
-  type Face,
-} from '../../format/src/index.ts';
+import { WidgetType, type CompPart, type CompWidget, type Face } from '../../format/src/index.ts';
 import { sourceOf, type TextElement } from './schema.ts';
 
 /** The dictionary item that maps each digit to itself, which a numeric Comp part draws through. */
@@ -83,33 +77,6 @@ export function turnedTextPart(
   return { ...EMPTY_PART, source, base: digitsItem, numeric: 1, numberFormat: e.numberFormat };
 }
 
-/**
- * The panel x of a text's box: a turned text's canvas sits at its x as is (0x2c107ee4), while its
- * align, which places a Pair's box on the panel, only places the text inside the box.
- */
-export function panelX(
-  e: Pick<TextElement, 'x' | 'width' | 'align'>,
-  problem: (m: string) => void
-): number | undefined {
-  if (typeof e.align === 'object') {
-    problem('a turned text aligns as left, center or right, not by align codes');
-    return undefined;
-  }
-  return boxLeft(e.align, e.width) + e.x;
-}
-
-/** The panel x a Pair's box starts at when its x is 0, for each align a turned text can have. */
-function boxLeft(align: 'left' | 'center' | 'right', width: number): number {
-  if (align === 'center') return Math.trunc(PANEL_WIDTH / 2) - Math.trunc(width / 2);
-  if (align === 'right') return PANEL_WIDTH - width;
-  return 0;
-}
-
-/** The align a turned text's alignCode 1–3 means for the text inside its box. */
-const ALIGN_OF_CODE = { 1: 'left', 2: 'center', 3: 'right' } as const;
-
-const isAlignCode = (code: number): code is keyof typeof ALIGN_OF_CODE => code in ALIGN_OF_CODE;
-
 const sameParts = (a: CompPart, b: CompPart) =>
   a.source === b.source &&
   a.prefix === b.prefix &&
@@ -121,12 +88,12 @@ const sameParts = (a: CompPart, b: CompPart) =>
 /** What of a text element a Comp gives when it is exactly a turned text as `turnedTextPart` builds one. */
 export type TurnedTextFields = Pick<
   TextElement,
-  'source' | 'x' | 'align' | 'numberFormat' | 'dictionary' | 'rotation'
+  'source' | 'numberFormat' | 'dictionary' | 'rotation'
 >;
 
 /**
  * The text fields of Comp `w` when compiling them back gives `w` byte for byte: turned, one part
- * with no prefix or suffix, text aligned left, centre or right, no letter spacing and no part order;
+ * with no prefix or suffix, no letter spacing and no part order;
  * `undefined` for any other Comp, which stays a kept widget.
  */
 export function turnedTextOf(
@@ -138,7 +105,6 @@ export function turnedTextOf(
     w.rotation > 0 &&
     w.rotation < 3600 &&
     w.source === 0 &&
-    w.alignTarget === 0 &&
     w.letterSpacing === 0 &&
     w.order === NO_ITEM &&
     rest.every((other) => sameParts(other, EMPTY_PART)) &&
@@ -147,12 +113,9 @@ export function turnedTextOf(
     part.source !== NO_ITEM &&
     part.base !== NO_ITEM &&
     (part.numeric === 1 ? part.base === digitsItem : part.numeric === 0 && part.numberFormat === 0);
-  if (!plain || !isAlignCode(w.alignCode)) return undefined;
-  const align = ALIGN_OF_CODE[w.alignCode];
+  if (!plain) return undefined;
   return {
     source: sourceOf(part.source),
-    x: w.x - boxLeft(align, w.width),
-    align,
     numberFormat: part.numberFormat,
     ...(part.numeric === 1 ? {} : { dictionary: part.base }),
     rotation: w.rotation / 10,

@@ -196,11 +196,13 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             kind: 'text',
             id,
             reuse,
+            x: w.x,
             y: w.y,
             width: w.width,
             height: w.height,
             font: textFont(w.font),
             color: formatColor(w.color),
+            align: align(w.alignCode, w.alignTarget),
             ...turned,
           };
         }

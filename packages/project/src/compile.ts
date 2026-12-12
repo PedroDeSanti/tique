@@ -45,7 +45,7 @@ import {
 import { flattenStills } from './flatten.ts';
 import { bindFonts, ROM_FAMILIES } from './fonts.ts';
 import { optimizePictures } from './optimize.ts';
-import { blankComp, digitsItemOf, EMPTY_PART, panelX, turnedTextPart } from './turned-text.ts';
+import { blankComp, digitsItemOf, EMPTY_PART, turnedTextPart } from './turned-text.ts';
 import {
   parseColor,
   picturesOf,
@@ -560,14 +560,15 @@ function applyFields(
   } else if (e.kind === 'text' && w.type === WidgetType.Comp) {
     const font = boundFont(e, bindings, problem);
     const part = turnedTextPart(e, src, digitsItem, problem);
-    const x = panelX(e, problem);
-    if (font === undefined || part === undefined || x === undefined) return;
+    if (font === undefined || part === undefined) return;
+    const [alignCode, alignTarget] = alignWords(e.align);
     Object.assign(w, {
-      x,
+      x: e.x,
       y: e.y,
       width: e.width,
       height: e.height,
-      alignCode: alignWords(e.align)[0],
+      alignCode,
+      alignTarget,
       color: parseColor(e.color),
       rotation: turnTenths(e.rotation),
       font,
