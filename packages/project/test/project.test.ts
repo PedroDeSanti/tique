@@ -404,6 +404,19 @@ describe.skipIf(!existsSync(stockPath(69)))('turned text', () => {
     });
   });
 
+  it('turns a reused text in place, keeping its draw order', () => {
+    const p = clone(project);
+    Object.assign(
+      p.style.find((e) => e.id === 'w10-pair-Steps')!,
+      { rotation: 90, align: 'left' }
+    );
+    const widgets = styles(parse(compile(p, (path) => assets.get(path)!, stock).bytes))[0]!.widgets;
+    expect(widgets.map((w) => WidgetType[w.type])).toEqual(
+      styles(parse(stock))[0]!.widgets.map((w, i) => (i === 10 ? 'Comp' : WidgetType[w.type]))
+    );
+    expect(widgets[10]).toMatchObject({ rotation: 900, globalIndex: 10 });
+  });
+
   it('refuses align codes, which a turned text cannot place', () => {
     expect(() => withSteps({ align: { code: 5, target: 0 } })).toThrow(
       /aligns as left, center or right/

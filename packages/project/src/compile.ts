@@ -111,6 +111,28 @@ const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
 const widgetTypeOf = (e: Exclude<Element, { kind: 'keep' }>): WidgetType =>
   e.kind === 'text' && isTurned(e) ? WidgetType.Comp : KIND_TYPE[e.kind];
 
+const TEXT_TYPES = new Set([WidgetType.Pair, WidgetType.Comp]);
+
+/** Whether text `e` takes over text widget `w` of the other type: a text turning or standing up. */
+const turnsInPlace = (e: Exclude<Element, { kind: 'keep' }>, w: Widget) =>
+  e.kind === 'text' && TEXT_TYPES.has(w.type);
+
+/**
+ * The widget at `slot` of `style` for `e`, swapped in place for a fresh one of the other text type
+ * when `e` turns or stands up, so it keeps its draw order and the place later widgets align to.
+ */
+function retypedText(
+  style: StyleEntry,
+  slot: number,
+  e: Exclude<Element, { kind: 'keep' }>
+): Widget {
+  const w = style.widgets[slot]!;
+  if (w.type === widgetTypeOf(e) || !turnsInPlace(e, w)) return w;
+  const retyped = { ...fresh(e, []), globalIndex: w.globalIndex };
+  style.widgets[slot] = retyped;
+  return retyped;
+}
+
 /** Align codes that place a box against another one's width (§8.2). */
 const CENTRED = 2;
 const RIGHT = 3;
@@ -198,7 +220,7 @@ function assembled(
         problems.push(
           `${at(e)}: skeleton widget ${e.reuse} is ${WidgetType[w.type]}, not ${e.type}`
         );
-      else if (w && e.kind !== 'keep' && w.type !== widgetTypeOf(e))
+      else if (w && e.kind !== 'keep' && w.type !== widgetTypeOf(e) && !turnsInPlace(e, w))
         problems.push(
           `${at(e)}: skeleton widget ${e.reuse} is ${WidgetType[w.type]}, not a ${e.kind}`
         );
@@ -249,8 +271,9 @@ function assembled(
     let background: RgbaImage | undefined;
     let reusedSoFar = 0;
     for (const element of elements) {
-      const w = element.reuse === undefined ? undefined : style.widgets[reusedSoFar++]!;
+      const reusedSlot = element.reuse === undefined ? undefined : reusedSoFar++;
       if (element.kind === 'keep') continue;
+      const w = reusedSlot === undefined ? undefined : retypedText(style, reusedSlot, element);
       let e = element;
       const pics = picturesOf(e);
       const fmt = 'format' in e ? e.format : undefined;
