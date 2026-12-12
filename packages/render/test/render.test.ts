@@ -319,8 +319,7 @@ describe('turned labels', () => {
   const WHITE = 0xffff;
   const label = { font: approxFont(24), color: WHITE, letterSpace: 0, align: 2 };
   const coords = box(48, 180, 160, 40);
-  /** The middle of `coords`, which the text turns about. */
-  const centre = { x: 128, y: 200 };
+  const turnCentre = { x: 128, y: 200 };
 
   it('stands a label on end about its centre when turned a quarter turn', () => {
     const flat = newCtx(256, 402);
@@ -332,8 +331,8 @@ describe('turned labels', () => {
     expect(before.width).toBeGreaterThan(before.height);
     expect(after.height).toBeGreaterThan(after.width);
     const turnedCentre = {
-      x: centre.x - (before.y - centre.y),
-      y: centre.y + (before.x - centre.x),
+      x: turnCentre.x - (before.y - turnCentre.y),
+      y: turnCentre.y + (before.x - turnCentre.x),
     };
     expect(Math.abs(after.x - turnedCentre.x)).toBeLessThanOrEqual(2);
     expect(Math.abs(after.y - turnedCentre.y)).toBeLessThanOrEqual(2);

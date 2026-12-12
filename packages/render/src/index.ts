@@ -382,7 +382,12 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     }
     const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
     const area = box(x, y, wd.width, wd.height);
-    const align = wd.alignCode === 1 ? 1 : wd.alignCode === 3 ? 3 : 2;
+    const align =
+      wd.alignCode === LEFT_TEXT
+        ? LEFT_TEXT
+        : wd.alignCode === RIGHT_TEXT
+          ? RIGHT_TEXT
+          : CENTRE_TEXT;
     const letterSpace = wd.type === WidgetType.Comp ? wd.letterSpacing : 0;
     drawLabel(ctx, { font, color, letterSpace, align }, area, text);
     return area;
