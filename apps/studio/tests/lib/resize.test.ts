@@ -17,6 +17,7 @@ import {
   scaledElement,
   selectionBox,
   sizedBox,
+  steppedFont,
   tryResize,
   type Resize,
 } from '@/lib/resize';
@@ -110,17 +111,6 @@ describe('dragging a resize handle', () => {
     });
   });
 
-  test('uniform keeps the aspect ratio on an edge too, following its own axis', () => {
-    const uniform = { ...FREE, uniform: true };
-    expect(draggedBox(BOX, 's', { dx: 0, dy: 10 }, uniform)).toEqual({ ...BOX, x2: 49, y2: 39 });
-    expect(draggedBox(BOX, 'w', { dx: 10, dy: 0 }, uniform)).toEqual({
-      x1: 20,
-      y1: 20,
-      x2: 29,
-      y2: 24,
-    });
-  });
-
   test('the box never turns inside out', () => {
     expect(draggedBox(BOX, 'w', { dx: 100, dy: 0 }, FREE)).toEqual({ ...BOX, x1: 29 });
   });
@@ -180,6 +170,13 @@ describe('scaling a group', () => {
     });
   });
 
+  test('a font size button steps to the next size of the same family', () => {
+    const misans = { selector: 0, size: 24 };
+    expect(steppedFont(FONTS, misans, 1)).toEqual({ selector: 0, size: 40 });
+    expect(steppedFont(FONTS, misans, -1)).toBeUndefined();
+    expect(steppedFont(FONTS, { selector: 0, size: 40 }, -1)).toEqual(misans);
+  });
+
   test('the nearest font keeps the family on a tie', () => {
     expect(nearestFont(FONTS, { selector: 0, size: 24 }, 20)).toEqual({ selector: 0, size: 24 });
     expect(nearestFont(FONTS, { selector: 3, size: 16 }, 20)).toEqual({ selector: 3, size: 16 });
@@ -207,6 +204,7 @@ describe('scaling a group', () => {
     expect(canResize(grouped, [0])).toBe(true);
     expect(canResize(grouped, [1, 2])).toBe(true);
     expect(canResize(grouped, [0, 1])).toBe(false);
+    expect(canResize([text], [0])).toBe(false);
     expect(canResize([{ kind: 'keep', id: 'k', reuse: 0, type: 'Arc' }], [0])).toBe(false);
   });
 });

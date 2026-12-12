@@ -12,7 +12,6 @@ import {
   canResizeIn,
   commitTransform,
   isResizing,
-  resizesAsText,
   startTransform,
   transformTo,
 } from './resizing';
@@ -84,7 +83,6 @@ export function TransformBox({
   const selected = useViewer((s) => s.view.selected);
   const transform = useViewer((s) => s.view.transform);
   const resizable = useViewer(canResizeIn);
-  const uniform = useViewer(resizesAsText);
   const phone = usePhoneLayout();
   const touch = useCoarsePointer() || phone;
   const fingers = useFingers(() => {
@@ -112,7 +110,7 @@ export function TransformBox({
       dx: Math.round((event.clientX - at.clientX) * pixels),
       dy: Math.round((event.clientY - at.clientY) * pixels),
     };
-    const modifiers = { keepAspect: !event.shiftKey, fromCentre: event.altKey, uniform };
+    const modifiers = { keepAspect: !event.shiftKey, fromCentre: event.altKey };
     transformTo(draggedBox(at.base, at.handle, offset, modifiers));
   };
   const end = () => {

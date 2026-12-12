@@ -3,12 +3,13 @@ import type { Area } from '@fit3/render';
 import { useState, type KeyboardEvent } from 'react';
 
 import { boxSize } from '@/lib/layers';
-import { scaledLength, selectionBox, sizedBox, type TextFont } from '@/lib/resize';
+import { scaledLength, selectionBox, sizedBox, steppedFont, type TextFont } from '@/lib/resize';
 import type { Resampling } from '@/lib/resample';
-import { textFonts } from '@/lib/text-styles';
+import { textFonts, type BoundFont } from '@/lib/text-styles';
 
 import { listShownIn } from './editing';
 import { LinkSimple } from './icons';
+import { Button } from './primitives/button';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
@@ -66,7 +67,34 @@ function SideField({
 
 const fontKey = ({ selector, size, binding }: TextFont) => `${selector}/${size}/${binding ?? ''}`;
 
-/** The ROM font of the selected text, among those the face binds. */
+/** A button that steps the selected text's font one size up or down its family, when there is one. */
+function FontStep({
+  fonts,
+  font,
+  step,
+}: {
+  readonly fonts: readonly BoundFont[];
+  readonly font: TextFont;
+  readonly step: 1 | -1;
+}) {
+  const next = steppedFont(fonts, font, step);
+  return (
+    <Button
+      variant="outline"
+      size="icon-sm"
+      aria-label={step > 0 ? 'Larger font' : 'Smaller font'}
+      disabled={!next}
+      onClick={() => {
+        if (next) void setSelectedFont(next);
+      }}
+      className="font-mono max-md:size-10"
+    >
+      {step > 0 ? 'A+' : 'A−'}
+    </Button>
+  );
+}
+
+/** The ROM font of the selected text, among those the face binds, with buttons to step its size. */
 function FontField({ font }: { readonly font: TextFont }) {
   const face = useViewer((s) => s.loaded?.face);
   const fonts = face ? textFonts(face) : [];
@@ -93,6 +121,8 @@ function FontField({ font }: { readonly font: TextFont }) {
           ))}
         </SelectContent>
       </Select>
+      <FontStep fonts={fonts} font={font} step={-1} />
+      <FontStep fonts={fonts} font={font} step={1} />
     </div>
   );
 }
@@ -125,29 +155,29 @@ function ResamplingField() {
 
 /**
  * The size of the selected element or group, drawn in `boxes`: W and H with an aspect lock, and how
- * pictures are resampled; a lone text, which grows only by whole fonts, shows its font size instead.
- * Each change is one resize.
+ * pictures are resampled; a lone text's size is its font instead. Each change is one edit.
  */
 export function ResizeFields({ boxes }: { readonly boxes: Boxes }) {
   const resizable = useViewer(canResizeIn);
+  const editable = useViewer((s) => s.loaded?.source.kind === 'project');
   const selected = useViewer((s) => s.view.selected);
   const transform = useViewer((s) => s.view.transform);
   const list = useViewer(listShownIn);
   const elements = useViewer((s) => s.loaded?.project?.[list]) ?? [];
   const [locked, setLocked] = useState(true);
   const from = selectionBox(boxes, selected);
-  if (!resizable || !from) return null;
-  const shown = boxSize(transform?.to ?? from);
-  const before = boxSize(from);
   const members = selected.flatMap((index) => elements[index] ?? []);
   const [sole] = members;
-  const hasPictures = members.some((element) => picturesOf(element).length > 0);
-  if (members.length === 1 && sole?.kind === 'text')
+  if (editable && members.length === 1 && sole?.kind === 'text')
     return (
-      <div className="grid gap-2 px-3 pb-3">
+      <div className="px-3 pb-3">
         <FontField font={sole.font} />
       </div>
     );
+  if (!resizable || !from) return null;
+  const shown = boxSize(transform?.to ?? from);
+  const before = boxSize(from);
+  const hasPictures = members.some((element) => picturesOf(element).length > 0);
   const resizeTo = (width: number, height: number) =>
     void resizeSelected(boxes, { from, to: sizedBox(from, width, height) });
   return (

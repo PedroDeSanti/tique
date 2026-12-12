@@ -33,14 +33,6 @@ export function canResizeIn(state: ViewerState): boolean {
   );
 }
 
-/** Whether the selection of `state` is one text, which grows only by whole fonts, keeping its shape. */
-export function resizesAsText(state: ViewerState): boolean {
-  const [index, ...others] = state.view.selected;
-  const element =
-    index === undefined ? undefined : state.loaded?.project?.[listShownIn(state)][index];
-  return others.length === 0 && element?.kind === 'text';
-}
-
 /** Starts resizing the selection drawn in `boxes` by a handle, when it can be resized. */
 export function startTransform(boxes: Boxes): void {
   const s = viewer.getState();

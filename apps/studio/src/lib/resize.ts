@@ -74,14 +74,10 @@ export const sizedBox = (box: Area, width: number, height: number): Area => ({
   y2: box.y1 + Math.max(1, height) - 1,
 });
 
-/**
- * How a handle drags: keeping a corner's aspect ratio, and scaling from the centre; `uniform` keeps
- * the aspect ratio on every handle, as a text that only grows by whole fonts does.
- */
+/** How a handle drags: keeping a corner's aspect ratio, and scaling from the centre. */
 export interface DragModifiers {
   readonly keepAspect: boolean;
   readonly fromCentre: boolean;
-  readonly uniform?: boolean;
 }
 
 function resizedStart(
@@ -98,14 +94,14 @@ function resizedStart(
 /**
  * `box` dragged by `handle` over `offset`, as Photoshop's Free Transform does: an edge scales one
  * axis and a corner two, keeping the opposite side or corner, or the centre with `fromCentre`. A
- * corner keeps the box's aspect ratio with `keepAspect`, following the axis dragged the most, and
- * every handle does with `uniform`, an edge following its own axis. The box never turns inside out.
+ * corner keeps the box's aspect ratio with `keepAspect`, following the axis dragged the most. The
+ * box never turns inside out.
  */
 export function draggedBox(
   box: Area,
   handle: Handle,
   { dx, dy }: Offset,
-  { keepAspect, fromCentre, uniform = false }: DragModifiers
+  { keepAspect, fromCentre }: DragModifiers
 ): Area {
   const west = handle.includes('w');
   const east = handle.includes('e');
@@ -120,11 +116,8 @@ export function draggedBox(
     height: Math.max(1, before.height + stretch(dy, south, north)),
   };
   const isCorner = (west || east) && (north || south);
-  const widthScale = free.width / before.width;
-  const heightScale = free.height / before.height;
-  const edgeScale = west || east ? widthScale : heightScale;
-  const scale = isCorner ? Math.max(widthScale, heightScale) : edgeScale;
-  const keepsAspect = uniform || (keepAspect && isCorner);
+  const scale = Math.max(free.width / before.width, free.height / before.height);
+  const keepsAspect = keepAspect && isCorner;
   const width = keepsAspect ? scaledLength(before.width, scale) : free.width;
   const height = keepsAspect ? scaledLength(before.height, scale) : free.height;
   const x1 = resizedStart(box.x1, box.x2, { before: before.width, after: width }, west, fromCentre);
@@ -187,6 +180,23 @@ export function nearestFont(fonts: readonly BoundFont[], font: TextFont, size: n
     .reduce((best, other) => (distance(other) < distance(best) ? other : best), font);
 }
 
+/**
+ * The bound font one size up (`step` 1) or down (-1) from `font` in its own family, as a font size
+ * button steps; undefined past the family's largest or smallest.
+ */
+export function steppedFont(
+  fonts: readonly BoundFont[],
+  font: TextFont,
+  step: 1 | -1
+): TextFont | undefined {
+  const family = fontFamily(font.selector);
+  const sizes = fonts
+    .map((bound) => bound.font)
+    .filter((other) => fontFamily(other.selector) === family && step * (other.size - font.size) > 0)
+    .toSorted((a, b) => step * (a.size - b.size));
+  return sizes[0];
+}
+
 /** Where an element that draws nothing now is placed: the point it is placed at. */
 const pointAt = (element: Extract<Element, { x: number }>): Area => ({
   x1: element.x,
@@ -208,8 +218,8 @@ const ruleThicknessScale = (rule: Extract<Element, { kind: 'rule' }>, scale: Sca
 /**
  * `element` placed and sized for `resize` of its selection, its pictures left as they are: a picture
  * or text box keeps its place in the selection, and text takes the bound font nearest its scaled
- * size (the smaller of the two scales, so it still fits its box), its box growing with the font, not
- * the drag; a progress line scales its ends and thickness.
+ * size (the smaller of the two scales, so it still fits its box), its box growing with the font;
+ * a progress line scales its ends and thickness.
  */
 export function scaledElement(
   element: Element,
@@ -253,11 +263,14 @@ export function scaledElement(
   };
 }
 
-/** Whether `indices` of `elements` can be resized: one placed element, or one whole group. */
+/**
+ * Whether `indices` of `elements` can be resized: one placed element, or one whole group. A lone
+ * text cannot: it grows only by whole fonts, which its font size buttons step through.
+ */
 export function canResize(elements: readonly Element[], indices: readonly number[]): boolean {
   const index = soleIndex(indices);
   const element = index === undefined ? undefined : elements[index];
-  if (element) return isPlaced(element);
+  if (element) return isPlaced(element) && element.kind !== 'text';
   return groupOf(elements, indices) !== undefined;
 }
 
