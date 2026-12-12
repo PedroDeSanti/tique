@@ -30,6 +30,8 @@ import {
   CF_TRUE_COLOR,
   CF_TRUE_COLOR_ALPHA,
   drawImg,
+  turnedImageArea,
+  type ImgDsc,
   type LvImage,
 } from './img.ts';
 import { drawLine, lineBox } from './line.ts';
@@ -339,11 +341,16 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
     if (code === 2) return [anchor.x1 + div(anchorWidth, 2) - div(width, 2) + x, anchor.y1 + y];
     return [x, y];
   };
-  const image = (raster: Raster | undefined, x: number, y: number, dsc = {}): Area | null => {
+  const image = (
+    raster: Raster | undefined,
+    x: number,
+    y: number,
+    dsc: Partial<ImgDsc> = {}
+  ): Area | null => {
     if (!raster) return null;
     const coords = box(x, y, raster.width, raster.height);
     drawImg(ctx, lvImage(raster), coords, dsc);
-    return coords;
+    return dsc.angle ? turnedImageArea(coords, dsc) : coords;
   };
   /** Arc and ImageArc: the background span [bgStart, bgEnd] rotated by `rot`, filled up to the source's progress. */
   const arc = (
