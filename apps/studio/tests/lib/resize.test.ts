@@ -110,6 +110,17 @@ describe('dragging a resize handle', () => {
     });
   });
 
+  test('uniform keeps the aspect ratio on an edge too, following its own axis', () => {
+    const uniform = { ...FREE, uniform: true };
+    expect(draggedBox(BOX, 's', { dx: 0, dy: 10 }, uniform)).toEqual({ ...BOX, x2: 49, y2: 39 });
+    expect(draggedBox(BOX, 'w', { dx: 10, dy: 0 }, uniform)).toEqual({
+      x1: 20,
+      y1: 20,
+      x2: 29,
+      y2: 24,
+    });
+  });
+
   test('the box never turns inside out', () => {
     expect(draggedBox(BOX, 'w', { dx: 100, dy: 0 }, FREE)).toEqual({ ...BOX, x1: 29 });
   });
@@ -140,7 +151,7 @@ describe('scaling a group', () => {
     expect(scaledElement(image, { box, alignCode: 1 }, wider, FONTS)).toMatchObject({ x: 0, y: 0 });
   });
 
-  test('text scales its box and snaps to the nearest bound font', () => {
+  test('text snaps to the nearest bound font, its box growing with the font', () => {
     const box = { x1: 10, y1: 10, x2: 49, y2: 29 };
     expect(
       scaledElement(
@@ -151,8 +162,8 @@ describe('scaling a group', () => {
       )
     ).toMatchObject({
       x: 10,
-      width: 120,
-      height: 60,
+      width: 100,
+      height: 50,
       font: { selector: 0, size: 40 },
     });
     expect(
@@ -163,7 +174,7 @@ describe('scaling a group', () => {
         FONTS
       )
     ).toMatchObject({
-      width: 80,
+      width: 40,
       height: 20,
       font: { selector: 3, size: 16 },
     });

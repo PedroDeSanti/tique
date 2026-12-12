@@ -74,10 +74,14 @@ export const sizedBox = (box: Area, width: number, height: number): Area => ({
   y2: box.y1 + Math.max(1, height) - 1,
 });
 
-/** How a handle drags: keeping a corner's aspect ratio, and scaling from the centre. */
+/**
+ * How a handle drags: keeping a corner's aspect ratio, and scaling from the centre; `uniform` keeps
+ * the aspect ratio on every handle, as a text that only grows by whole fonts does.
+ */
 export interface DragModifiers {
   readonly keepAspect: boolean;
   readonly fromCentre: boolean;
+  readonly uniform?: boolean;
 }
 
 function resizedStart(
@@ -94,14 +98,14 @@ function resizedStart(
 /**
  * `box` dragged by `handle` over `offset`, as Photoshop's Free Transform does: an edge scales one
  * axis and a corner two, keeping the opposite side or corner, or the centre with `fromCentre`. A
- * corner keeps the box's aspect ratio with `keepAspect`, following the axis dragged the most. The
- * box never turns inside out.
+ * corner keeps the box's aspect ratio with `keepAspect`, following the axis dragged the most, and
+ * every handle does with `uniform`, an edge following its own axis. The box never turns inside out.
  */
 export function draggedBox(
   box: Area,
   handle: Handle,
   { dx, dy }: Offset,
-  { keepAspect, fromCentre }: DragModifiers
+  { keepAspect, fromCentre, uniform = false }: DragModifiers
 ): Area {
   const west = handle.includes('w');
   const east = handle.includes('e');
@@ -116,8 +120,11 @@ export function draggedBox(
     height: Math.max(1, before.height + stretch(dy, south, north)),
   };
   const isCorner = (west || east) && (north || south);
-  const scale = Math.max(free.width / before.width, free.height / before.height);
-  const keepsAspect = keepAspect && isCorner;
+  const widthScale = free.width / before.width;
+  const heightScale = free.height / before.height;
+  const edgeScale = west || east ? widthScale : heightScale;
+  const scale = isCorner ? Math.max(widthScale, heightScale) : edgeScale;
+  const keepsAspect = uniform || (keepAspect && isCorner);
   const width = keepsAspect ? scaledLength(before.width, scale) : free.width;
   const height = keepsAspect ? scaledLength(before.height, scale) : free.height;
   const x1 = resizedStart(box.x1, box.x2, { before: before.width, after: width }, west, fromCentre);
@@ -201,8 +208,8 @@ const ruleThicknessScale = (rule: Extract<Element, { kind: 'rule' }>, scale: Sca
 /**
  * `element` placed and sized for `resize` of its selection, its pictures left as they are: a picture
  * or text box keeps its place in the selection, and text takes the bound font nearest its scaled
- * size (the smaller of the two scales, so it still fits its box); a progress line scales its ends
- * and thickness.
+ * size (the smaller of the two scales, so it still fits its box), its box growing with the font, not
+ * the drag; a progress line scales its ends and thickness.
  */
 export function scaledElement(
   element: Element,
@@ -236,12 +243,13 @@ export function scaledElement(
     y: element.y + target.y1 - box.y1,
   };
   if (placed.kind !== 'text') return placed;
-  const size = placed.font.size * Math.min(scale.x, scale.y);
+  const font = nearestFont(fonts, placed.font, placed.font.size * Math.min(scale.x, scale.y));
+  const grown = font.size / placed.font.size;
   return {
     ...placed,
-    width: scaledLength(placed.width, scale.x),
-    height: scaledLength(placed.height, scale.y),
-    font: nearestFont(fonts, placed.font, size),
+    width: scaledLength(placed.width, grown),
+    height: scaledLength(placed.height, grown),
+    font,
   };
 }
 

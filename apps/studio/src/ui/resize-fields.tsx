@@ -124,8 +124,9 @@ function ResamplingField() {
 }
 
 /**
- * The size of the selected element or group, drawn in `boxes`: W and H with an aspect lock, how
- * pictures are resampled, and a text's font size. Each change is one resize.
+ * The size of the selected element or group, drawn in `boxes`: W and H with an aspect lock, and how
+ * pictures are resampled; a lone text, which grows only by whole fonts, shows its font size instead.
+ * Each change is one resize.
  */
 export function ResizeFields({ boxes }: { readonly boxes: Boxes }) {
   const resizable = useViewer(canResizeIn);
@@ -141,6 +142,12 @@ export function ResizeFields({ boxes }: { readonly boxes: Boxes }) {
   const members = selected.flatMap((index) => elements[index] ?? []);
   const [sole] = members;
   const hasPictures = members.some((element) => picturesOf(element).length > 0);
+  if (members.length === 1 && sole?.kind === 'text')
+    return (
+      <div className="grid gap-2 px-3 pb-3">
+        <FontField font={sole.font} />
+      </div>
+    );
   const resizeTo = (width: number, height: number) =>
     void resizeSelected(boxes, { from, to: sizedBox(from, width, height) });
   return (
@@ -180,7 +187,6 @@ export function ResizeFields({ boxes }: { readonly boxes: Boxes }) {
         />
       </div>
       {hasPictures ? <ResamplingField /> : null}
-      {members.length === 1 && sole?.kind === 'text' ? <FontField font={sole.font} /> : null}
     </div>
   );
 }
