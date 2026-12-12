@@ -30,7 +30,13 @@ import {
   textStyles,
   weekdayDictionary,
 } from '@/lib/text-styles';
-import { freeGroupName, styleAsGroup, WIDGETS, type WidgetStyle } from '@/lib/widget-style';
+import {
+  freeGroupName,
+  isTimeDigits,
+  styleAsGroup,
+  WIDGETS,
+  type WidgetStyle,
+} from '@/lib/widget-style';
 
 import { corpusFace, PHOSPHOR } from '../support';
 
@@ -170,6 +176,21 @@ describe('stock digits', () => {
       expect([...amber.pictures.values()]).not.toEqual([...blue.pictures.values()]);
     }
   );
+
+  test.skipIf(!corpusFace(13))('takes the colon between the hour and the minutes', () => {
+    const bytes = corpusFace(13);
+    if (!bytes) return;
+    const { elements } = stockDigitStyle(bytes, 'Wish');
+    const separator = elements.find((element) => element.id === 'separator');
+    const xOf = (id: string) => {
+      const element = elements.find((e) => e.id === id);
+      return element && 'x' in element ? element.x : Number.NaN;
+    };
+    expect(separator?.kind).toBe('image');
+    expect(xOf('separator')).toBeGreaterThan(xOf('hour units'));
+    expect(xOf('separator')).toBeLessThan(xOf('minute tens'));
+    expect(isTimeDigits(elements)).toBe(true);
+  });
 
   for (const { id, name, style: look } of STOCK_TIMES)
     test.skipIf(!skeleton || !corpusFace(id))(

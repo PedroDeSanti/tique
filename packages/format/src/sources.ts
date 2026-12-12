@@ -66,6 +66,26 @@ export const TIME_DIGIT_SOURCES = [
   DataSource.MinuteUnits,
 ] as const;
 
+/** A picture's place on the panel: its top-left corner and size. */
+export interface PanelBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const rowsOverlap = (a: PanelBox, b: PanelBox) => a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * Whether a still picture at `box` is the separator of a time whose hour units and minute tens are
+ * at `hourUnits` and `minuteTens`: on their row and between them, like the colon of "10:08".
+ */
+export const isTimeSeparator = (box: PanelBox, hourUnits: PanelBox, minuteTens: PanelBox) =>
+  box.x > hourUnits.x &&
+  box.x + box.width < minuteTens.x + minuteTens.width &&
+  rowsOverlap(box, hourUnits) &&
+  rowsOverlap(box, minuteTens);
+
 /** "Steps", or undefined for an id without a name. */
 export const sourceName = (id: number): string | undefined => DataSource[id];
 

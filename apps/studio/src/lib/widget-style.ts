@@ -73,12 +73,22 @@ export const TIME_DIGITS = TIME_DIGIT_SOURCES.map((source) => {
   return { source, id, frames };
 });
 
-/** Whether `elements` are the four digits of the time, as the gallery's time styles draw it. */
-export const isTimeDigits = (elements: readonly Element[]) =>
-  elements.length === TIME_DIGITS.length &&
-  TIME_DIGITS.every(({ source }) =>
-    elements.some((element) => hasSource(element) && sourceId(element.source) === source)
+const isStillPicture = (element: Element) =>
+  element.kind === 'image' && element.source === undefined;
+
+/**
+ * Whether `elements` are the four digits of the time, as the gallery's time styles draw it, with
+ * any still pictures beside them, like a stock time's colon.
+ */
+export function isTimeDigits(elements: readonly Element[]) {
+  const digits = elements.filter((element) => !isStillPicture(element));
+  return (
+    digits.length === TIME_DIGITS.length &&
+    TIME_DIGITS.every(({ source }) =>
+      digits.some((element) => hasSource(element) && sourceId(element.source) === source)
+    )
   );
+}
 
 /** `style` with every element moved by `offset`. */
 export const movedStyle = (style: WidgetStyle, offset: Offset): WidgetStyle => ({
