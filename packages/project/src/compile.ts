@@ -45,15 +45,19 @@ import {
 import { flattenStills } from './flatten.ts';
 import { bindFonts, ROM_FAMILIES } from './fonts.ts';
 import { optimizePictures } from './optimize.ts';
+import { blankComp, digitsItemOf, EMPTY_PART, panelX, turnedTextPart } from './turned-text.ts';
 import {
   parseColor,
   picturesOf,
   sourceId,
+  isTurned,
+  turnTenths,
   validateProject,
   type Align,
   type Element,
   FORMAT,
   type Project,
+  type TextElement,
 } from './schema.ts';
 
 /** Loads an asset by its path relative to `assets/`. Throws if it is missing. */
@@ -103,6 +107,10 @@ const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
   rule: WidgetType.Rule,
   animation: WidgetType.Animation,
 };
+/** The widget type `e` compiles to: a turned text is a Comp (type 13), the only text that turns. */
+const widgetTypeOf = (e: Exclude<Element, { kind: 'keep' }>): WidgetType =>
+  e.kind === 'text' && isTurned(e) ? WidgetType.Comp : KIND_TYPE[e.kind];
+
 /** Align codes that place a box against another one's width (§8.2). */
 const CENTRED = 2;
 const RIGHT = 3;
@@ -175,6 +183,7 @@ function assembled(
   setFaceId(face, project.faceId);
   problems.push(...bindFonts(face, project));
   const bindings = fontBindings(face);
+  const digitsItem = digitsItemOf(face);
 
   const build = (list: 'style' | 'aod', style: StyleEntry) => {
     const elements = project[list];
@@ -189,7 +198,7 @@ function assembled(
         problems.push(
           `${at(e)}: skeleton widget ${e.reuse} is ${WidgetType[w.type]}, not ${e.type}`
         );
-      else if (w && e.kind !== 'keep' && w.type !== KIND_TYPE[e.kind])
+      else if (w && e.kind !== 'keep' && w.type !== widgetTypeOf(e))
         problems.push(
           `${at(e)}: skeleton widget ${e.reuse} is ${WidgetType[w.type]}, not a ${e.kind}`
         );
@@ -312,7 +321,7 @@ function assembled(
         [w.x1, w.y1, w.x2, w.y2, w.thickness].join() !== [e.x, e.y, e.x2, e.y2, e.thickness].join()
       )
         problems.push(`${at(e)}: a Rule stroke must stay inside rows 0–401 (boot loop, §8.3)`);
-      applyFields(e, widget, bindings, (m) => problems.push(`${at(e)}: ${m}`));
+      applyFields(e, widget, bindings, digitsItem, (m) => problems.push(`${at(e)}: ${m}`));
       if (!w) addWidget(style, widget);
       if (element === elements[0] && e.kind === 'image') {
         const whole = decodeRaster(style.images[widgetImages(widget)[0]!]!);
@@ -473,7 +482,9 @@ function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
     case 'animation':
       return animation({ x: 0, y: 0, periodMs: 0, frames: refs });
     case 'text':
-      return pair({ source: 0, x: 0, y: 0, width: 0, height: 0, color: 0, font: 0 });
+      return isTurned(e)
+        ? blankComp()
+        : pair({ source: 0, x: 0, y: 0, width: 0, height: 0, color: 0, font: 0 });
     default:
       return {
         type: WidgetType.Rule,
@@ -490,11 +501,28 @@ function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
   }
 }
 
+/** The font_N.bin binding text `e` draws with, or `undefined` after reporting that it has none. */
+function boundFont(
+  e: TextElement,
+  bindings: Map<number, FontBindingEntry>,
+  problem: (m: string) => void
+): number | undefined {
+  const { selector, size, binding } = e.font;
+  const matches = [...bindings].filter(([, b]) => b.selector === selector && b.pixelSize === size);
+  const font = binding ?? matches[0]?.[0];
+  if (font !== undefined && matches.some(([n]) => n === font)) return font;
+  problem(
+    `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can also use the ROM fonts in ROM_FONTS: ${ROM_FAMILIES.join(', ')}, see packages/project/README.md)`
+  );
+  return undefined;
+}
+
 /** Write an element's fields over its widget (images are already in place). */
 function applyFields(
   e: Exclude<Element, { kind: 'keep' }>,
   w: Widget,
   bindings: Map<number, FontBindingEntry>,
+  digitsItem: number | undefined,
   problem: (m: string) => void
 ): void {
   const src = 'source' in e && e.source !== undefined ? sourceId(e.source)! : undefined;
@@ -506,16 +534,25 @@ function applyFields(
     Object.assign(w, { x: e.x, y: e.y, source: src });
   } else if (e.kind === 'animation' && w.type === WidgetType.Animation) {
     Object.assign(w, { x: e.x, y: e.y, periodMs: Math.round(1000 / e.fps) });
+  } else if (e.kind === 'text' && w.type === WidgetType.Comp) {
+    const font = boundFont(e, bindings, problem);
+    const part = turnedTextPart(e, src, digitsItem, problem);
+    const x = panelX(e, problem);
+    if (font === undefined || part === undefined || x === undefined) return;
+    Object.assign(w, {
+      x,
+      y: e.y,
+      width: e.width,
+      height: e.height,
+      alignCode: alignWords(e.align)[0],
+      color: parseColor(e.color),
+      rotation: turnTenths(e.rotation),
+      font,
+      parts: [part, EMPTY_PART, EMPTY_PART, EMPTY_PART],
+    });
   } else if (e.kind === 'text' && w.type === WidgetType.Pair) {
-    const { selector, size, binding } = e.font;
-    const matches = [...bindings].filter(
-      ([, b]) => b.selector === selector && b.pixelSize === size
-    );
-    const font = binding ?? matches[0]?.[0];
-    if (font === undefined || !matches.some(([n]) => n === font))
-      return problem(
-        `the skeleton binds no font selector ${selector} size ${size}${binding === undefined ? '' : ` as font_${binding}.bin`} (it binds ${[...bindings].map(([n, b]) => `font_${n}: ${b.selector}/${b.pixelSize}`).join(', ')}; new text can also use the ROM fonts in ROM_FONTS: ${ROM_FAMILIES.join(', ')}, see packages/project/README.md)`
-      );
+    const font = boundFont(e, bindings, problem);
+    if (font === undefined) return;
     const [alignCode, alignTarget] = alignWords(e.align);
     Object.assign(w, {
       x: e.x,

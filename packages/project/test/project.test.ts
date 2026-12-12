@@ -42,6 +42,7 @@ import {
   type Element,
   type ImageElement,
   type Project,
+  type TextElement,
   ROM_FONTS,
 } from '../src/index.ts';
 
@@ -354,6 +355,59 @@ describe.skipIf(!existsSync(stockPath(69)))('decompile', () => {
     expect(
       project.style.filter((e) => e.group === 'time').map((e) => 'source' in e && e.source)
     ).toEqual(['HourTens', 'HourUnits', 'MinuteTens', 'MinuteUnits']);
+  });
+});
+
+describe.skipIf(!existsSync(stockPath(69)))('turned text', () => {
+  const stock = new Uint8Array(readFileSync(stockPath(69)));
+  const { project, assets } = decompile(stock, { skeleton: 69 });
+  const withSteps = (edit: Partial<TextElement>) => {
+    const p = clone(project);
+    p.style.push({
+      kind: 'text',
+      id: 'steps',
+      source: 'Steps',
+      x: 10,
+      y: 200,
+      width: 120,
+      height: 40,
+      font: { selector: 0, size: 24 },
+      color: '#ffffff',
+      align: 'left',
+      numberFormat: 0,
+      rotation: 30,
+      ...edit,
+    });
+    return compile(p, (path) => assets.get(path)!, stock).bytes;
+  };
+
+  it('compiles to a Comp the firmware turns, reading digits from the "0123456789" item', () => {
+    const widget = styles(parse(withSteps({ align: 'center' })))[0]!.widgets.at(-1)!;
+    if (widget.type !== WidgetType.Comp) throw new Error('not a Comp');
+    expect([widget.x, widget.y, widget.width, widget.rotation]).toEqual([
+      128 - 60 + 10,
+      200,
+      120,
+      300,
+    ]);
+    expect(widget.parts[0]).toMatchObject({ base: 7, numeric: 1 });
+  });
+
+  it('decompiles back to the same turned text', () => {
+    const back = decompile(withSteps({ rotation: -45, align: 'right' }), { skeleton: 69 });
+    expect(back.project.style.at(-1)).toMatchObject({
+      kind: 'text',
+      source: 'Steps',
+      x: 10,
+      align: 'right',
+      rotation: 315,
+    });
+  });
+
+  it('refuses align codes, which a turned text cannot place', () => {
+    expect(() => withSteps({ align: { code: 5, target: 0 } })).toThrow(
+      /aligns as left, center or right/
+    );
   });
 });
 

@@ -29,6 +29,7 @@ import {
   type Element,
   type Project,
 } from './schema.ts';
+import { digitsItemOf, turnedTextOf } from './turned-text.ts';
 
 export interface DecompileOptions {
   /** What face.json names as skeleton: the stock id these bytes are, or a .bin path holding them. */
@@ -96,6 +97,16 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
     throw new FormatError(`not a face: it has no ${chosen ? 'aod.bin' : `style${styleIndex}.bin`}`);
   const assets = new Map<string, RgbaImage>();
   const bindings = fontBindings(face);
+  const digitsItem = digitsItemOf(face);
+  /** A text widget's font_N.bin as a project font: by selector and size, by binding when ambiguous. */
+  const textFont = (binding: number) => {
+    const b = bindings.get(binding);
+    if (!b) return unboundFont(binding);
+    const twins = [...bindings.values()].filter(
+      (x) => x.selector === b.selector && x.pixelSize === b.pixelSize
+    );
+    return { selector: b.selector, size: b.pixelSize, ...(twins.length > 1 ? { binding } : {}) };
+  };
 
   const list = (scope: 'style' | 'aod', style: StyleEntry): Element[] => {
     const assetPathOfRaster = new Map<number, string>();
@@ -162,12 +173,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             fps: fpsOf(w.periodMs),
             ...formatOf(w),
           };
-        case WidgetType.Pair: {
-          const b = bindings.get(w.font);
-          const ambiguous =
-            [...bindings.values()].filter(
-              (x) => x.selector === b?.selector && x.pixelSize === b?.pixelSize
-            ).length > 1;
+        case WidgetType.Pair:
           return {
             kind: 'text',
             id,
@@ -177,17 +183,25 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             y: w.y,
             width: w.width,
             height: w.height,
-            font: b
-              ? {
-                  selector: b.selector,
-                  size: b.pixelSize,
-                  ...(ambiguous ? { binding: w.font } : {}),
-                }
-              : unboundFont(w.font),
+            font: textFont(w.font),
             color: formatColor(w.color),
             align: align(w.alignCode, w.alignTarget),
             numberFormat: w.numberFormat,
             ...(w.dictionaryBase === 0xffff ? {} : { dictionary: w.dictionaryBase }),
+          };
+        case WidgetType.Comp: {
+          const turned = turnedTextOf(w, digitsItem);
+          if (!turned) return { kind: 'keep', id, reuse, type };
+          return {
+            kind: 'text',
+            id,
+            reuse,
+            y: w.y,
+            width: w.width,
+            height: w.height,
+            font: textFont(w.font),
+            color: formatColor(w.color),
+            ...turned,
           };
         }
         case WidgetType.Rule:

@@ -129,6 +129,12 @@ export interface TextElement extends Base, Placed {
   numberFormat: number;
   /** Dictionary base (§4.3). Omitted: numeric. */
   dictionary?: number;
+  /**
+   * Degrees clockwise about the box's centre. A turned text compiles to a Comp (type 13), which the
+   * firmware draws into a canvas and turns; its align then only places the text inside the box.
+   * Omitted or a whole turn: an upright Pair.
+   */
+  rotation?: number;
 }
 
 /** A progress line (Rule, type 7): drawn from (x, y) towards (x2, y2) by the source's percentage. */
@@ -230,6 +236,16 @@ export function withPicturesOf(
     return { ...element, image: paths[0] ?? element.image, originals: resampled };
   return 'images' in element ? { ...element, images: [...paths], originals: resampled } : element;
 }
+
+/** `degrees` clockwise as the tenths of a degree a Comp keeps, in 0..3599. */
+export const turnTenths = (degrees: number | undefined) =>
+  ((Math.round((degrees ?? 0) * 10) % 3600) + 3600) % 3600;
+
+/** Whether text `e` can turn: a turned Comp aligns left, centre or right, not by align codes. */
+export const canTurn = (e: TextElement) => typeof e.align === 'string';
+
+/** Whether text `e` turns, and so compiles to a Comp rather than a Pair. */
+export const isTurned = (e: TextElement) => turnTenths(e.rotation) !== 0;
 
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
 export function sourceId(s: Source): number | undefined {
@@ -415,6 +431,12 @@ export function validateProject(json: unknown): ProjectIssue[] {
           need('numberFormat', int(e.numberFormat, 0, 255), 'must be 0–255 (2..8 zero-pads)');
           if (e.dictionary !== undefined)
             need('dictionary', int(e.dictionary, 0, 0xfffe), 'must be a dictionary index');
+          if (e.rotation !== undefined)
+            need(
+              'rotation',
+              typeof e.rotation === 'number' && Number.isFinite(e.rotation),
+              'must be degrees clockwise'
+            );
           break;
         case 'rule':
           need('x2', int(e.x2), 'must be an i16');
