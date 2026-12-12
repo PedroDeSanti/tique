@@ -1,5 +1,5 @@
 import { DataSource, dataSourceName } from '@fit3/format';
-import { picturesOf, sourceId, type Element } from '@fit3/project';
+import { isTurnable, picturesOf, sourceId, type Element } from '@fit3/project';
 import type { Area } from '@fit3/render';
 import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -240,7 +240,7 @@ function ElementFields({ element }: { readonly element: Element }) {
       {element.kind === 'text' || element.kind === 'rule' ? (
         <ColourField color={element.color} />
       ) : null}
-      {element.kind === 'text' ? (
+      {isTurnable(element) ? (
         <NumberField
           key={`${element.id} rotation ${element.rotation ?? 0}`}
           label="Rotation"

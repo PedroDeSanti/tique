@@ -14,6 +14,8 @@ import {
   TIME_DIGIT_SOURCES,
   WidgetType,
   widgetImages,
+  type HandWidget,
+  type Raster,
   type RgbaImage,
   type StyleEntry,
   type Widget,
@@ -30,6 +32,22 @@ import {
   type Project,
 } from './schema.ts';
 import { digitsItemOf, turnedTextOf } from './turned-text.ts';
+
+/**
+ * The angle Hand `w` holds `picture` at when it is a turned picture as compile builds one: a battery
+ * hand whose two angles match, turned about the picture's centre; `undefined` for any other Hand.
+ */
+function heldAngleOf(w: HandWidget, picture: Raster | undefined): number | undefined {
+  const held =
+    picture !== undefined &&
+    dataSourceName(w.source) === 'Battery' &&
+    w.startAngle === w.endAngle &&
+    w.startAngle > 0 &&
+    w.startAngle < 360 &&
+    w.pivotX === Math.trunc(picture.width / 2) &&
+    w.pivotY === Math.trunc(picture.height / 2);
+  return held ? w.startAngle : undefined;
+}
 
 export interface DecompileOptions {
   /** What face.json names as skeleton: the stock id these bytes are, or a .bin path holding them. */
@@ -220,6 +238,21 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             color: formatColor(w.color),
             rounded: w.rounded === 0 || w.rounded === 1 ? w.rounded === 1 : w.rounded,
           };
+        case WidgetType.Hand: {
+          const rotation = heldAngleOf(w, style.images[w.image]);
+          if (rotation === undefined) return { kind: 'keep', id, reuse, type };
+          return {
+            kind: 'image',
+            id,
+            reuse,
+            x: w.x,
+            y: w.y,
+            image: exported(w, id)[0]!,
+            ...formatOf(w),
+            align: align(w.alignCode, w.alignTarget),
+            rotation,
+          };
+        }
         default:
           return { kind: 'keep', id, reuse, type };
       }

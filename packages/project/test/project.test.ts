@@ -16,6 +16,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   aod,
   decodeRaster,
+  widgetImages,
   encodeRaster,
   fontBindings,
   ImageFormat,
@@ -445,6 +446,51 @@ const lastWidget = (bytes: Uint8Array) => {
   if (widget.type !== WidgetType.Static) throw new Error('not a Static');
   return { widget, raster: decodeRaster(style.images[widget.image]!) };
 };
+
+describe('turned pictures', () => {
+  const photo = gradient(41, 20);
+  const assets = (path: string) => (path === 'photo.png' ? photo : status.assets(path));
+  const turned = (rotation: number) => {
+    const p = withPhoto(-30, 380);
+    Object.assign(p.style.at(-1)!, { rotation });
+    return compile(p, assets, status.skeleton).bytes;
+  };
+
+  it('compile to a battery Hand held at the angle about the whole picture, uncut', () => {
+    const style = styles(parse(turned(-90)))[0]!;
+    const widget = style.widgets.at(-1)!;
+    if (widget.type !== WidgetType.Hand) throw new Error('not a Hand');
+    expect(widget).toMatchObject({ x: -30, y: 380, source: 37, pivotX: 20, pivotY: 10 });
+    expect([widget.startAngle, widget.endAngle]).toEqual([270, 270]);
+    expect(decodeRaster(style.images[widget.image]!).width).toBe(41);
+  });
+
+  it('decompile back to the same turned picture', () => {
+    const back = decompile(turned(30), { skeleton: 'skeleton.bin' });
+    expect(back.project.style.at(-1)).toMatchObject({ kind: 'image', x: -30, rotation: 30 });
+  });
+
+  it('turn a reused picture in place, keeping its picture', () => {
+    const p = clone(status.project);
+    Object.assign(p.style[0]!, { rotation: 45 });
+    const before = styles(parse(status.skeleton))[0]!.widgets[0]!;
+    const widget = styles(parse(compile(p, status.assets, status.skeleton).bytes))[0]!.widgets[0]!;
+    expect(widget).toMatchObject({ type: WidgetType.Hand, startAngle: 45, globalIndex: 0 });
+    expect(widgetImages(widget)).toEqual(widgetImages(before));
+  });
+
+  it('refuse a turned palette, which the firmware draws as nothing', () => {
+    const p = withPhoto(0, 0);
+    Object.assign(p.style.at(-1)!, { rotation: 10, format: 'indexed8' });
+    expect(() => compile(p, assets, status.skeleton)).toThrow(/cannot be indexed8/);
+  });
+
+  it('refuse a source on a turned picture', () => {
+    const p = withPhoto(0, 0);
+    Object.assign(p.style.at(-1)!, { rotation: 10, source: 'Steps' });
+    expect(() => compile(p, assets, status.skeleton)).toThrow(/takes no source/);
+  });
+});
 
 describe('pictures past the panel', () => {
   const photo = gradient(1000, 1500);

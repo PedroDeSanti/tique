@@ -8,6 +8,7 @@
 
 import { aod, styles, WidgetType, type Face, type RgbaImage, type Widget } from '@fit3/format';
 import {
+  isTurnable,
   OPAQUE,
   sourceOf,
   withPicturesOf,
@@ -208,7 +209,10 @@ export const withColour = (revision: Revision, list: ElementList, index: number,
     element.kind === 'text' || element.kind === 'rule' ? { ...element, color } : element
   );
 
-/** `revision` with the text at `index` of `list` turned `degrees` clockwise (0: upright). */
+/**
+ * `revision` with the text or picture at `index` of `list` turned `degrees` clockwise (0: upright).
+ * A turned picture lets go of its source and interaction, which a held Hand cannot carry.
+ */
 export const withRotation = (
   revision: Revision,
   list: ElementList,
@@ -216,9 +220,12 @@ export const withRotation = (
   degrees: number
 ) =>
   changed(revision, list, index, (element) => {
-    if (element.kind !== 'text') return element;
+    if (!isTurnable(element)) return element;
     const { rotation: _upright, ...upright } = element;
-    return degrees ? { ...upright, rotation: degrees } : upright;
+    if (!degrees) return upright;
+    if (upright.kind !== 'image') return { ...upright, rotation: degrees };
+    const { source: _source, interaction: _interaction, ...still } = upright;
+    return { ...still, rotation: degrees };
   });
 
 /** `revision` with the element at `index` of `list` showing `paths`, as originals of their own. */

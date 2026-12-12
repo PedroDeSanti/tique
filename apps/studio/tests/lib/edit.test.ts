@@ -178,6 +178,15 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
     expect(withRotation(turned, 'style', 5, 0).project.style[5]).not.toHaveProperty('rotation');
   });
 
+  test('turns a picture, letting go of the source a held Hand cannot carry', async () => {
+    const before = revisionOf(await phosphor());
+    const sourced = withSource(before, 'style', 0, 29);
+    const turned = withRotation(sourced, 'style', 0, 45).project.style[0];
+
+    expect(turned).toMatchObject({ kind: 'image', rotation: 45, reuse: 0 });
+    expect(turned).not.toHaveProperty('source');
+  });
+
   test('adds a picture on top of the style under an id of its own', async () => {
     const before = revisionOf(await phosphor());
     const after = withPicture(before, 'BG.png', pixels(255, 0));

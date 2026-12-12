@@ -9,6 +9,7 @@ import {
   animation,
   aod,
   appendImages,
+  DataSource,
   decodeRaster,
   encodeRaster,
   entryName,
@@ -50,7 +51,9 @@ import {
   parseColor,
   picturesOf,
   sourceId,
+  isTurnable,
   isTurned,
+  turnDegrees,
   turnTenths,
   validateProject,
   type Align,
@@ -107,31 +110,32 @@ const KIND_TYPE: Record<Exclude<Element['kind'], 'keep'>, WidgetType> = {
   rule: WidgetType.Rule,
   animation: WidgetType.Animation,
 };
-/** The widget type `e` compiles to: a turned text is a Comp (type 13), the only text that turns. */
+/** The widget type a turned element compiles to: text turns as a Comp (type 13), a picture as a Hand (type 2). */
+const TURNED_TYPE = { text: WidgetType.Comp, image: WidgetType.Hand };
+
+/** The widget type `e` compiles to. */
 const widgetTypeOf = (e: Exclude<Element, { kind: 'keep' }>): WidgetType =>
-  e.kind === 'text' && isTurned(e) ? WidgetType.Comp : KIND_TYPE[e.kind];
+  isTurnable(e) && isTurned(e) ? TURNED_TYPE[e.kind] : KIND_TYPE[e.kind];
 
-const TEXT_TYPES = new Set([WidgetType.Pair, WidgetType.Comp]);
-
-/** Whether text `e` takes over text widget `w` of the other type: a text turning or standing up. */
+/** Whether `e` takes over widget `w` of its other type: an element turning or standing up. */
 const turnsInPlace = (e: Exclude<Element, { kind: 'keep' }>, w: Widget) =>
-  e.kind === 'text' && TEXT_TYPES.has(w.type);
+  isTurnable(e) && (w.type === KIND_TYPE[e.kind] || w.type === TURNED_TYPE[e.kind]);
 
 /**
- * The widget at `slot` of `style` for `e`, swapped in place for a fresh one of the other text type
- * when `e` turns or stands up, so it keeps its draw order and the place later widgets align to.
+ * The widget at `slot` of `style` for `e`, swapped in place for a fresh one of its other type when
+ * `e` turns or stands up, keeping its pictures, its draw order and the place later widgets align to.
  */
-function retypedText(
-  style: StyleEntry,
-  slot: number,
-  e: Exclude<Element, { kind: 'keep' }>
-): Widget {
+function retyped(style: StyleEntry, slot: number, e: Exclude<Element, { kind: 'keep' }>): Widget {
   const w = style.widgets[slot]!;
   if (w.type === widgetTypeOf(e) || !turnsInPlace(e, w)) return w;
-  const retyped = { ...fresh(e, []), globalIndex: w.globalIndex };
-  style.widgets[slot] = retyped;
-  return retyped;
+  const swapped = { ...fresh(e, widgetImages(w)), globalIndex: w.globalIndex };
+  style.widgets[slot] = swapped;
+  return swapped;
 }
+
+/** Whether `e` is a turned picture, which turns about its whole picture's centre and so stays uncut. */
+const turnsAboutItsCentre = (e: Exclude<Element, { kind: 'keep' }>) =>
+  e.kind === 'image' && isTurned(e);
 
 /** Align codes that place a box against another one's width (§8.2). */
 const CENTRED = 2;
@@ -253,9 +257,13 @@ function assembled(
      * A reused widget keeps its pictures whole when they are the skeleton's own (stock faces hang
      * some past the panel) or shared with another widget, which draws them at its own place.
      */
-    const cutFor = (e: Placed, w: Widget | undefined, whole: readonly RgbaImage[]): Cut => {
+    const cutFor = (
+      e: Exclude<Element, { kind: 'keep' }>,
+      w: Widget | undefined,
+      whole: readonly RgbaImage[]
+    ): Cut => {
       const uncut = { dx: 0, dy: 0, frames: whole, offPanel: false };
-      if (!toPanel || whole.length === 0) return uncut;
+      if (!toPanel || whole.length === 0 || turnsAboutItsCentre(e)) return uncut;
       if (w && (sharesSlots(w) || showsSkeletonPictures(w, whole))) return uncut;
       const part = cutToPanel(sameSized(whole), e.x, e.y);
       const changes = part.frames.some((frame, i) => frame !== whole[i]);
@@ -273,7 +281,7 @@ function assembled(
     for (const element of elements) {
       const reusedSlot = element.reuse === undefined ? undefined : reusedSoFar++;
       if (element.kind === 'keep') continue;
-      const w = reusedSlot === undefined ? undefined : retypedText(style, reusedSlot, element);
+      const w = reusedSlot === undefined ? undefined : retyped(style, reusedSlot, element);
       let e = element;
       const pics = picturesOf(e);
       const fmt = 'format' in e ? e.format : undefined;
@@ -344,7 +352,9 @@ function assembled(
         [w.x1, w.y1, w.x2, w.y2, w.thickness].join() !== [e.x, e.y, e.x2, e.y2, e.thickness].join()
       )
         problems.push(`${at(e)}: a Rule stroke must stay inside rows 0–401 (boot loop, §8.3)`);
-      applyFields(e, widget, bindings, digitsItem, (m) => problems.push(`${at(e)}: ${m}`));
+      applyFields(e, widget, { bindings, digitsItem, pictures: style.images }, (m) =>
+        problems.push(`${at(e)}: ${m}`)
+      );
       if (!w) addWidget(style, widget);
       if (element === elements[0] && e.kind === 'image') {
         const whole = decodeRaster(style.images[widgetImages(widget)[0]!]!);
@@ -487,18 +497,21 @@ function placedAgainstAnchor(e: Placed, w: Widget | undefined): boolean {
 /** A new widget for an appended element, before its fields are applied. */
 function fresh(e: Exclude<Element, { kind: 'keep' }>, refs: number[]): Widget {
   switch (e.kind) {
-    case 'image':
-      return {
-        type: WidgetType.Static,
-        source: 0,
-        globalIndex: 0,
-        x: 0,
-        y: 0,
-        alignCode: 0,
-        alignTarget: 0xffff,
-        image: refs[0]!,
-        interaction: 0,
-      };
+    case 'image': {
+      const placed = { source: 0, globalIndex: 0, x: 0, y: 0, alignCode: 0, alignTarget: 0xffff };
+      const image = refs[0]!;
+      return isTurned(e)
+        ? {
+            ...placed,
+            type: WidgetType.Hand,
+            pivotX: 0,
+            pivotY: 0,
+            startAngle: 0,
+            endAngle: 0,
+            image,
+          }
+        : { ...placed, type: WidgetType.Static, image, interaction: 0 };
+    }
     case 'digit':
     case 'sprite':
       return { type: WidgetType.Sprite, source: 0, globalIndex: 0, x: 0, y: 0, frames: refs };
@@ -540,12 +553,18 @@ function boundFont(
   return undefined;
 }
 
+/** What writing an element's fields needs from its face: its font bindings, digits item and pictures. */
+interface FieldContext {
+  bindings: Map<number, FontBindingEntry>;
+  digitsItem: number | undefined;
+  pictures: readonly Raster[];
+}
+
 /** Write an element's fields over its widget (images are already in place). */
 function applyFields(
   e: Exclude<Element, { kind: 'keep' }>,
   w: Widget,
-  bindings: Map<number, FontBindingEntry>,
-  digitsItem: number | undefined,
+  { bindings, digitsItem, pictures }: FieldContext,
   problem: (m: string) => void
 ): void {
   const src = 'source' in e && e.source !== undefined ? sourceId(e.source)! : undefined;
@@ -553,6 +572,25 @@ function applyFields(
     [w.alignCode, w.alignTarget] =
       e.align === undefined ? [w.alignCode, w.alignTarget] : alignWords(e.align);
     Object.assign(w, { x: e.x, y: e.y, interaction: e.interaction ?? 0, source: src ?? 0 });
+  } else if (e.kind === 'image' && w.type === WidgetType.Hand) {
+    if (src !== undefined || e.interaction)
+      problem('a turned picture takes no source or interaction');
+    const picture = pictures[w.image]!;
+    if (picture.format === ImageFormat.Indexed8)
+      problem(
+        'a turned picture cannot be indexed8 or matte: the firmware draws a turned palette as nothing'
+      );
+    const angle = turnDegrees(e.rotation);
+    [w.alignCode, w.alignTarget] = e.align === undefined ? [0, 0xffff] : alignWords(e.align);
+    Object.assign(w, {
+      x: e.x,
+      y: e.y,
+      source: DataSource.Battery,
+      pivotX: Math.trunc(picture.width / 2),
+      pivotY: Math.trunc(picture.height / 2),
+      startAngle: angle,
+      endAngle: angle,
+    });
   } else if ((e.kind === 'digit' || e.kind === 'sprite') && w.type === WidgetType.Sprite) {
     Object.assign(w, { x: e.x, y: e.y, source: src });
   } else if (e.kind === 'animation' && w.type === WidgetType.Animation) {
