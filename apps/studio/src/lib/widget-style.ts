@@ -34,10 +34,14 @@ export type WidgetKind = (typeof WIDGETS)[number];
 /** How far a style's kind of element is proven: drawn by the band itself, or by the emulator only. */
 export type Proof = 'watch' | 'emulator';
 
-/** A style the gallery offers: elements placed on the panel, and the pictures they name by file name. */
+/**
+ * A style the gallery offers: elements placed on the panel, and the pictures they name by file
+ * name; `note` says what adding it costs the face, when it costs more than it shows.
+ */
 export interface WidgetStyle {
   readonly name: string;
   readonly proof: Proof;
+  readonly note?: string;
   readonly elements: readonly Element[];
   readonly pictures: ReadonlyMap<string, RgbaImage>;
 }

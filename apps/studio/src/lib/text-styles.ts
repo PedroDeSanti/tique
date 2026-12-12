@@ -18,13 +18,13 @@ import { DataSource, fontBindings, PANEL_HEIGHT, PANEL_WIDTH, type Face } from '
 import {
   fontFamily,
   fontName,
+  MAX_FONT_BINDINGS,
   ROM_FONTS,
-  type Rgb,
   type RuleElement,
   type TextElement,
 } from '@fit3/project';
 
-import { DOT_COLOURS } from './dot-digits.ts';
+import { DOT_COLOURS, WHITE, type DotColour } from './dot-digits.ts';
 import type { WidgetKind, WidgetStyle } from './widget-style.ts';
 
 /** A ROM font the face binds, as a text element names it, and its name for people. */
@@ -96,23 +96,15 @@ const READINGS: Readonly<Record<Exclude<WidgetKind, 'time'>, Reading>> = {
   'heart rate': { source: DataSource.HeartRate, characters: 3, numberFormat: 0 },
 };
 
-/** A colour text and progress lines come in, as `face.json` writes it. */
-export interface TextColour {
-  readonly name: string;
-  readonly color: string;
-}
+/** The colours text and progress lines come in: the dot font's own, white first. */
+export const TEXT_COLOURS: readonly DotColour[] = DOT_COLOURS;
 
-const hexOf = (rgb: Rgb) =>
-  `#${rgb.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
+/** The colour the gallery adds text and progress lines in until another is picked. */
+export const DEFAULT_TEXT_COLOUR = WHITE.color;
 
-/** The colours text and progress lines come in, the dot font's own, white first. */
-export const TEXT_COLOURS: readonly TextColour[] = DOT_COLOURS.map(({ name, color }) => ({
-  name,
-  color: hexOf(color),
-}));
-
-/** The colour the gallery adds text and progress lines in. */
-export const WHITE = '#ffffff';
+/** `color` as one of `TEXT_COLOURS`, if it is one. */
+export const textColourOf = (color: string) =>
+  TEXT_COLOURS.find((colour) => colour.color === color.toLowerCase());
 
 /** The font size a reading reads best in, which each family's gallery font comes nearest. */
 const READING_SIZE = 30;
@@ -122,14 +114,17 @@ const distanceFromReadingSize = ({ font }: BoundFont) => Math.abs(font.size - RE
 const byNearnessToReadingSize = (a: BoundFont, b: BoundFont) =>
   distanceFromReadingSize(a) - distanceFromReadingSize(b);
 
+/** How many more fonts `face` may bind. */
+const freeBindings = (face: Face) => MAX_FONT_BINDINGS - fontBindings(face).size;
+
 /**
  * One font of each family text on `face` can use: the size it binds nearest a reading's, which
- * costs no binding, else the ROM size nearest it.
+ * costs no binding, else the ROM size nearest it while the face may bind another.
  */
 export function familyFonts(face: Face): BoundFont[] {
   const candidates = [
     ...boundFonts(face).toSorted(byNearnessToReadingSize),
-    ...textFonts(face).toSorted(byNearnessToReadingSize),
+    ...(freeBindings(face) > 0 ? textFonts(face).toSorted(byNearnessToReadingSize) : []),
   ];
   const byFamily = new Map<string, BoundFont>();
   for (const candidate of candidates) {
@@ -168,15 +163,28 @@ function textElement(
   };
 }
 
-/** The text styles for `widget` on `face` in `color`: one font of each family; none for the time. */
-export function textStyles(face: Face, widget: WidgetKind, color = WHITE): WidgetStyle[] {
+/**
+ * The text styles for `widget` on `face` in `color`: one font of each family, noted when it uses up
+ * one of the fonts the face may still bind; none for the time.
+ */
+export function textStyles(
+  face: Face,
+  widget: WidgetKind,
+  color = DEFAULT_TEXT_COLOUR
+): WidgetStyle[] {
   if (widget === 'time') return [];
   const reading = READINGS[widget];
   const dictionary = widget === 'weekday' ? weekdayDictionary(face) : undefined;
   if (widget === 'weekday' && dictionary === undefined) return [];
+  const bound = boundFonts(face);
+  const isBound = ({ font }: BoundFont) =>
+    bound.some((other) => other.font.selector === font.selector && other.font.size === font.size);
+  const free = freeBindings(face);
+  const bindingNote = free === 1 ? 'Uses the last free font' : `Uses 1 of ${free} free fonts`;
   return familyFonts(face).map((font) => ({
     name: font.label,
     proof: 'emulator',
+    note: isBound(font) ? undefined : bindingNote,
     elements: [textElement(reading, font, color, dictionary)],
     pictures: new Map(),
   }));
@@ -207,7 +215,7 @@ const PROGRESS_SOURCES: Partial<Record<WidgetKind, DataSource>> = {
 };
 
 /** The progress line for `widget` in `color`: the battery, or the steps towards their goal. */
-export function progressStyles(widget: WidgetKind, color = WHITE): WidgetStyle[] {
+export function progressStyles(widget: WidgetKind, color = DEFAULT_TEXT_COLOUR): WidgetStyle[] {
   const source = PROGRESS_SOURCES[widget];
   if (source === undefined) return [];
   return [

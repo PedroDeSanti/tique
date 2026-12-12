@@ -9,6 +9,7 @@
  */
 
 import { errorMessage, type Face } from '@fit3/format';
+import type { Project } from '@fit3/project';
 import { render, type Area } from '@fit3/render';
 
 import { DOT_LOOKS, dotDigitStyle } from './dot-digits.ts';
@@ -26,6 +27,7 @@ import { movedStyle, type Proof, type WidgetKind, type WidgetStyle } from './wid
 export interface GalleryEntry {
   readonly name: string;
   readonly proof: Proof;
+  readonly note?: string;
   readonly load: () => Promise<WidgetStyle>;
 }
 
@@ -33,6 +35,7 @@ export interface GalleryEntry {
 export const ready = (style: WidgetStyle): GalleryEntry => ({
   name: style.name,
   proof: style.proof,
+  note: style.note,
   load: () => Promise.resolve(style),
 });
 
@@ -73,6 +76,20 @@ function takenAreas(face: Face): Area[] {
 
 /** A gallery entry loaded and tried on the face: the trial, with the style it placed when it went through. */
 export type TriedEntry = (AddableTrial & { readonly style: WidgetStyle }) | RefusedTrial;
+
+/** A gallery entry's trial, and the entry and project on screen it was tried on. */
+export interface TrialOf {
+  readonly entry: GalleryEntry;
+  readonly from: Project;
+  readonly tried: TriedEntry;
+}
+
+/**
+ * `trial` while it is of `entry` on `project`, else nothing: a trial of a card since recoloured, or
+ * on a face since changed, is never shown or added.
+ */
+export const currentTrial = (trial: TrialOf | undefined, entry: GalleryEntry, project: Project) =>
+  trial?.entry === entry && trial.from === project ? trial : undefined;
 
 /**
  * The style placed by what `placing` makes of it, where it is drawn and the trial that drew it,

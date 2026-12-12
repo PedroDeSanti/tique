@@ -7,7 +7,7 @@ import { hasSource, isPlaced, type SourcedElement } from '@/lib/edit';
 import { DOT_COLOURS, dotLookOf, type DotColour, type DotSize } from '@/lib/dot-digits';
 import { groupOf, soleIndex } from '@/lib/groups';
 import { blockOf, placeAfter, whyFixed, type LayerMove } from '@/lib/order';
-import { TEXT_COLOURS } from '@/lib/text-styles';
+import { TEXT_COLOURS, textColourOf } from '@/lib/text-styles';
 import { isTimeDigits } from '@/lib/widget-style';
 
 import { BackgroundFill } from './background-fill';
@@ -193,22 +193,16 @@ function PicturesField({ pictures }: { readonly pictures: readonly string[] }) {
   );
 }
 
-const TEXT_SWATCHES = TEXT_COLOURS.map(({ name, color }) => ({ name, css: color }));
-
 /** The swatches that draw the selected text or rule in another colour. */
 function ColourField({ color }: { readonly color: string }) {
-  const current = TEXT_COLOURS.find((swatch) => swatch.color === color.toLowerCase());
   return (
     <div className="flex items-center gap-2">
       <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
       <ColourSwatches
-        swatches={TEXT_SWATCHES}
-        value={current?.name}
+        swatches={TEXT_COLOURS}
+        value={textColourOf(color)}
         label="Colour"
-        onPick={(name) => {
-          const picked = TEXT_COLOURS.find((swatch) => swatch.name === name);
-          if (picked) setSelectedColour(picked.color);
-        }}
+        onPick={(picked) => setSelectedColour(picked.color)}
       />
     </div>
   );
@@ -257,11 +251,6 @@ function ElementFields({ element }: { readonly element: Element }) {
   );
 }
 
-const DOT_SWATCHES = DOT_COLOURS.map(({ name, color }) => ({
-  name,
-  css: `rgb(${color.join(' ')})`,
-}));
-
 /** The swatches that draw the selected dot-font time in another colour, in its place. */
 function DotColourField({ size, colour }: { readonly size: DotSize; readonly colour: DotColour }) {
   const recolour = async (to: DotColour) => {
@@ -273,13 +262,10 @@ function DotColourField({ size, colour }: { readonly size: DotSize; readonly col
     <div className="flex items-center gap-2">
       <span className="w-12 text-[13px] font-medium text-muted-foreground">Colour</span>
       <ColourSwatches
-        swatches={DOT_SWATCHES}
-        value={colour.name}
+        swatches={DOT_COLOURS}
+        value={colour}
         label="Colour"
-        onPick={(name) => {
-          const picked = DOT_COLOURS.find((swatch) => swatch.name === name);
-          if (picked) void recolour(picked);
-        }}
+        onPick={(picked) => void recolour(picked)}
       />
     </div>
   );

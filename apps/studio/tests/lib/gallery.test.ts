@@ -5,9 +5,10 @@ import {
   parse,
   styles,
   TIME_DIGIT_SOURCES,
+  type Face,
   type RgbaImage,
 } from '@fit3/format';
-import { decompile, sourceId, type Element } from '@fit3/project';
+import { decompile, fontFamily, MAX_FONT_BINDINGS, sourceId, type Element } from '@fit3/project';
 import { loadProject as loadNode } from '@fit3/project/node';
 import { compile, ROM_FONTS } from '@fit3/project';
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
+import { currentTrial, ready, type TrialOf } from '@/lib/gallery';
 import { fetchStockTimes } from '@/lib/stock';
 import { stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
@@ -205,6 +207,8 @@ test.skipIf(!skeleton || !existsSync(ARCHIVE_TIMES))(
 const coloursOf = (offered: readonly WidgetStyle[]) =>
   new Set(offered.flatMap((s) => s.elements.map((e) => ('color' in e ? e.color : undefined))));
 
+const notes = (face: Face) => textStyles(face, 'steps').flatMap((s) => s.note ?? []);
+
 const ALPHA = 3;
 const isLitChannel = (value: number, index: number) => index % 4 !== ALPHA && value > 0;
 
@@ -283,6 +287,30 @@ describe('text and progress styles', () => {
       }
   });
 
+  test.skipIf(!skeleton)(
+    'note the fonts a face has yet to bind, and offer only bound ones once it binds five',
+    () => {
+      if (!skeleton) return;
+      const { project, face } = newProject(skeleton);
+      const withNewFont = (on: Face) => {
+        const style = textStyles(on, 'steps').find((s) => s.note !== undefined);
+        const trial = style ? tryStyle({ project, face: on }, style) : undefined;
+        if (!trial?.ok) throw new Error('no text in a new font compiles');
+        return trial.face;
+      };
+      expect(new Set(notes(face))).toEqual(new Set(['Uses 1 of 2 free fonts']));
+      const fourFonts = withNewFont(face);
+      expect(new Set(notes(fourFonts))).toEqual(new Set(['Uses the last free font']));
+      const full = withNewFont(fourFonts);
+      expect(boundFonts(full)).toHaveLength(MAX_FONT_BINDINGS);
+      expect(notes(full)).toEqual([]);
+      const boundFamilies = new Set(boundFonts(full).map((f) => fontFamily(f.font.selector)));
+      expect(new Set(familyFonts(full).map((f) => fontFamily(f.font.selector)))).toEqual(
+        boundFamilies
+      );
+    }
+  );
+
   test('offer a progress line only for the battery and the steps', () => {
     expect(progressStyles('battery')[0]?.elements[0]).toMatchObject({
       kind: 'rule',
@@ -329,6 +357,27 @@ describe('tryStyle', () => {
     if (!style) throw new Error('no battery line');
     const trial = tryStyle({ ...newProject(skeleton), faceBehind: true }, style);
     expect(trial).toEqual({ ok: false, problems: [expect.stringMatching(/catching up/)] });
+  });
+});
+
+describe('currentTrial', () => {
+  test.skipIf(!skeleton)('never hands over a trial of another entry or project', () => {
+    if (!skeleton) return;
+    const { project } = newProject(skeleton);
+    const [white] = progressStyles('battery');
+    const [amber] = progressStyles('battery', '#ffb000');
+    if (!white || !amber) throw new Error('no battery line');
+    const whiteEntry = ready(white);
+    const amberEntry = ready(amber);
+    const whiteTrial: TrialOf = {
+      entry: whiteEntry,
+      from: project,
+      tried: { ok: false, problems: [] },
+    };
+    expect(currentTrial(whiteTrial, whiteEntry, project)).toBe(whiteTrial);
+    expect(currentTrial(whiteTrial, amberEntry, project)).toBeUndefined();
+    expect(currentTrial(whiteTrial, whiteEntry, { ...project })).toBeUndefined();
+    expect(currentTrial(undefined, whiteEntry, project)).toBeUndefined();
   });
 });
 
