@@ -8,6 +8,7 @@
 
 import { aod, styles, WidgetType, type Face, type RgbaImage, type Widget } from '@fit3/format';
 import {
+  isTurned,
   OPAQUE,
   sourceOf,
   withPicturesOf,
@@ -207,6 +208,26 @@ export const withColour = (revision: Revision, list: ElementList, index: number,
   changed(revision, list, index, (element) =>
     element.kind === 'text' || element.kind === 'rule' ? { ...element, color } : element
   );
+
+/**
+ * `revision` with the text at `index` of `list` turned `degrees` clockwise (0: upright). A text that
+ * starts or stops turning becomes another widget type (a Comp, not a Pair), so it leaves the
+ * skeleton widget it reused and is appended instead.
+ */
+export const withRotation = (
+  revision: Revision,
+  list: ElementList,
+  index: number,
+  degrees: number
+) =>
+  changed(revision, list, index, (element) => {
+    if (element.kind !== 'text') return element;
+    const { rotation: _old, reuse, ...rest } = element;
+    const turned: TextElement = { ...rest, ...(degrees ? { rotation: degrees } : {}) };
+    return isTurned(turned) === isTurned(element) && reuse !== undefined
+      ? { ...turned, reuse }
+      : turned;
+  });
 
 /** `revision` with the element at `index` of `list` showing `paths`, as originals of their own. */
 export const withPictures = (

@@ -1,5 +1,5 @@
 import { DataSource, dataSourceName } from '@fit3/format';
-import { picturesOf, sourceId, type Element } from '@fit3/project';
+import { canTurn, picturesOf, sourceId, type Element } from '@fit3/project';
 import type { Area } from '@fit3/render';
 import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -21,6 +21,7 @@ import {
   removeSelected,
   replaceSelectedPictures,
   setSelectedColour,
+  setSelectedRotation,
   setSelectedSource,
 } from './editing';
 import {
@@ -46,20 +47,22 @@ import { useViewer, viewer } from './viewer';
 /** Whether `n` fits a coordinate of `face.json`: a signed 16-bit integer. */
 const isCoordinate = (n: number) => Number.isInteger(n) && n >= -32_768 && n <= 32_767;
 
-/** A coordinate typed in: committed on Enter or on leaving the field, reset on Escape. */
-function CoordinateField({
+/** A number typed in: committed on Enter or on leaving the field when `accepts` it, reset on Escape. */
+function NumberField({
   label,
   value,
+  accepts,
   onCommit,
 }: {
-  readonly label: 'X' | 'Y';
+  readonly label: 'X' | 'Y' | 'Rotation';
   readonly value: number;
+  readonly accepts: (value: number) => boolean;
   readonly onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
   const commit = () => {
     const typed = Number(draft);
-    if (draft.trim() !== '' && isCoordinate(typed)) onCommit(typed);
+    if (draft.trim() !== '' && accepts(typed)) onCommit(typed);
     else setDraft(String(value));
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -218,22 +221,33 @@ function ElementFields({ element }: { readonly element: Element }) {
   return (
     <div className="grid grid-cols-1 gap-2 px-3 pb-3">
       <div className="flex gap-3">
-        <CoordinateField
+        <NumberField
           key={`${element.id} x ${element.x}`}
           label="X"
           value={element.x}
+          accepts={isCoordinate}
           onCommit={(x) => moveSelected({ dx: x - element.x, dy: 0 })}
         />
-        <CoordinateField
+        <NumberField
           key={`${element.id} y ${element.y}`}
           label="Y"
           value={element.y}
+          accepts={isCoordinate}
           onCommit={(y) => moveSelected({ dx: 0, dy: y - element.y })}
         />
       </div>
       {hasSource(element) ? <SourceField element={element} /> : null}
       {element.kind === 'text' || element.kind === 'rule' ? (
         <ColourField color={element.color} />
+      ) : null}
+      {element.kind === 'text' && canTurn(element) ? (
+        <NumberField
+          key={`${element.id} rotation ${element.rotation ?? 0}`}
+          label="Rotation"
+          value={element.rotation ?? 0}
+          accepts={Number.isFinite}
+          onCommit={setSelectedRotation}
+        />
       ) : null}
       {pictures.length > 0 ? <PicturesField pictures={pictures} /> : null}
       <BackgroundFill />

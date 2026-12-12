@@ -9,6 +9,7 @@ import {
   sameProject,
   withPicture,
   withPictures,
+  withRotation,
   withSource,
   type Revision,
 } from '@/lib/edit';
@@ -167,6 +168,19 @@ describe.skipIf(!corpusFace(69))('changing what an element is', () => {
     expect([sourced.faceBehind, pictured.faceBehind]).toEqual([true, true]);
     expect(pictured.project.style[0]).toMatchObject({ image: 'new-bg.png' });
     expect(withSource(before, 'style', 0, 29).project.style[0]).not.toHaveProperty('source');
+  });
+
+  test('turns a text, letting go of the Pair it reused, and keeps it while it stays turned', async () => {
+    const before = revisionOf(await phosphor());
+    const turned = withRotation(before, 'style', 5, 30);
+    const steeper = withRotation(turned, 'style', 5, 45);
+
+    expect(before.project.style[5]).toHaveProperty('reuse');
+    expect(turned.project.style[5]).toMatchObject({ rotation: 30 });
+    expect(turned.project.style[5]).not.toHaveProperty('reuse');
+    expect(withRotation(before, 'style', 5, 0).project.style[5]).toHaveProperty('reuse');
+    expect(withRotation(turned, 'style', 5, 0).project.style[5]).not.toHaveProperty('rotation');
+    expect(steeper.project.style[5]).toMatchObject({ rotation: 45 });
   });
 
   test('adds a picture on top of the style under an id of its own', async () => {
