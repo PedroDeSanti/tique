@@ -399,18 +399,18 @@ export function StyleGallery({
         <SheetHeader className="pr-12">
           <SheetTitle className="first-letter:uppercase">{title}</SheetTitle>
           <SheetDescription>{widget ? STYLE_ORIGIN_LABELS[widget] : null}</SheetDescription>
-          {isColoured ? (
-            <div className="flex items-center gap-2 pt-1">
-              <span className="text-[13px] font-medium text-muted-foreground">Colour</span>
-              <ColourSwatches
-                swatches={TEXT_COLOURS}
-                value={textColourOf(color)}
-                label="Colour"
-                onPick={(colour) => setPicked(colour.color)}
-              />
-            </div>
-          ) : null}
         </SheetHeader>
+        {isColoured ? (
+          <div className="flex items-center gap-2 px-4">
+            <span className="text-[13px] font-medium text-muted-foreground">Colour</span>
+            <ColourSwatches
+              swatches={TEXT_COLOURS}
+              value={textColourOf(color)}
+              label="Colour"
+              onPick={(colour) => setPicked(colour.color)}
+            />
+          </div>
+        ) : null}
         {stockTimes.ok ? null : (
           <p className="px-4 text-[13px] text-muted-foreground">{stockTimes.problem}</p>
         )}
