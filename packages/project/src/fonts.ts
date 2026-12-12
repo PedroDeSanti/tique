@@ -53,7 +53,7 @@ export const ROM_FONTS: readonly RomFont[] = EXACT_SIZES.flatMap(({ selector, fa
 ).toSorted((a, b) => a.family.localeCompare(b.family) || a.size - b.size);
 
 /** The most bindings a stock face carries, so the most a compiled face may. */
-const MAX_FONT_BINDINGS = 5;
+export const MAX_FONT_BINDINGS = 5;
 
 const ROLE = 'WF_TEXT';
 
