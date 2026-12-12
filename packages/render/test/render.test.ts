@@ -319,13 +319,14 @@ describe('turned labels', () => {
   const WHITE = 0xffff;
   const label = { font: approxFont(24), color: WHITE, letterSpace: 0, align: 2 };
   const coords = box(48, 180, 160, 40);
+  /** The middle of `coords`, which the text turns about. */
   const centre = { x: 128, y: 200 };
 
   it('stands a label on end about its centre when turned a quarter turn', () => {
     const flat = newCtx(256, 402);
     drawLabel(flat, label, coords, '12345');
     const turned = newCtx(256, 402);
-    drawTurnedLabel(turned, label, coords, '12345', 900, centre);
+    drawTurnedLabel(turned, label, coords, '12345', 900);
     const before = litBounds(flat.buf);
     const after = litBounds(turned.buf);
     expect(before.width).toBeGreaterThan(before.height);
@@ -341,7 +342,7 @@ describe('turned labels', () => {
   it('draws nothing and covers nothing when turned off the screen', () => {
     const ctx = newCtx(256, 402);
     const offScreen = box(400, 180, 160, 40);
-    expect(drawTurnedLabel(ctx, label, offScreen, '12345', 450, { x: 480, y: 200 })).toBeNull();
+    expect(drawTurnedLabel(ctx, label, offScreen, '12345', 450)).toBeNull();
     expect(ctx.buf.some(Boolean)).toBe(false);
   });
 });

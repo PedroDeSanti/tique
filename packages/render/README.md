@@ -21,7 +21,7 @@ out.approximate; // reasons the image may differ from the watch ([] = faithful)
 
 ## Coverage
 
-The renderer handles these widgets: Static, Hand, Sprite, Pair and Comp text (turned Comp text too), Rule, LineBar, vector Arc, ImageArc and Animation. It follows the firmware's object tree order and clipping, the alignment codes, the RGB565 `lv_color_mix` blending and the AA of the radius, line and angle masks. It also covers image transforms (+0x80 pivot rounding), label wrap clipping (`line_height/4` ext draw size) and the placeholder box for missing glyphs.
+The renderer handles these widgets: Static, Hand, Sprite, Pair and Comp text (a turned Comp as the firmware builds it: its text drawn into a transparent `lv_canvas`, shown as an anti-aliased `lv_img` turned about its centre), Rule, LineBar, vector Arc, ImageArc and Animation. It follows the firmware's object tree order and clipping, the alignment codes, the RGB565 `lv_color_mix` blending and the AA of the radius, line and angle masks. It also covers image transforms (+0x80 pivot rounding), label wrap clipping (`line_height/4` ext draw size) and the placeholder box for missing glyphs.
 
 ## Fonts (FontPack)
 
@@ -73,7 +73,6 @@ Rendering one face takes about 2–8 ms.
 ## Known gaps
 
 - Hand AA is off by 1–2 levels on a few pixels.
-- Turned Comp text is drawn the way `refr_obj` draws a transformed object (a transparent layer turned about the label's centre). Like the hands, its AA edges can be off by 1–2 levels on a few pixels.
 - NAND Roboto fonts are only extracted when `firmware/nand-fonts` exists.
 - There is no data for weather or other sources not listed in `values`, so those draw as 0. Zone 2 sources and complication type 9 are not drawn.
 - Distance text lacks the firmware's unit suffix (`0` vs `0m`, 00028). The distance format and AmPm without a dictionary (`a.m.`/`p.m.`) are guesses.

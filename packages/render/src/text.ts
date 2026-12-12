@@ -13,7 +13,7 @@ import {
   type Area,
   type Ctx,
 } from './core.ts';
-import { CF_TRUE_COLOR_ALPHA, drawImg, pointTransform, type LvImage } from './img.ts';
+import { CF_TRUE_COLOR_ALPHA, drawImg, turnedImageArea, type LvImage } from './img.ts';
 
 /** A glyph as lv_font_glyph_dsc_t + its packed bitmap (MSB first, rows not byte aligned). */
 export interface Glyph {
@@ -241,81 +241,33 @@ function drawLetter(ctx: Ctx, d: LabelDsc, opa: number, px: number, py: number, 
   blend(ctx, { area, opa, color: d.color, mask, maskArea: area, maskRes: CHANGED });
 }
 
-/** A point on the panel. */
-export interface Point {
-  x: number;
-  y: number;
-}
-
-/** LV_IMG_ZOOM_NONE: objects here are rotated, never zoomed. */
-const ZOOM_NONE = 256;
-
 /**
- * lv_obj_get_transformed_area: the bounding box of `area` turned by `angle` tenths of a degree about `pivot`
- * (backwards when `inverse`), grown by 5 px.
- */
-function turnedArea(area: Area, angle: number, pivot: Point, inverse: boolean): Area {
-  const turn = inverse ? -angle : angle;
-  const corners = [
-    [area.x1, area.y1],
-    [area.x1, area.y2],
-    [area.x2, area.y1],
-    [area.x2, area.y2],
-  ].map(([x, y]) => pointTransform(x!, y!, turn, ZOOM_NONE, pivot.x, pivot.y));
-  const xs = corners.map(([x]) => x);
-  const ys = corners.map(([, y]) => y);
-  return {
-    x1: Math.min(...xs) - 5,
-    y1: Math.min(...ys) - 5,
-    x2: Math.max(...xs) + 5,
-    y2: Math.max(...ys) + 5,
-  };
-}
-
-/**
- * A label turned by `angle` tenths of a degree (clockwise) about `pivot`, the way refr_obj draws a transformed
- * object: the label is drawn into a transparent layer covering what can reach the screen, and the layer is drawn
- * as an image turned about the pivot. Masks are not carried into the layer: no turned label is clipped by one.
- * Returns the area the turned label can cover, or `null` when it is off screen.
+ * Text turned by `angle` tenths of a degree (clockwise), the way the firmware builds a turned Comp (0x2c107ee4,
+ * 0x2c107cba): a TRUE_COLOR_ALPHA lv_canvas the size of `coords` is cleared to transparent, the text is drawn into it
+ * at (0, 0) with lv_canvas_draw_text, and the canvas is shown as an anti-aliased lv_img turned about its centre.
+ * Returns the area the turned canvas can cover, or `null` when it is off screen or has no size.
  */
 export function drawTurnedLabel(
   ctx: Ctx,
   d: LabelDsc,
   coords: Area,
   text: string,
-  angle: number,
-  pivot: Point
+  angle: number
 ): Area | null {
-  const ext = div(d.font.lineHeight, 4);
-  const extended = {
-    x1: coords.x1 - ext,
-    y1: coords.y1 - ext,
-    x2: coords.x2 + ext,
-    y2: coords.y2 + ext,
-  };
-  const onScreen = intersect(ctx.clip, turnedArea(extended, angle, pivot, false));
-  if (!onScreen) return null;
-  const layerArea = intersect(turnedArea(onScreen, angle, pivot, true), extended);
-  if (!layerArea) return null;
-  const w = areaWidth(layerArea);
-  const h = areaHeight(layerArea);
+  const w = areaWidth(coords);
+  const h = areaHeight(coords);
+  if (w <= 0 || h <= 0) return null;
   const alpha = new Uint8Array(w * h);
-  const layer: Ctx = {
+  const canvas: Ctx = {
     buf: new Uint16Array(w * h),
     width: w,
     clip: box(0, 0, w, h),
     masks: [],
     alpha,
   };
-  const dx = layerArea.x1;
-  const dy = layerArea.y1;
-  drawLabel(
-    layer,
-    d,
-    { x1: coords.x1 - dx, y1: coords.y1 - dy, x2: coords.x2 - dx, y2: coords.y2 - dy },
-    text
-  );
-  const image: LvImage = { w, h, cf: CF_TRUE_COLOR_ALPHA, color: layer.buf, alpha };
-  drawImg(ctx, image, layerArea, { angle, pivotX: pivot.x - dx, pivotY: pivot.y - dy });
-  return onScreen;
+  drawLabel(canvas, d, box(0, 0, w, h), text);
+  const image: LvImage = { w, h, cf: CF_TRUE_COLOR_ALPHA, color: canvas.buf, alpha };
+  const turn = { angle, pivotX: div(w, 2), pivotY: div(h, 2) };
+  drawImg(ctx, image, coords, turn);
+  return intersect(ctx.clip, turnedImageArea(coords, turn));
 }

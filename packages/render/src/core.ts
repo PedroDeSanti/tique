@@ -87,7 +87,10 @@ export interface Ctx {
   width: number;
   clip: Area;
   masks: Mask[];
-  /** Alpha per pixel when the buffer is a layer with transparency (LVGL's screen_transp), else absent. */
+  /**
+   * Alpha per pixel when the buffer is a TRUE_COLOR_ALPHA canvas, drawn through lv_canvas's fake display and its
+   * set_px_cb (set_px_true_color_alpha); absent for the frame.
+   */
   alpha?: Uint8Array;
 }
 
@@ -130,7 +133,7 @@ export function blend(ctx: Ctx, dsc: Blend): void {
     return;
   }
   const color = dsc.color ?? 0;
-  if (ctx.alpha) fillArgb(ctx, ctx.alpha, clipped, color, dsc.opa, mask, maskArea);
+  if (ctx.alpha) fillSetPx(ctx, ctx.alpha, clipped, color, dsc.opa, mask, maskArea);
   else if (mask) fillThroughMask(ctx, clipped, color, dsc.opa, mask, maskArea);
   else if (dsc.opa >= OPA_MAX) fillOpaque(ctx, clipped, color);
   else fillTranslucent(ctx, clipped, color, dsc.opa);
@@ -146,10 +149,11 @@ function mixWithAlpha(bg: number, bgOpa: number, fg: number, fgOpa: number): [nu
 }
 
 /**
- * fill_argb with set_px_argb: a fill into a layer with transparency, where each pixel keeps its own opacity. A
- * pixel whose opacity ends at or below LV_OPA_MIN keeps its old colour.
+ * fill_set_px into a canvas through set_px_true_color_alpha: each pixel is mixed in with its own opacity, and a
+ * masked pixel's opacity is always opa * mask >> 8, so even full coverage lands at 254. A pixel whose opacity ends at
+ * or below LV_OPA_MIN keeps its old colour.
  */
-function fillArgb(
+function fillSetPx(
   ctx: Ctx,
   alpha: Uint8Array,
   area: Area,
@@ -159,18 +163,15 @@ function fillArgb(
   maskArea: Area
 ): void {
   const { buf, width } = ctx;
-  const setPixel = (i: number, pixelOpa: number) => {
-    const [res, resOpa] = mixWithAlpha(buf[i]!, alpha[i]!, color, pixelOpa);
-    alpha[i] = resOpa;
-    if (resOpa > OPA_MIN) buf[i] = res;
-  };
   for (let y = area.y1; y <= area.y2; y++) {
     let m0 = offsetIn(maskArea, area.x1, y);
     for (let x = area.x1; x <= area.x2; x++, m0++) {
-      const i = y * width + x;
       const m = mask ? mask[m0]! : 255;
-      if (opa >= OPA_MAX) setPixel(i, m);
-      else if (m) setPixel(i, m >= OPA_MAX ? opa : (m * opa) >> 8);
+      if (mask && !m) continue;
+      const i = y * width + x;
+      const [res, resOpa] = mixWithAlpha(buf[i]!, alpha[i]!, color, mask ? (opa * m) >> 8 : opa);
+      alpha[i] = resOpa;
+      if (resOpa > OPA_MIN) buf[i] = res;
     }
   }
 }

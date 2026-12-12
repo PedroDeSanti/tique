@@ -136,8 +136,45 @@ const digits = (n: number, fmt: number) => (fmt >= 2 ? String(n).padStart(fmt, '
 /** Types 8, 10, 11, 12, 14, 15: the firmware builds nothing for them either. */
 const inert = () => null;
 
-/** A Comp's rotation as refr_obj takes a transform angle: tenths of a degree, one turn above 3600 taken off. */
-const turnAngle = (rotation: number) => (rotation > 3600 ? rotation - 3600 : rotation);
+/** A Comp's rotation as lv_img_set_angle keeps it: read as int16, then brought into 0..3599 tenths of a degree. */
+function turnAngle(rotation: number): number {
+  const angle = ((rotation << 16) >> 16) % 3600;
+  return angle < 0 ? angle + 3600 : angle;
+}
+
+const [LEFT_TEXT, CENTRE_TEXT, RIGHT_TEXT] = [1, 2, 3];
+
+/**
+ * The text align a turned Comp draws its canvas text with, by alignCode (0x2c107cfa): the lv_align_t codes 1–21 pick
+ * left, centre or right by the side they name; 0xFFFF is left; anything else is centred.
+ */
+const TURNED_TEXT_ALIGN = [
+  CENTRE_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  RIGHT_TEXT,
+  CENTRE_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  CENTRE_TEXT,
+  RIGHT_TEXT,
+  LEFT_TEXT,
+  LEFT_TEXT,
+  LEFT_TEXT,
+  RIGHT_TEXT,
+  RIGHT_TEXT,
+  RIGHT_TEXT,
+];
+
+const turnedTextAlign = (alignCode: number) =>
+  alignCode === NONE ? LEFT_TEXT : (TURNED_TEXT_ALIGN[alignCode] ?? CENTRE_TEXT);
 
 const images = new WeakMap<Raster, LvImage>();
 
@@ -335,23 +372,20 @@ export function render(face: Face, opts: RenderOptions = {}): RenderResult {
   };
 
   const label = (wd: PairWidget | CompWidget, i: number, text: string): Area | null => {
+    const font = fontFor(wd.font, `widget ${i}`);
+    const color = to565(wd.color);
+    if (wd.type === WidgetType.Comp && wd.rotation) {
+      const align = turnedTextAlign(wd.alignCode);
+      const dsc = { font, color, letterSpace: wd.letterSpacing, align };
+      const area = box(wd.x, wd.y, wd.width, wd.height);
+      return drawTurnedLabel(ctx, dsc, area, text, turnAngle(wd.rotation));
+    }
     const [x, y] = place(wd.alignCode, wd.alignTarget, wd.x, wd.y, wd.width);
     const area = box(x, y, wd.width, wd.height);
     const align = wd.alignCode === 1 ? 1 : wd.alignCode === 3 ? 3 : 2;
     const letterSpace = wd.type === WidgetType.Comp ? wd.letterSpacing : 0;
-    const dsc = {
-      font: fontFor(wd.font, `widget ${i}`),
-      color: to565(wd.color),
-      letterSpace,
-      align,
-    };
-    const angle = wd.type === WidgetType.Comp ? turnAngle(wd.rotation) : 0;
-    if (!angle) {
-      drawLabel(ctx, dsc, area, text);
-      return area;
-    }
-    const centre = { x: x + div(wd.width, 2), y: y + div(wd.height, 2) };
-    return drawTurnedLabel(ctx, dsc, area, text, angle, centre);
+    drawLabel(ctx, { font, color, letterSpace, align }, area, text);
+    return area;
   };
 
   type Draw<K extends WidgetType> = (wd: Extract<Widget, { type: K }>, i: number) => Area | null;
