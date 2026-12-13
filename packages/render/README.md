@@ -21,7 +21,7 @@ out.approximate; // reasons the image may differ from the watch ([] = faithful)
 
 ## Coverage
 
-The renderer handles these widgets: Static, Hand, Sprite, Pair and Comp text, Rule, LineBar, vector Arc, ImageArc and Animation. It follows the firmware's object tree order and clipping, the alignment codes, the RGB565 `lv_color_mix` blending and the AA of the radius, line and angle masks. It also covers image transforms (+0x80 pivot rounding), label wrap clipping (`line_height/4` ext draw size) and the placeholder box for missing glyphs.
+The renderer handles these widgets: Static, Hand, Sprite, Pair and Comp text (a turned Comp as the firmware builds it: its text drawn into a transparent `lv_canvas`, shown as an anti-aliased `lv_img` turned about its centre), Rule, LineBar, vector Arc, ImageArc and Animation. It follows the firmware's object tree order and clipping, the alignment codes, the RGB565 `lv_color_mix` blending and the AA of the radius, line and angle masks. It also covers image transforms (+0x80 pivot rounding), label wrap clipping (`line_height/4` ext draw size) and the placeholder box for missing glyphs.
 
 ## Fonts (FontPack)
 
@@ -37,6 +37,15 @@ The format is JSON: `{format: 'fit3-fontpack', version: 1, firmware, lang, nandF
 - Each font is `{lineHeight, baseLine, glyphs, kern, fallback?}`.
 - `glyphs[codepoint]` is `[advance, w, h, ox, oy, bpp, base64 bitmap]`, packed as LVGL packs it.
 - `kern["a,b"]` is the change in advance.
+- `reconstructed: true` marks a font rebuilt from Roboto (below), not read from the watch.
+
+The watch loads Roboto Regular/Bold/Medium (selectors 1/2/3) at most sizes from NAND files the OTA package lacks, so those bindings map to −1. The ROM's own Roboto fonts are `lv_font_conv` 1.5.3 output of Google's `Roboto_Hinted_20120823` release at 2 bpp with default hinting, and rebuilding them that way matches them exactly: every glyph's metrics and bitmap, the kerning, the line height and the baseline. To fill the missing bindings, run this after `extract_fonts.py`:
+
+```sh
+cd tools/emu && .venv/bin/python -I roboto_fonts.py   # needs bunx; downloads the Apache-2.0 Roboto zip once
+```
+
+The script first checks its output against the ROM Roboto fonts, then rebuilds U+0020–U+007A and U+00B0 for each missing size. Nobody knows if the NAND files were built with the same settings, so `render` draws these fonts but adds an entry to `approximate`.
 
 Without a pack, `render` draws a 3×5 block stand-in and adds an entry to `approximate`.
 
@@ -64,7 +73,6 @@ Rendering one face takes about 2–8 ms.
 ## Known gaps
 
 - Hand AA is off by 1–2 levels on a few pixels.
-- Rotated Comp text is drawn unrotated and flagged as approximate.
 - NAND Roboto fonts are only extracted when `firmware/nand-fonts` exists.
 - There is no data for weather or other sources not listed in `values`, so those draw as 0. Zone 2 sources and complication type 9 are not drawn.
 - Distance text lacks the firmware's unit suffix (`0` vs `0m`, 00028). The distance format and AmPm without a dictionary (`a.m.`/`p.m.`) are guesses.

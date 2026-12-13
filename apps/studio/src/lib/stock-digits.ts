@@ -1,14 +1,28 @@
 /**
  * Time styles taken from Samsung's stock faces: the four digit sprites of a stock face's time (hour
- * tens and units, minute tens and units), with their pictures and their places relative to each
- * other. The `.bin` is fetched from the archive mirror at run time and decompiled in the browser,
+ * tens and units, minute tens and units) and the still picture between hour and minutes (its colon),
+ * with their pictures and their places relative to each other. The `.bin` is fetched from the archive mirror at run time and decompiled in the browser,
  * so no Samsung picture is part of this app. Appended digit Sprites are proven on the watch.
  *
  * @module
  */
 
-import { PANEL_HEIGHT, PANEL_WIDTH, type RgbaImage } from '@fit3/format';
-import { decompile, sourceId, type DigitElement, type Element } from '@fit3/project';
+import {
+  DataSource,
+  isTimeSeparator,
+  PANEL_HEIGHT,
+  PANEL_WIDTH,
+  type PanelBox,
+  type RgbaImage,
+} from '@fit3/format';
+import {
+  decompile,
+  picturesOf,
+  sourceId,
+  type DigitElement,
+  type Element,
+  type ImageElement,
+} from '@fit3/project';
 
 import { slugOf } from './names.ts';
 import { centringOffset, TIME_DIGITS, type Bounds, type WidgetStyle } from './widget-style.ts';
@@ -21,21 +35,21 @@ function soleDigit(elements: readonly Element[], source: number): DigitElement |
   return digit?.kind === 'digit' && others.length === 0 ? digit : undefined;
 }
 
-function renamedPictures(digits: readonly DigitElement[], name: string) {
+type TimePart = DigitElement | ImageElement;
+
+function renamedPictures(parts: readonly TimePart[], name: string) {
   const stem = slugOf(name);
-  const paths = new Set(digits.flatMap((digit) => digit.images));
+  const paths = new Set(parts.flatMap(picturesOf));
   return [...paths].map((path, i) => ({ path, file: `${stem}-${i}.png` }));
 }
 
-function boundsOf(digits: readonly DigitElement[], pictures: ReadonlyMap<string, RgbaImage>) {
-  const boxes = digits.flatMap((digit) =>
-    digit.images.flatMap((path) => {
-      const picture = pictures.get(path);
-      return picture
-        ? [{ x: digit.x, y: digit.y, width: picture.width, height: picture.height }]
-        : [];
-    })
-  );
+function boxOf(part: TimePart, pictures: ReadonlyMap<string, RgbaImage>): PanelBox | undefined {
+  const picture = picturesOf(part).flatMap((path) => pictures.get(path) ?? [])[0];
+  return picture && { x: part.x, y: part.y, width: picture.width, height: picture.height };
+}
+
+function boundsOf(parts: readonly TimePart[], pictures: ReadonlyMap<string, RgbaImage>) {
+  const boxes = parts.flatMap((part) => boxOf(part, pictures) ?? []);
   const left = Math.min(PANEL_WIDTH, ...boxes.map((box) => box.x));
   const top = Math.min(PANEL_HEIGHT, ...boxes.map((box) => box.y));
   const right = Math.max(0, ...boxes.map((box) => box.x + box.width));
@@ -43,42 +57,75 @@ function boundsOf(digits: readonly DigitElement[], pictures: ReadonlyMap<string,
   return { x: left, y: top, width: right - left, height: bottom - top } satisfies Bounds;
 }
 
-function movedDigit(
-  { source, x, y, images, format }: DigitElement,
+/** The still pictures of `elements` between the hour and the minutes of `digits`: the time's colon. */
+function separatorsOf(
+  elements: readonly Element[],
+  digits: readonly DigitElement[],
+  pictures: ReadonlyMap<string, RgbaImage>
+): ImageElement[] {
+  const boxOfDigit = (source: number) => {
+    const digit = digits.find((d) => sourceId(d.source) === source);
+    return digit && boxOf(digit, pictures);
+  };
+  const hourUnits = boxOfDigit(DataSource.HourUnits);
+  const minuteTens = boxOfDigit(DataSource.MinuteTens);
+  if (!hourUnits || !minuteTens) return [];
+  return elements.filter((element): element is ImageElement => {
+    if (element.kind !== 'image' || element.source !== undefined) return false;
+    const box = boxOf(element, pictures);
+    return box !== undefined && isTimeSeparator(box, hourUnits, minuteTens);
+  });
+}
+
+function movedPart(
+  part: TimePart,
   id: string,
   { dx, dy }: { readonly dx: number; readonly dy: number },
   nameOf: (path: string) => string
-): DigitElement {
-  return {
-    kind: 'digit',
+): TimePart {
+  const place = {
     id,
-    source,
-    x: x + dx,
-    y: y + dy,
-    images: images.map(nameOf),
-    ...(format ? { format } : {}),
+    x: part.x + dx,
+    y: part.y + dy,
+    ...(part.format ? { format: part.format } : {}),
   };
+  return part.kind === 'digit'
+    ? { kind: 'digit', source: part.source, images: part.images.map(nameOf), ...place }
+    : { kind: 'image', image: nameOf(part.image), ...place };
 }
 
 /**
- * The time digits of stock face `bytes` in its style `style` (style0..N, often the same digits in
- * another colour) as a style named `name`, centred on the panel. Throws when its time is not
- * exactly one digit sprite for each of the four time digits.
+ * The time of stock face `bytes` in its style `style` (style0..N, often the same digits in another
+ * colour) as a style named `name`, centred on the panel: its four digits and its colon. Throws when
+ * its time is not exactly one digit sprite for each of the four time digits.
  */
 export function stockDigitStyle(bytes: Uint8Array, name: string, style = 0): WidgetStyle {
   const { project, assets } = decompile(bytes, { skeleton: 0, style });
   const found = TIME_DIGITS.flatMap(({ source, id }) => {
     const digit = soleDigit(project.style, source);
-    return digit ? [{ digit, id }] : [];
+    return digit ? [{ part: digit, id }] : [];
   });
   if (found.length !== TIME_DIGITS.length)
     throw new Error(`${name} has no four time digits to take`);
-  const digits = found.map(({ digit }) => digit);
-  const offset = centringOffset(boundsOf(digits, assets));
-  const renamed = renamedPictures(digits, name);
+  const digits = found.map(({ part }) => part);
+  const separators = separatorsOf(project.style, digits, assets).map((part, i) => ({
+    part,
+    id: i === 0 ? 'separator' : `separator ${i + 1}`,
+  }));
+  const parts = [...found, ...separators];
+  const offset = centringOffset(
+    boundsOf(
+      parts.map(({ part }) => part),
+      assets
+    )
+  );
+  const renamed = renamedPictures(
+    parts.map(({ part }) => part),
+    name
+  );
   const names = new Map(renamed.map(({ path, file }) => [path, file]));
   const nameOf = (path: string) => names.get(path) ?? path;
-  const elements = found.map(({ digit, id }) => movedDigit(digit, id, offset, nameOf));
+  const elements = parts.map(({ part, id }) => movedPart(part, id, offset, nameOf));
   const pictures = new Map(
     renamed.flatMap(({ path, file }): [string, RgbaImage][] => {
       const picture = assets.get(path);

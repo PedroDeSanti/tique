@@ -528,7 +528,7 @@ const sha = (a: Uint16Array) =>
 
 describe('render() snapshots of a synthetic face', () => {
   it.for(CASES)('%s', ([, opts]) => {
-    const out = render(face, opts);
+    const out = render(face, { amPm: true, ...opts });
     expect({ sha256: sha(out.rgb565), approximate: out.approximate }).toMatchSnapshot();
   });
 });

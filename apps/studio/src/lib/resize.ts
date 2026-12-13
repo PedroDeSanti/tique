@@ -180,6 +180,39 @@ export function nearestFont(fonts: readonly BoundFont[], font: TextFont, size: n
     .reduce((best, other) => (distance(other) < distance(best) ? other : best), font);
 }
 
+/** The fonts of `fonts` in `family`, smallest first, as a size picker lists them. */
+export const familySizes = (fonts: readonly BoundFont[], family: string) =>
+  fonts
+    .filter((bound) => fontFamily(bound.font.selector) === family)
+    .toSorted((a, b) => a.font.size - b.font.size);
+
+/** The font of `family` nearest `size`, which a text switching to that family takes. */
+export function fontOfFamily(
+  fonts: readonly BoundFont[],
+  family: string,
+  size: number
+): TextFont | undefined {
+  const sizes = familySizes(fonts, family);
+  return sizes[0] && nearestFont(sizes, sizes[0].font, size);
+}
+
+/**
+ * The bound font one size up (`step` 1) or down (-1) from `font` in its own family, as a font size
+ * button steps; undefined past the family's largest or smallest.
+ */
+export function steppedFont(
+  fonts: readonly BoundFont[],
+  font: TextFont,
+  step: 1 | -1
+): TextFont | undefined {
+  const family = fontFamily(font.selector);
+  const sizes = fonts
+    .map((bound) => bound.font)
+    .filter((other) => fontFamily(other.selector) === family && step * (other.size - font.size) > 0)
+    .toSorted((a, b) => step * (a.size - b.size));
+  return sizes[0];
+}
+
 /** Where an element that draws nothing now is placed: the point it is placed at. */
 const pointAt = (element: Extract<Element, { x: number }>): Area => ({
   x1: element.x,
@@ -201,8 +234,8 @@ const ruleThicknessScale = (rule: Extract<Element, { kind: 'rule' }>, scale: Sca
 /**
  * `element` placed and sized for `resize` of its selection, its pictures left as they are: a picture
  * or text box keeps its place in the selection, and text takes the bound font nearest its scaled
- * size (the smaller of the two scales, so it still fits its box); a progress line scales its ends
- * and thickness.
+ * size (the smaller of the two scales, so it still fits its box), its box growing with the font;
+ * a progress line scales its ends and thickness.
  */
 export function scaledElement(
   element: Element,
@@ -236,20 +269,24 @@ export function scaledElement(
     y: element.y + target.y1 - box.y1,
   };
   if (placed.kind !== 'text') return placed;
-  const size = placed.font.size * Math.min(scale.x, scale.y);
+  const font = nearestFont(fonts, placed.font, placed.font.size * Math.min(scale.x, scale.y));
+  const grown = font.size / placed.font.size;
   return {
     ...placed,
-    width: scaledLength(placed.width, scale.x),
-    height: scaledLength(placed.height, scale.y),
-    font: nearestFont(fonts, placed.font, size),
+    width: scaledLength(placed.width, grown),
+    height: scaledLength(placed.height, grown),
+    font,
   };
 }
 
-/** Whether `indices` of `elements` can be resized: one placed element, or one whole group. */
+/**
+ * Whether `indices` of `elements` can be resized: one placed element, or one whole group. A lone
+ * text cannot: it grows only by whole fonts, which its font size buttons step through.
+ */
 export function canResize(elements: readonly Element[], indices: readonly number[]): boolean {
   const index = soleIndex(indices);
   const element = index === undefined ? undefined : elements[index];
-  if (element) return isPlaced(element);
+  if (element) return isPlaced(element) && element.kind !== 'text';
   return groupOf(elements, indices) !== undefined;
 }
 

@@ -20,6 +20,11 @@ export interface Thumbnail {
 const BYTES_PER_PIXEL = 4;
 const PANEL = { x1: 0, y1: 0, x2: PANEL_WIDTH - 1, y2: PANEL_HEIGHT - 1 } as const;
 
+/** The steps goal a fresh preview starts with, and thumbnails are drawn with so that a steps progress line shows. */
+export const DEFAULT_STEPS_GOAL = 6000;
+
+const GOALS = { steps: DEFAULT_STEPS_GOAL };
+
 const NO_FONT_PACK = {};
 const cache = new WeakMap<
   Face,
@@ -58,6 +63,7 @@ function renderAlone(
 ) {
   const alone = render(face, {
     aod,
+    goals: GOALS,
     ...(fonts ? { fonts } : {}),
     visible: (i) => indices.includes(i),
   });

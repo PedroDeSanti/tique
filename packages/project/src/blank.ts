@@ -12,7 +12,8 @@ export const OPAQUE = 255;
 
 const BYTES_PER_PIXEL = 4;
 
-function channelsOf(hex: string): Rgb {
+/** A `#rrggbb` colour's red, green and blue channels. */
+export function channelsOf(hex: string): Rgb {
   const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
   if (!match) throw new Error(`${hex} is not a #rrggbb colour`);
   return [

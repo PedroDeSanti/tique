@@ -5,9 +5,10 @@ import {
   parse,
   styles,
   TIME_DIGIT_SOURCES,
+  type Face,
   type RgbaImage,
 } from '@fit3/format';
-import { decompile, sourceId, type Element } from '@fit3/project';
+import { decompile, fontFamily, MAX_FONT_BINDINGS, sourceId, type Element } from '@fit3/project';
 import { loadProject as loadNode } from '@fit3/project/node';
 import { compile, ROM_FONTS } from '@fit3/project';
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,18 +17,26 @@ import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 import { DOT_COLOURS, DOT_LOOKS, dotDigitStyle, dotLook, dotLookOf, LARGE } from '@/lib/dot-digits';
+import { currentTrial, ready, type TrialOf } from '@/lib/gallery';
 import { fetchStockTimes } from '@/lib/stock';
 import { stockDigitStyle } from '@/lib/stock-digits';
 import { tryStyle } from '@/lib/style-trial';
 import { layerThumbnail } from '@/lib/thumbnails';
 import {
   boundFonts,
+  familyFonts,
   progressStyles,
   textFonts,
   textStyles,
   weekdayDictionary,
 } from '@/lib/text-styles';
-import { freeGroupName, styleAsGroup, WIDGETS, type WidgetStyle } from '@/lib/widget-style';
+import {
+  freeGroupName,
+  isTimeDigits,
+  styleAsGroup,
+  WIDGETS,
+  type WidgetStyle,
+} from '@/lib/widget-style';
 
 import { corpusFace, PHOSPHOR } from '../support';
 
@@ -168,6 +177,21 @@ describe('stock digits', () => {
     }
   );
 
+  test.skipIf(!corpusFace(13))('takes the colon between the hour and the minutes', () => {
+    const bytes = corpusFace(13);
+    if (!bytes) return;
+    const { elements } = stockDigitStyle(bytes, 'Wish');
+    const separator = elements.find((element) => element.id === 'separator');
+    const xOf = (id: string) => {
+      const element = elements.find((e) => e.id === id);
+      return element && 'x' in element ? element.x : Number.NaN;
+    };
+    expect(separator?.kind).toBe('image');
+    expect(xOf('separator')).toBeGreaterThan(xOf('hour units'));
+    expect(xOf('separator')).toBeLessThan(xOf('minute tens'));
+    expect(isTimeDigits(elements)).toBe(true);
+  });
+
   for (const { id, name, style: look } of STOCK_TIMES)
     test.skipIf(!skeleton || !corpusFace(id))(
       `${name} (${id}, style ${look}) fits a new project`,
@@ -201,6 +225,14 @@ test.skipIf(!skeleton || !existsSync(ARCHIVE_TIMES))(
   }
 );
 
+const coloursOf = (offered: readonly WidgetStyle[]) =>
+  new Set(offered.flatMap((s) => s.elements.map((e) => ('color' in e ? e.color : undefined))));
+
+const notes = (face: Face) => textStyles(face, 'steps').flatMap((s) => s.note ?? []);
+
+const ALPHA = 3;
+const isLitChannel = (value: number, index: number) => index % 4 !== ALPHA && value > 0;
+
 describe('text and progress styles', () => {
   test.skipIf(!skeleton)('use the fonts and the weekday names stock 69 binds', () => {
     if (!skeleton) return;
@@ -217,7 +249,7 @@ describe('text and progress styles', () => {
     expect(fonts).toContain('Roboto Bold Italic 24');
     expect(weekdayDictionary(face)).toBe(0);
     const weekday = textStyles(face, 'weekday');
-    expect(weekday).toHaveLength(9);
+    expect(weekday.map((s) => s.name)).toEqual(familyFonts(face).map((f) => f.label));
     expect(weekday[0]?.elements[0]).toMatchObject({
       kind: 'text',
       source: 'Weekday',
@@ -228,6 +260,38 @@ describe('text and progress styles', () => {
     expect(weekday.every((s) => s.proof === 'emulator')).toBe(true);
     expect(textStyles(face, 'time')).toEqual([]);
   });
+
+  test.skipIf(!skeleton)('offer one font of each family, a bound size first', () => {
+    if (!skeleton) return;
+    const labels = familyFonts(parse(skeleton)).map((f) => f.label);
+    expect(labels).toEqual([
+      'MiSans 24',
+      'Roboto 40',
+      'Roboto Black 44',
+      'Roboto Bold 30',
+      'Roboto Bold Italic 24',
+      'Roboto Condensed 24',
+      'Roboto Italic 24',
+      'Roboto Medium 16',
+      'Roboto Thin 40',
+      'Serif Bold 34',
+    ]);
+  });
+
+  test.skipIf(!skeleton)(
+    'draw text and progress lines in the colour asked for, white unasked',
+    () => {
+      if (!skeleton) return;
+      const face = parse(skeleton);
+      expect(coloursOf([...textStyles(face, 'steps'), ...progressStyles('steps')])).toEqual(
+        new Set(['#ffffff'])
+      );
+      expect(
+        coloursOf([...textStyles(face, 'steps', '#ffb000'), ...progressStyles('steps', '#ffb000')])
+      ).toEqual(new Set(['#ffb000']));
+      expect(progressStyles('steps')).toHaveLength(1);
+    }
+  );
 
   test.skipIf(!skeleton)('compile onto a new project', () => {
     if (!skeleton) return;
@@ -240,9 +304,33 @@ describe('text and progress styles', () => {
         const drawn = trial.ok ? styles(trial.face)[0]?.widgets.length : trial.problems;
         expect([trial.ok && trial.added, drawn]).toEqual([[kept], kept + 1]);
         const preview = trial.ok ? layerThumbnail(trial.face, false, undefined, trial.added) : null;
-        expect(preview?.width).toBeGreaterThan(0);
+        expect(preview?.rgba.some(isLitChannel)).toBe(true);
       }
   });
+
+  test.skipIf(!skeleton)(
+    'note the fonts a face has yet to bind, and offer only bound ones once it binds five',
+    () => {
+      if (!skeleton) return;
+      const { project, face } = newProject(skeleton);
+      const withNewFont = (on: Face) => {
+        const style = textStyles(on, 'steps').find((s) => s.note !== undefined);
+        const trial = style ? tryStyle({ project, face: on }, style) : undefined;
+        if (!trial?.ok) throw new Error('no text in a new font compiles');
+        return trial.face;
+      };
+      expect(new Set(notes(face))).toEqual(new Set(['Uses 1 of 2 free fonts']));
+      const fourFonts = withNewFont(face);
+      expect(new Set(notes(fourFonts))).toEqual(new Set(['Uses the last free font']));
+      const full = withNewFont(fourFonts);
+      expect(boundFonts(full)).toHaveLength(MAX_FONT_BINDINGS);
+      expect(notes(full)).toEqual([]);
+      const boundFamilies = new Set(boundFonts(full).map((f) => fontFamily(f.font.selector)));
+      expect(new Set(familyFonts(full).map((f) => fontFamily(f.font.selector)))).toEqual(
+        boundFamilies
+      );
+    }
+  );
 
   test('offer a progress line only for the battery and the steps', () => {
     expect(progressStyles('battery')[0]?.elements[0]).toMatchObject({
@@ -290,6 +378,27 @@ describe('tryStyle', () => {
     if (!style) throw new Error('no battery line');
     const trial = tryStyle({ ...newProject(skeleton), faceBehind: true }, style);
     expect(trial).toEqual({ ok: false, problems: [expect.stringMatching(/catching up/)] });
+  });
+});
+
+describe('currentTrial', () => {
+  test.skipIf(!skeleton)('never hands over a trial of another entry or project', () => {
+    if (!skeleton) return;
+    const { project } = newProject(skeleton);
+    const [white] = progressStyles('battery');
+    const [amber] = progressStyles('battery', '#ffb000');
+    if (!white || !amber) throw new Error('no battery line');
+    const whiteEntry = ready(white);
+    const amberEntry = ready(amber);
+    const whiteTrial: TrialOf = {
+      entry: whiteEntry,
+      from: project,
+      tried: { ok: false, problems: [] },
+    };
+    expect(currentTrial(whiteTrial, whiteEntry, project)).toBe(whiteTrial);
+    expect(currentTrial(whiteTrial, amberEntry, project)).toBeUndefined();
+    expect(currentTrial(whiteTrial, whiteEntry, { ...project })).toBeUndefined();
+    expect(currentTrial(undefined, whiteEntry, project)).toBeUndefined();
   });
 });
 

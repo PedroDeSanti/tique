@@ -86,6 +86,12 @@ export interface ImageElement extends Base, Placed, Pictures {
   source?: Source;
   /** 1 = tappable on a fixed firmware route (§8.3 type 1). Default 0. */
   interaction?: number;
+  /**
+   * Whole degrees clockwise about the picture's centre. A turned picture compiles to a Hand (type 2)
+   * held at that angle (a battery hand whose two angles match, which the firmware never moves), so
+   * it takes no source or interaction. Omitted or a whole turn: a Static.
+   */
+  rotation?: number;
 }
 
 /**
@@ -129,6 +135,12 @@ export interface TextElement extends Base, Placed {
   numberFormat: number;
   /** Dictionary base (§4.3). Omitted: numeric. */
   dictionary?: number;
+  /**
+   * Degrees clockwise about the box's centre. A turned text compiles to a Comp (type 13), which the
+   * firmware draws into a canvas and turns; its box sits where a Pair's would.
+   * Omitted or a whole turn: an upright Pair.
+   */
+  rotation?: number;
 }
 
 /** A progress line (Rule, type 7): drawn from (x, y) towards (x2, y2) by the source's percentage. */
@@ -230,6 +242,24 @@ export function withPicturesOf(
     return { ...element, image: paths[0] ?? element.image, originals: resampled };
   return 'images' in element ? { ...element, images: [...paths], originals: resampled } : element;
 }
+
+/** `degrees` clockwise as the tenths of a degree a Comp keeps, in 0..3599. */
+export const turnTenths = (degrees: number | undefined) =>
+  ((Math.round((degrees ?? 0) * 10) % 3600) + 3600) % 3600;
+
+/** `degrees` clockwise as the whole degrees a Hand keeps, in 0..359. */
+export const turnDegrees = (degrees: number | undefined) =>
+  ((Math.round(degrees ?? 0) % 360) + 360) % 360;
+
+/** An element that turns: text compiles to a Comp, a picture to a Hand. */
+export type Turnable = TextElement | ImageElement;
+
+/** Whether `e` can turn. */
+export const isTurnable = (e: Element): e is Turnable => e.kind === 'text' || e.kind === 'image';
+
+/** Whether `e` turns, and so compiles to a Comp or a Hand rather than a Pair or a Static. */
+export const isTurned = (e: Turnable) =>
+  e.kind === 'text' ? turnTenths(e.rotation) !== 0 : turnDegrees(e.rotation) !== 0;
 
 /** Resolve a source to its numeric id, or undefined if the name is unknown. */
 export function sourceId(s: Source): number | undefined {
@@ -369,12 +399,21 @@ export function validateProject(json: unknown): ProjectIssue[] {
           'must be left, center, right or { code, target }'
         );
       };
+      const rotation = () => {
+        if (e.rotation !== undefined)
+          need(
+            'rotation',
+            typeof e.rotation === 'number' && Number.isFinite(e.rotation),
+            'must be degrees clockwise'
+          );
+      };
       switch (e.kind) {
         case 'image':
           need('image', typeof e.image === 'string' && !!e.image, 'must be an asset path');
           if (e.align !== undefined) align('align');
           if (e.interaction !== undefined)
             need('interaction', int(e.interaction, 0, 0xffffffff), 'must be 0 or 1');
+          rotation();
           break;
         case 'digit':
           images(1, 10);
@@ -415,6 +454,7 @@ export function validateProject(json: unknown): ProjectIssue[] {
           need('numberFormat', int(e.numberFormat, 0, 255), 'must be 0–255 (2..8 zero-pads)');
           if (e.dictionary !== undefined)
             need('dictionary', int(e.dictionary, 0, 0xfffe), 'must be a dictionary index');
+          rotation();
           break;
         case 'rule':
           need('x2', int(e.x2), 'must be an i16');

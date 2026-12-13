@@ -89,6 +89,23 @@ export function TitleIsland({ className }: { readonly className?: string }) {
   );
 }
 
+const approximationsOf = (result: RenderResult | undefined) => [
+  ...new Set(result?.approximate ?? []),
+];
+
+/** Why the preview may differ from the band, written out for screens where hints do not open. */
+export function ApproximationList({ result }: { readonly result: RenderResult | undefined }) {
+  const reasons = approximationsOf(result);
+  if (!reasons.length) return null;
+  return (
+    <ul className="mx-4 mb-2 list-disc space-y-0.5 pl-4 text-[12px] text-muted-foreground">
+      {reasons.map((reason) => (
+        <li key={reason}>{reason}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** Whether the preview is drawn exactly as the band draws it, and whether its fonts are loaded. */
 export function StatusIsland({
   className,
@@ -98,7 +115,7 @@ export function StatusIsland({
   readonly result: RenderResult | undefined;
 }) {
   const hasFonts = useViewer((s) => s.fonts !== undefined);
-  const reasons = [...new Set(result?.approximate ?? [])];
+  const reasons = approximationsOf(result);
   return (
     <Island className={cn('px-2', className)}>
       {reasons.length ? (

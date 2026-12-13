@@ -12,11 +12,14 @@ import { resampled } from '@/lib/resample';
 import {
   canResize,
   draggedBox,
+  familySizes,
+  fontOfFamily,
   nearestFont,
   scaledBox,
   scaledElement,
   selectionBox,
   sizedBox,
+  steppedFont,
   tryResize,
   type Resize,
 } from '@/lib/resize';
@@ -140,7 +143,7 @@ describe('scaling a group', () => {
     expect(scaledElement(image, { box, alignCode: 1 }, wider, FONTS)).toMatchObject({ x: 0, y: 0 });
   });
 
-  test('text scales its box and snaps to the nearest bound font', () => {
+  test('text snaps to the nearest bound font, its box growing with the font', () => {
     const box = { x1: 10, y1: 10, x2: 49, y2: 29 };
     expect(
       scaledElement(
@@ -151,8 +154,8 @@ describe('scaling a group', () => {
       )
     ).toMatchObject({
       x: 10,
-      width: 120,
-      height: 60,
+      width: 100,
+      height: 50,
       font: { selector: 0, size: 40 },
     });
     expect(
@@ -163,10 +166,23 @@ describe('scaling a group', () => {
         FONTS
       )
     ).toMatchObject({
-      width: 80,
+      width: 40,
       height: 20,
       font: { selector: 3, size: 16 },
     });
+  });
+
+  test('a font size button steps to the next size of the same family', () => {
+    const misans = { selector: 0, size: 24 };
+    expect(steppedFont(FONTS, misans, 1)).toEqual({ selector: 0, size: 40 });
+    expect(steppedFont(FONTS, misans, -1)).toBeUndefined();
+    expect(steppedFont(FONTS, { selector: 0, size: 40 }, -1)).toEqual(misans);
+  });
+
+  test('a family lists its sizes, and switching to it keeps the nearest size', () => {
+    expect(familySizes(FONTS, 'MiSans').map((bound) => bound.font.size)).toEqual([24, 40]);
+    expect(fontOfFamily(FONTS, 'MiSans', 30)).toEqual({ selector: 0, size: 24 });
+    expect(fontOfFamily(FONTS, 'Nothing', 30)).toBeUndefined();
   });
 
   test('the nearest font keeps the family on a tie', () => {
@@ -196,6 +212,7 @@ describe('scaling a group', () => {
     expect(canResize(grouped, [0])).toBe(true);
     expect(canResize(grouped, [1, 2])).toBe(true);
     expect(canResize(grouped, [0, 1])).toBe(false);
+    expect(canResize([text], [0])).toBe(false);
     expect(canResize([{ kind: 'keep', id: 'k', reuse: 0, type: 'Arc' }], [0])).toBe(false);
   });
 });

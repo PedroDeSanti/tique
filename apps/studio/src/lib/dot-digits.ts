@@ -7,7 +7,14 @@
  */
 
 import type { RgbaImage } from '@fit3/format';
-import { OPAQUE, picturesOf, type DigitElement, type Element, type Rgb } from '@fit3/project';
+import {
+  channelsOf,
+  OPAQUE,
+  picturesOf,
+  type DigitElement,
+  type Element,
+  type Rgb,
+} from '@fit3/project';
 
 import { slugOf } from './names.ts';
 import type { Size } from './viewport.ts';
@@ -45,18 +52,19 @@ export interface DotSize {
   readonly block: number;
 }
 
+/** A colour the dot font, text and progress lines come in, as `#rrggbb`. */
 export interface DotColour {
   readonly name: string;
-  readonly color: Rgb;
+  readonly color: string;
 }
 
 export const LARGE: DotSize = { name: 'large', cell: 10, block: 8 };
 const SMALL: DotSize = { name: 'small', cell: 7, block: 6 };
 
-const WHITE: DotColour = { name: 'white', color: [255, 255, 255] };
-const PHOSPHOR: DotColour = { name: 'phosphor', color: [51, 255, 102] };
-const AMBER: DotColour = { name: 'amber', color: [255, 176, 0] };
-const ICE: DotColour = { name: 'ice', color: [140, 200, 255] };
+export const WHITE: DotColour = { name: 'white', color: '#ffffff' };
+const PHOSPHOR: DotColour = { name: 'phosphor', color: '#33ff66' };
+const AMBER: DotColour = { name: 'amber', color: '#ffb000' };
+const ICE: DotColour = { name: 'ice', color: '#8cc8ff' };
 
 /** The colours a dot font comes in: the gallery's four, and a few more to recolour it with. */
 export const DOT_COLOURS: readonly DotColour[] = [
@@ -64,8 +72,8 @@ export const DOT_COLOURS: readonly DotColour[] = [
   PHOSPHOR,
   AMBER,
   ICE,
-  { name: 'red', color: [255, 72, 72] },
-  { name: 'magenta', color: [255, 96, 208] },
+  { name: 'red', color: '#ff4848' },
+  { name: 'magenta', color: '#ff60d0' },
 ];
 
 /** The dot font in `size` and `colour`, named after both. */
@@ -73,7 +81,7 @@ export const dotLook = (size: DotSize, colour: DotColour): DotLook => ({
   name: `Dots, ${size.name}, ${colour.name}`,
   cell: size.cell,
   block: size.block,
-  color: colour.color,
+  color: channelsOf(colour.color),
 });
 
 /** The looks the gallery offers: two scales, each in two colours. */

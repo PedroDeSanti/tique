@@ -14,6 +14,8 @@ import {
   TIME_DIGIT_SOURCES,
   WidgetType,
   widgetImages,
+  type HandWidget,
+  type Raster,
   type RgbaImage,
   type StyleEntry,
   type Widget,
@@ -29,6 +31,23 @@ import {
   type Element,
   type Project,
 } from './schema.ts';
+import { digitsItemOf, turnedTextOf } from './turned-text.ts';
+
+/**
+ * The angle Hand `w` holds `picture` at when it is a turned picture as compile builds one: a battery
+ * hand whose two angles match, turned about the picture's centre; `undefined` for any other Hand.
+ */
+function heldAngleOf(w: HandWidget, picture: Raster | undefined): number | undefined {
+  const held =
+    picture !== undefined &&
+    dataSourceName(w.source) === 'Battery' &&
+    w.startAngle === w.endAngle &&
+    w.startAngle > 0 &&
+    w.startAngle < 360 &&
+    w.pivotX === Math.trunc(picture.width / 2) &&
+    w.pivotY === Math.trunc(picture.height / 2);
+  return held ? w.startAngle : undefined;
+}
 
 export interface DecompileOptions {
   /** What face.json names as skeleton: the stock id these bytes are, or a .bin path holding them. */
@@ -96,6 +115,16 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
     throw new FormatError(`not a face: it has no ${chosen ? 'aod.bin' : `style${styleIndex}.bin`}`);
   const assets = new Map<string, RgbaImage>();
   const bindings = fontBindings(face);
+  const digitsItem = digitsItemOf(face);
+  /** A text widget's font_N.bin as a project font: by selector and size, by binding when ambiguous. */
+  const textFont = (binding: number) => {
+    const b = bindings.get(binding);
+    if (!b) return unboundFont(binding);
+    const twins = [...bindings.values()].filter(
+      (x) => x.selector === b.selector && x.pixelSize === b.pixelSize
+    );
+    return { selector: b.selector, size: b.pixelSize, ...(twins.length > 1 ? { binding } : {}) };
+  };
 
   const list = (scope: 'style' | 'aod', style: StyleEntry): Element[] => {
     const assetPathOfRaster = new Map<number, string>();
@@ -162,12 +191,7 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             fps: fpsOf(w.periodMs),
             ...formatOf(w),
           };
-        case WidgetType.Pair: {
-          const b = bindings.get(w.font);
-          const ambiguous =
-            [...bindings.values()].filter(
-              (x) => x.selector === b?.selector && x.pixelSize === b?.pixelSize
-            ).length > 1;
+        case WidgetType.Pair:
           return {
             kind: 'text',
             id,
@@ -177,17 +201,27 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             y: w.y,
             width: w.width,
             height: w.height,
-            font: b
-              ? {
-                  selector: b.selector,
-                  size: b.pixelSize,
-                  ...(ambiguous ? { binding: w.font } : {}),
-                }
-              : unboundFont(w.font),
+            font: textFont(w.font),
             color: formatColor(w.color),
             align: align(w.alignCode, w.alignTarget),
             numberFormat: w.numberFormat,
             ...(w.dictionaryBase === 0xffff ? {} : { dictionary: w.dictionaryBase }),
+          };
+        case WidgetType.Comp: {
+          const turned = turnedTextOf(w, digitsItem);
+          if (!turned) return { kind: 'keep', id, reuse, type };
+          return {
+            kind: 'text',
+            id,
+            reuse,
+            x: w.x,
+            y: w.y,
+            width: w.width,
+            height: w.height,
+            font: textFont(w.font),
+            color: formatColor(w.color),
+            align: align(w.alignCode, w.alignTarget),
+            ...turned,
           };
         }
         case WidgetType.Rule:
@@ -204,6 +238,21 @@ export function decompile(bytes: Uint8Array, options: DecompileOptions): Decompi
             color: formatColor(w.color),
             rounded: w.rounded === 0 || w.rounded === 1 ? w.rounded === 1 : w.rounded,
           };
+        case WidgetType.Hand: {
+          const rotation = heldAngleOf(w, style.images[w.image]);
+          if (rotation === undefined) return { kind: 'keep', id, reuse, type };
+          return {
+            kind: 'image',
+            id,
+            reuse,
+            x: w.x,
+            y: w.y,
+            image: exported(w, id)[0]!,
+            ...formatOf(w),
+            align: align(w.alignCode, w.alignTarget),
+            rotation,
+          };
+        }
         default:
           return { kind: 'keep', id, reuse, type };
       }

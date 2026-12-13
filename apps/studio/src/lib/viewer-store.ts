@@ -24,6 +24,7 @@ import { addAssets } from './folder.ts';
 import { pngFile } from './png.ts';
 import type { Resampling } from './resample.ts';
 import type { Resize } from './resize.ts';
+import { DEFAULT_STEPS_GOAL } from './thumbnails.ts';
 
 export type FaceSource =
   | {
@@ -275,7 +276,7 @@ export const DEFAULT_PREVIEW: Preview = {
   live: false,
   seconds: 10 * 3600 + 8 * 60,
   date: '2023-12-28',
-  values: { hr: 89, steps: 3457, battery: 75, kcal: 120, stepsGoal: 6000 },
+  values: { hr: 89, steps: 3457, battery: 75, kcal: 120, stepsGoal: DEFAULT_STEPS_GOAL },
   elapsedMs: 0,
   playing: true,
 };

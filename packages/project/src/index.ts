@@ -1,4 +1,4 @@
-export { blankFace, filledPanel, OPAQUE, type Rgb } from './blank.ts';
+export { blankFace, channelsOf, filledPanel, OPAQUE, type Rgb } from './blank.ts';
 export {
   compile,
   CompileError,
@@ -7,7 +7,7 @@ export {
   type CompileOptions,
   type CompileResult,
 } from './compile.ts';
-export { fontFamily, fontName, ROM_FONTS } from './fonts.ts';
+export { fontFamily, fontName, MAX_FONT_BINDINGS, ROM_FONTS } from './fonts.ts';
 export { decompile, type Decompiled, type DecompileOptions } from './decompile.ts';
 export { runsOf, type Run } from './groups.ts';
 export * from './schema.ts';
