@@ -1,5 +1,6 @@
 import { errorMessage } from '@fit3/format';
 import { render, type RenderOptions, type RenderResult } from '@fit3/render';
+import { useMemo, useState } from 'react';
 
 import { BODY } from '@/lib/device';
 import { moved } from '@/lib/edit';
@@ -38,6 +39,15 @@ const DESK_INSETS = { top: 64, right: 320, bottom: 72, left: 320 } as const;
 
 /** The stage's edges the phone's title and bottom dock cover. */
 const PHONE_INSETS = { top: 124, right: 12, bottom: 140, left: 12 } as const;
+
+/** The gap kept around the watch while a sheet, which hides the title, is open below it. */
+const SHEET_GAP = 12;
+
+/** The phone's insets; with a sheet `sheetHeight` tall open, the watch fills the room above it. */
+const phoneInsets = (sheetHeight: number) =>
+  sheetHeight > 0
+    ? { ...PHONE_INSETS, top: SHEET_GAP, bottom: sheetHeight + SHEET_GAP }
+    : PHONE_INSETS;
 
 function renderSafely(...args: Parameters<typeof render>): RenderResult | string {
   try {
@@ -83,7 +93,12 @@ export function App() {
   useNoPageZoom();
   useWriteBack();
   const phone = usePhoneLayout();
-  const viewport = useViewport({ content: BODY, insets: phone ? PHONE_INSETS : DESK_INSETS });
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const insets = useMemo(
+    () => (phone ? phoneInsets(sheetHeight) : DESK_INSETS),
+    [phone, sheetHeight]
+  );
+  const viewport = useViewport({ content: BODY, insets });
   useShortcuts(viewport);
 
   const project = loaded?.project;
@@ -103,8 +118,6 @@ export function App() {
   const boxAt = (index: number | undefined) =>
     index === undefined ? null : (result?.boxes[index] ?? null);
   const selection = transform?.to ?? boxAround(selected.map(boxAt));
-
-  const Chrome = phone ? PhoneChrome : DeskChrome;
 
   return (
     <TooltipProvider>
@@ -139,7 +152,16 @@ export function App() {
             )}
           </div>
         )}
-        <Chrome result={result} viewport={viewport} clock={previewClock(preview, now)} />
+        {phone ? (
+          <PhoneChrome
+            result={result}
+            viewport={viewport}
+            clock={previewClock(preview, now)}
+            onSheetHeight={setSheetHeight}
+          />
+        ) : (
+          <DeskChrome result={result} viewport={viewport} clock={previewClock(preview, now)} />
+        )}
         <ProblemNotice />
         <EmptyFaceHint />
         <EditNotice />

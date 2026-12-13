@@ -39,6 +39,7 @@ import { Hint, IslandButton, PanelHeading } from './island';
 import { takePickedFiles } from './open-files';
 import { Input } from './primitives/input';
 import { Label } from './primitives/label';
+import { cn } from './primitives/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './primitives/select';
 import { ResizeFields } from './resize-fields';
 import { StyleGallery } from './style-gallery';
@@ -392,7 +393,13 @@ function SelectionBody({
  * them, and its size or its group's, drawn in `boxes`; and the buttons that add a picture, undo and
  * redo. Several selected layers are summed up.
  */
-export function Inspector({ boxes }: { readonly boxes: readonly (Area | null)[] }) {
+export function Inspector({
+  boxes,
+  className = 'max-h-[60%] flex-none',
+}: {
+  readonly boxes: readonly (Area | null)[];
+  readonly className?: string;
+}) {
   const project = useViewer((s) => s.loaded?.project);
   const selected = useViewer((s) => s.view.selected);
   const list = useViewer(listShownIn);
@@ -402,7 +409,7 @@ export function Inspector({ boxes }: { readonly boxes: readonly (Area | null)[] 
   return (
     <section
       aria-label="Element"
-      className="flex max-h-[60%] min-h-0 flex-none flex-col overflow-y-auto border-t"
+      className={cn('flex min-h-0 flex-col overflow-y-auto border-t', className)}
     >
       <PanelHeading aside={<HeadingButtons />}>
         {element ? `${element.id} · ${element.kind}` : 'Element'}

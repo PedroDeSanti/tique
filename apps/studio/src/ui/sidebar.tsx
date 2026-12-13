@@ -1,9 +1,10 @@
 import type { Area } from '@fit3/render';
 import { useState } from 'react';
 
-import { CheckCircle, Warning, WarningCircle } from './icons';
+import { CaretLeft, CheckCircle, Warning, WarningCircle } from './icons';
 import { Inspector } from './inspector';
 import { Panel } from './island';
+import { Button } from './primitives/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './primitives/collapsible';
 import { LayersPanel } from './layers-panel';
 import { cn } from './primitives/utils';
@@ -91,6 +92,44 @@ export function Sidebar({
       <LayersPanel boxes={boxes} />
       <Inspector boxes={boxes} />
       <Validation />
+    </Panel>
+  );
+}
+
+/**
+ * The sidebar in a phone's sheet, one thing at a time: the layers and the validation summary, or
+ * the element just selected filling the sheet, with a way back to the layers.
+ */
+export function PhoneSidebar({
+  className,
+  boxes,
+}: {
+  readonly className?: string;
+  readonly boxes: readonly (Area | null)[];
+}) {
+  const selected = useViewer((s) => s.view.selected);
+  const [listedFor, setListedFor] = useState<readonly number[]>();
+  const editing = selected.length > 0 && listedFor !== selected;
+  return (
+    <Panel className={className} aria-label="Face">
+      {editing ? (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mx-1.5 self-start text-muted-foreground max-md:h-10"
+            onClick={() => setListedFor(selected)}
+          >
+            <CaretLeft /> Layers
+          </Button>
+          <Inspector boxes={boxes} className="flex-1 border-t-0" />
+        </>
+      ) : (
+        <>
+          <LayersPanel boxes={boxes} />
+          <Validation />
+        </>
+      )}
     </Panel>
   );
 }
