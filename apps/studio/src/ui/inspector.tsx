@@ -400,7 +400,10 @@ export function Inspector({ boxes }: { readonly boxes: readonly (Area | null)[] 
   const index = soleIndex(selected);
   const element = index === undefined ? undefined : project[list][index];
   return (
-    <section aria-label="Element" className="flex flex-none flex-col border-t">
+    <section
+      aria-label="Element"
+      className="flex max-h-[60%] min-h-0 flex-none flex-col overflow-y-auto border-t"
+    >
       <PanelHeading aside={<HeadingButtons />}>
         {element ? `${element.id} · ${element.kind}` : 'Element'}
       </PanelHeading>
