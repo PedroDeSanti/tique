@@ -1,9 +1,17 @@
-import { MAX_PNG, picturesOf } from '@fit3/project';
+import { fontFamily, MAX_PNG, picturesOf } from '@fit3/project';
 import type { Area } from '@fit3/render';
 import { useState, type KeyboardEvent } from 'react';
 
 import { boxSize } from '@/lib/layers';
-import { scaledLength, selectionBox, sizedBox, steppedFont, type TextFont } from '@/lib/resize';
+import {
+  familySizes,
+  fontOfFamily,
+  scaledLength,
+  selectionBox,
+  sizedBox,
+  steppedFont,
+  type TextFont,
+} from '@/lib/resize';
 import type { Resampling } from '@/lib/resample';
 import { textFonts, type BoundFont } from '@/lib/text-styles';
 
@@ -94,35 +102,66 @@ function FontStep({
   );
 }
 
-/** The ROM font of the selected text, among those the face binds, with buttons to step its size. */
+/**
+ * The ROM font of the selected text, among those the face binds: its family, then its size in that
+ * family, with buttons to step the size.
+ */
 function FontField({ font }: { readonly font: TextFont }) {
   const face = useViewer((s) => s.loaded?.face);
   const fonts = face ? textFonts(face) : [];
+  const family = fontFamily(font.selector);
+  const families = [...new Set(fonts.map((bound) => fontFamily(bound.font.selector)))];
+  const sizes = familySizes(fonts, family);
   return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor="element-font" className="w-12 text-muted-foreground">
-        Size
-      </Label>
-      <Select
-        value={fontKey(font)}
-        onValueChange={(key) => {
-          const picked = fonts.find((bound) => fontKey(bound.font) === key);
-          if (picked) void setSelectedFont(picked.font);
-        }}
-      >
-        <SelectTrigger id="element-font" className="h-8 flex-1 max-md:h-10">
-          <SelectValue placeholder={`${font.size} px`} />
-        </SelectTrigger>
-        <SelectContent>
-          {fonts.map((bound) => (
-            <SelectItem key={fontKey(bound.font)} value={fontKey(bound.font)}>
-              {bound.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <FontStep fonts={fonts} font={font} step={-1} />
-      <FontStep fonts={fonts} font={font} step={1} />
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2">
+        <Label htmlFor="element-font-family" className="w-12 text-muted-foreground">
+          Font
+        </Label>
+        <Select
+          value={family}
+          onValueChange={(picked) => {
+            const next = fontOfFamily(fonts, picked, font.size);
+            if (next) void setSelectedFont(next);
+          }}
+        >
+          <SelectTrigger id="element-font-family" className="h-8 flex-1 max-md:h-10">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {families.map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-center gap-2">
+        <Label htmlFor="element-font" className="w-12 text-muted-foreground">
+          Size
+        </Label>
+        <Select
+          value={fontKey(font)}
+          onValueChange={(key) => {
+            const picked = sizes.find((bound) => fontKey(bound.font) === key);
+            if (picked) void setSelectedFont(picked.font);
+          }}
+        >
+          <SelectTrigger id="element-font" className="h-8 flex-1 max-md:h-10">
+            <SelectValue placeholder={`${font.size} px`} />
+          </SelectTrigger>
+          <SelectContent>
+            {sizes.map((bound) => (
+              <SelectItem key={fontKey(bound.font)} value={fontKey(bound.font)}>
+                {bound.font.size} px
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FontStep fonts={fonts} font={font} step={-1} />
+        <FontStep fonts={fonts} font={font} step={1} />
+      </div>
     </div>
   );
 }

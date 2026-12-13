@@ -180,6 +180,22 @@ export function nearestFont(fonts: readonly BoundFont[], font: TextFont, size: n
     .reduce((best, other) => (distance(other) < distance(best) ? other : best), font);
 }
 
+/** The fonts of `fonts` in `family`, smallest first, as a size picker lists them. */
+export const familySizes = (fonts: readonly BoundFont[], family: string) =>
+  fonts
+    .filter((bound) => fontFamily(bound.font.selector) === family)
+    .toSorted((a, b) => a.font.size - b.font.size);
+
+/** The font of `family` nearest `size`, which a text switching to that family takes. */
+export function fontOfFamily(
+  fonts: readonly BoundFont[],
+  family: string,
+  size: number
+): TextFont | undefined {
+  const sizes = familySizes(fonts, family);
+  return sizes[0] && nearestFont(sizes, sizes[0].font, size);
+}
+
 /**
  * The bound font one size up (`step` 1) or down (-1) from `font` in its own family, as a font size
  * button steps; undefined past the family's largest or smallest.

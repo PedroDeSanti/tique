@@ -12,6 +12,8 @@ import { resampled } from '@/lib/resample';
 import {
   canResize,
   draggedBox,
+  familySizes,
+  fontOfFamily,
   nearestFont,
   scaledBox,
   scaledElement,
@@ -175,6 +177,12 @@ describe('scaling a group', () => {
     expect(steppedFont(FONTS, misans, 1)).toEqual({ selector: 0, size: 40 });
     expect(steppedFont(FONTS, misans, -1)).toBeUndefined();
     expect(steppedFont(FONTS, { selector: 0, size: 40 }, -1)).toEqual(misans);
+  });
+
+  test('a family lists its sizes, and switching to it keeps the nearest size', () => {
+    expect(familySizes(FONTS, 'MiSans').map((bound) => bound.font.size)).toEqual([24, 40]);
+    expect(fontOfFamily(FONTS, 'MiSans', 30)).toEqual({ selector: 0, size: 24 });
+    expect(fontOfFamily(FONTS, 'Nothing', 30)).toBeUndefined();
   });
 
   test('the nearest font keeps the family on a tie', () => {
